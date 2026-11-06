@@ -1,0 +1,23 @@
+{
+    "name": "ANDES.UI",
+    "rootNamespace": "ANDES.UI",
+    "references": [
+        "ANDES.Core",
+        "ANDES.Net",
+        "ANDES.Player",
+        "ANDES.Climb",
+        "ANDES.Colossus",
+        "ANDES.Encounter",
+        "ANDES.Rope",
+        "ANDES.Signal"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

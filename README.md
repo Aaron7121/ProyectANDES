@@ -1,0 +1,87 @@
+# ANDES
+
+Coop online de 2 a 4 jugadores: el grupo escala colosos vivos que se mueven, en paisajes monumentales de Ecuador.
+Prototipo de mecánicas para el **26 de febrero de 2027**.
+
+- **GDD** (qué y por qué): https://claude.ai/artifact/P9R5G3bummtV5fuHXhgK3k
+- **TDD** (cómo, cronograma, ADR, riesgos): https://claude.ai/artifact/SD9WMPHscZpXDKD3gHKBXM
+
+## Antes de clonar
+
+1. **Git LFS es obligatorio.** Instala Git for Windows y ejecuta una sola vez:
+   ```bash
+   git lfs install
+   ```
+   Sin esto, las imágenes, modelos y audios se suben como archivos normales y se agota la cuota.
+2. **Ruta corta.** Clona en una ruta de unos 30 caracteres como máximo, por ejemplo `D:\Dev\ANDES`.
+   Windows limita las rutas a 260 caracteres y Unity falla al copiar paquetes en rutas largas.
+3. **Versión exacta de Unity: 6000.3.28f1** (Unity 6.3 LTS) con URP. No actualices el editor ni abras el proyecto con otra versión.
+
+```bash
+git clone https://github.com/Aaron7121/ProyectANDES.git D:/Dev/ANDES
+```
+
+## Estructura
+
+```
+Assets/
+  _Project/
+    Scripts/<Módulo>/      un Assembly Definition por módulo (ANDES.<Módulo>)
+  Scenes/
+  Settings/                assets de URP
+```
+
+Los módulos y sus dependencias siguen la tabla 4.3 del TDD. Un módulo solo puede usar los que tiene en su `.asmdef`;
+el compilador lo impide si no.
+
+| Módulo | Depende de |
+| --- | --- |
+| Core | — |
+| Net | Core |
+| Player | Core, Net |
+| Climb | Core, Player, Colossus |
+| Colossus | Core, Net |
+| Encounter | Core, Colossus, Net |
+| Rope | Core, Player, Net |
+| Signal | Core, Player, Net |
+| UI | todos |
+
+## Convenciones
+
+**Ramas:** `main` siempre jugable. Ramas cortas por tarea: `tipo/descripcion-corta`, por ejemplo `feat/agarre-aliento`, `fix/desync-sacudida`.
+
+**Commits:** [Conventional Commits](https://www.conventionalcommits.org/es/v1.0.0/), con el módulo como ámbito y el issue al final.
+
+```
+feat(climb): anclaje en espacio local (#12)
+fix(net): corrige spawn duplicado del host (#15)
+chore(repo): configura LFS
+docs(readme): añade convenciones
+```
+
+Tipos: `feat`, `fix`, `refactor`, `test`, `docs`, `chore`, `perf`.
+
+**Pull requests:** todo entra a `main` por PR revisado por otra persona. El PR dice `Closes #N` para mover la tarjeta del tablero.
+Las tareas de red se prueban en Multiplayer Play Mode antes de pedir revisión.
+
+**Escenas y binarios:** una persona por escena a la vez; el trabajo compartido va en prefabs pequeños.
+Los `.blend` y `.psd` se bloquean antes de editarlos:
+
+```bash
+git lfs lock Assets/Art/coloso.blend
+git lfs unlock Assets/Art/coloso.blend
+```
+
+**Datos de ajuste:** los números del GDD (aliento, tiempos, distancias) viven en ScriptableObjects, nunca en el código.
+
+**Versiones:** etiqueta al cerrar cada sprint (`v0.0.1` en S0, `v0.1.0` en S1, `v0.2.0` en S2…).
+
+## Definición de terminado
+
+Una tarea se cierra solo si:
+
+- [ ] Funciona en red con al menos 2 clientes en Multiplayer Play Mode.
+- [ ] Sus números de ajuste están en un ScriptableObject.
+- [ ] Entró a `main` por PR revisado por otra persona.
+- [ ] Si cambia el diseño, el GDD está actualizado; si cambia la arquitectura, hay un ADR en el TDD.
+- [ ] Cumple las decisiones de accesibilidad que le tocan (GDD, sección 8).
