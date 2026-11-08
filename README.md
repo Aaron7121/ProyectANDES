@@ -46,6 +46,21 @@ el compilador lo impide si no.
 | Signal | Core, Player, Net |
 | UI | todos |
 
+## Banco de red
+
+Escena `Assets/_Project/Sandbox/Scenes/Sandbox_Bench.unity` para probar todo lo de red sin Relay: conexión directa a
+`127.0.0.1:7777` y latencia controlada. Se usa desde el S1 y es la escena de medición del hito del S2.
+
+1. **Window › Play Mode › Scenarios**: escenario `Banco 2J` con el Editor etiquetado `Host` y un Additional Editor
+   Instance etiquetado `Client` (para 4 jugadores, escenario `Banco 4J` con tres `Client`). Las etiquetas se crean en
+   **Edit › Project Settings › Multiplayer › PlayMode › Player Tags**.
+2. Play: `NetBenchBootstrap` arranca anfitrión o cliente según la etiqueta.
+3. Latencia: el objeto `NetworkSimulator` (paquete Multiplayer Tools) usa el preset
+   `Assets/_Project/Sandbox/Settings/Latencia100ms.asset` (100 ms de retardo, 0 de jitter, 0 % de pérdida). Para probar
+   sin latencia, desactiva el componente. Se ajusta en vivo desde el Inspector.
+
+En Multiplayer Play Mode el teclado solo llega a la ventana con foco: `Ctrl+F9` a `Ctrl+F12` cambia entre jugadores.
+
 ## Convenciones
 
 **Ramas:** `main` siempre jugable. Ramas cortas por tarea: `tipo/descripcion-corta`, por ejemplo `feat/agarre-aliento`, `fix/desync-sacudida`.
