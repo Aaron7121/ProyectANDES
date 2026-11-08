@@ -1,0 +1,18 @@
+{
+    "name": "ANDES.Signal",
+    "rootNamespace": "ANDES.Signal",
+    "references": [
+        "ANDES.Core",
+        "ANDES.Player",
+        "ANDES.Net"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

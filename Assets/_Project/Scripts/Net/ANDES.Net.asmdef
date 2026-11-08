@@ -1,0 +1,16 @@
+{
+    "name": "ANDES.Net",
+    "rootNamespace": "ANDES.Net",
+    "references": [
+        "ANDES.Core"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

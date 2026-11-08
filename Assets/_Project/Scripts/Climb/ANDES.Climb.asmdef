@@ -1,0 +1,18 @@
+{
+    "name": "ANDES.Climb",
+    "rootNamespace": "ANDES.Climb",
+    "references": [
+        "ANDES.Core",
+        "ANDES.Player",
+        "ANDES.Colossus"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}
