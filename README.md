@@ -56,8 +56,8 @@ Escena `Assets/_Project/Sandbox/Scenes/Sandbox_Bench.unity` para probar todo lo 
    **Edit › Project Settings › Multiplayer › PlayMode › Player Tags**.
 2. Play: `NetBenchBootstrap` arranca anfitrión o cliente según la etiqueta.
 3. Latencia: el objeto `NetworkSimulator` (paquete Multiplayer Tools) usa el preset
-   `Assets/_Project/Sandbox/Settings/Latencia100ms.asset` (100 ms de retardo, 0 de jitter, 0 % de pérdida). Para probar
-   sin latencia, desactiva el componente. Se ajusta en vivo desde el Inspector.
+   `Assets/_Project/Sandbox/Settings/Latencia100ms.asset` (100 ms de retardo, 0 de jitter, 0 % de pérdida). Solo actúa en los
+   clientes: `NetBenchBootstrap` lo apaga en el anfitrión. Para probar sin latencia, desactiva el componente. Se ajusta en vivo desde el Inspector.
 
 En Multiplayer Play Mode el teclado solo llega a la ventana con foco: `Ctrl+F9` a `Ctrl+F12` cambia entre jugadores.
 

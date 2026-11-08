@@ -16,6 +16,10 @@ namespace ANDES.Sandbox
     /// </summary>
     public class NetBenchBootstrap : MonoBehaviour
     {
+        [SerializeField, Tooltip("Componente NetworkSimulator. Se apaga en el anfitrión para que la latencia " +
+                                 "simulada exista solo en los clientes y no se aplique en los dos extremos.")]
+        Behaviour clientOnlySimulator;
+
         void Start()
         {
 #if UNITY_EDITOR
@@ -29,8 +33,9 @@ namespace ANDES.Sandbox
             var tags = CurrentPlayer.ReadOnlyTags();
             if (tags.Contains("Host"))
             {
+                if (clientOnlySimulator != null) clientOnlySimulator.enabled = false;
                 nm.StartHost();
-                Debug.Log("[Banco] Anfitrión iniciado.");
+                Debug.Log("[Banco] Anfitrión iniciado (simulador apagado aquí).");
             }
             else if (tags.Contains("Client"))
             {
