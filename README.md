@@ -61,7 +61,7 @@ docs(readme): añade convenciones
 
 Tipos: `feat`, `fix`, `refactor`, `test`, `docs`, `chore`, `perf`.
 
-**Pull requests:** todo entra a `main` por PR revisado por otra persona. El PR dice `Closes #N` para mover la tarjeta del tablero.
+**Pull requests:** todo entra a `main` por PR con **autorrevisión diferida** (decidido el 7 nov 2026, TDD sección 9): el desarrollador revisa su PR en una sesión de trabajo distinta a la que lo escribió, marca toda la plantilla y fusiona con *Squash and merge*, borrando la rama. Claude puede dejar una revisión como segunda opinión; no sustituye la lectura propia. El PR dice `Closes #N` para mover la tarjeta del tablero.
 Las tareas de red se prueban en Multiplayer Play Mode antes de pedir revisión.
 
 **Escenas y binarios:** una persona por escena a la vez; el trabajo compartido va en prefabs pequeños.
@@ -82,6 +82,6 @@ Una tarea se cierra solo si:
 
 - [ ] Funciona en red con al menos 2 clientes en Multiplayer Play Mode.
 - [ ] Sus números de ajuste están en un ScriptableObject.
-- [ ] Entró a `main` por PR revisado por otra persona.
+- [ ] Entró a `main` por PR con autorrevisión diferida y *Squash and merge*.
 - [ ] Si cambia el diseño, el GDD está actualizado; si cambia la arquitectura, hay un ADR en el TDD.
 - [ ] Cumple las decisiones de accesibilidad que le tocan (GDD, sección 8).
