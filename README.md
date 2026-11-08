@@ -61,9 +61,13 @@ Escena `Assets/_Project/Sandbox/Scenes/Sandbox_Bench.unity` para probar todo lo 
 4. Latencia: el componente `NetworkSimulator` (paquete Multiplayer Tools) del objeto `NetworkManager` usa el preset
    `Assets/_Project/Sandbox/Settings/Latencia100ms.asset`: 50 ms de retardo por paquete, 0 de jitter, 0 % de pérdida.
    Solo actúa en los clientes (`NetBenchBootstrap` lo apaga en el anfitrión) y retrasa lo que el cliente envía y lo que
-   recibe, así que el **RTT medido es de unos 106 ms** (8 nov 2026, 2 jugadores). Cada cliente muestra el RTT arriba a
-   la izquierda y lo escribe en la consola cada 5 s. Para probar sin latencia, desactiva el componente; se ajusta en vivo
-   desde el Inspector.
+   recibe, así que añade 100 ms de RTT. Para probar sin latencia, desactiva el componente; se ajusta en vivo desde el
+   Inspector.
+5. Medir: cada cliente muestra el RTT arriba a la izquierda y lo escribe en la consola cada 5 s. **Ojo:** UTP marca el
+   envío y la llegada de cada paquete una vez por frame, así que la lectura nunca baja de un frame de ese cliente.
+   El 8 nov 2026, con 2 jugadores, el cliente leía unos 106 ms con el simulador y 110–115 ms sin él: todo indica que la
+   lectura estaba limitada por los frames de la instancia adicional (unos 9 fps), así que no valida el perfil. Hay que
+   repetirla con el cliente por encima de 30 fps.
 
 En Multiplayer Play Mode el teclado solo llega a la ventana con foco: `Ctrl+F9` a `Ctrl+F12` cambia entre jugadores.
 
