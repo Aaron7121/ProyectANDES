@@ -35,7 +35,8 @@ contradice el GDD o el TDD, detente y avisa en lugar de improvisar.
 ## Flujo de trabajo
 
 - Ramas `tipo/descripcion-corta`; commits en Conventional Commits con el módulo como ámbito: `feat(climb): …`.
-- Todo cambio entra por PR con la plantilla de `.github/`; otra persona lo revisa.
+- Todo cambio entra por PR con la plantilla de `.github/`. Revisión: autorrevisión diferida del desarrollador
+  (otra sesión de trabajo, plantilla completa) y *Squash and merge*. Nunca fusiones tú un PR a `main`.
 - El código de red no se da por terminado sin probarlo en Multiplayer Play Mode con 2 y 4 jugadores.
 - No edites escenas `.unity` que otra persona pueda tener abiertas; prefiere prefabs.
 - No generes modelos 3D con IA ni motivos culturales ecuatorianos (ADR-004).

@@ -17,6 +17,10 @@ Closes #
 - [ ] Cumple las decisiones de accesibilidad que le tocan (GDD, sección 8).
 - [ ] Puedo explicar cada línea de este PR, incluido el código generado con IA.
 
-## Revisor
+## Autorrevisión diferida
 
-<!-- Otra persona revisa todo PR antes de fusionar. -->
+<!-- Se revisa en una sesión distinta a la que se escribió el código (TDD, sección 9). -->
+
+- [ ] Revisé el diff completo en una sesión distinta a la que lo escribí.
+- [ ] Para código de red: adjunto video o captura de Multiplayer Play Mode con 2 jugadores (4 si toca el coloso).
+- [ ] Se fusiona con *Squash and merge* y se borra la rama.
