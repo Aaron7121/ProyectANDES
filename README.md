@@ -46,6 +46,35 @@ el compilador lo impide si no.
 | Signal | Core, Player, Net |
 | UI | todos |
 
+## Banco de red
+
+Escena `Assets/_Project/Sandbox/Scenes/Sandbox_Bench.unity` para probar todo lo de red sin Relay: conexión directa a
+`127.0.0.1:7777` y latencia controlada. Se usa desde el S1 y es la escena de medición del hito del S2.
+
+1. Si la escena no existe, créala con **ANDES › Banco de red › Crear escena** (también crea el preset de latencia y la
+   añade a la lista de build). No sobrescribe nada.
+2. **Window › Play Mode › Scenarios**: escenario `Banco 2J` con el Editor y un Additional Editor Instance; para
+   4 jugadores, `Banco 4J` con tres. Los escenarios no se versionan: cada persona los crea una vez.
+3. Play con la escena abierta: `NetBenchBootstrap` hace anfitrión al Editor principal y cliente a cada instancia
+   adicional. Para invertir roles, etiqueta los jugadores `Host` o `Client`
+   (**Edit › Project Settings › Multiplayer › PlayMode › Player Tags**); la etiqueta manda sobre la regla anterior.
+4. Latencia: el componente `NetworkSimulator` (paquete Multiplayer Tools) del objeto `NetworkManager` usa el preset
+   `Assets/_Project/Sandbox/Settings/Latencia100ms.asset`: 50 ms de retardo por paquete, 0 de jitter, 0 % de pérdida.
+   Solo actúa en los clientes (`NetBenchBootstrap` lo apaga en el anfitrión) y retrasa lo que el cliente envía y lo que
+   recibe, así que añade 100 ms de RTT. Para probar sin latencia, desactiva el componente; se ajusta en vivo desde el
+   Inspector.
+5. Medir: cada cliente muestra el RTT arriba a la izquierda y lo escribe en la consola cada 5 s. **Ojo:** UTP marca el
+   envío y la llegada de cada paquete una vez por frame, así que la lectura nunca baja de un frame de ese cliente.
+   El 8 nov 2026, con 2 jugadores, el cliente leía unos 106 ms con el simulador y 110–115 ms sin él: todo indica que la
+   lectura estaba limitada por los frames de la instancia adicional (unos 9 fps), así que no valida el perfil. Hay que
+   repetirla con el cliente por encima de 30 fps.
+
+En Multiplayer Play Mode el teclado solo llega a la ventana con foco: `Ctrl+F9` a `Ctrl+F12` cambia entre jugadores.
+
+**Memoria:** cada instancia adicional reserva unos 3,6 GB de memoria comprometida, así que `Banco 4J` necesita unos
+11 GB libres antes de dar a Play. Sin archivo de paginación en Windows, las instancias fallan con `System out of memory!`
+aunque quede RAM física libre.
+
 ## Convenciones
 
 **Ramas:** `main` siempre jugable. Ramas cortas por tarea: `tipo/descripcion-corta`, por ejemplo `feat/agarre-aliento`, `fix/desync-sacudida`.

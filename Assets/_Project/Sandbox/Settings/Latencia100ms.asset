@@ -1,0 +1,21 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: c7eec304968d4bc484aad4e7dcd3c641, type: 3}
+  m_Name: Latencia100ms
+  m_EditorClassIdentifier: Unity.Multiplayer.Tools.NetworkSimulator.Runtime::Unity.Multiplayer.Tools.NetworkSimulator.Runtime.NetworkSimulatorPresetAsset
+  <Name>k__BackingField: Latencia 100 ms
+  <Description>k__BackingField: "Banco de red (issue #27): unos 100 ms de RTT medidos
+    en el cliente, sin jitter ni p\xE9rdida."
+  <PacketDelayMs>k__BackingField: 50
+  <PacketJitterMs>k__BackingField: 0
+  <PacketLossInterval>k__BackingField: 0
+  <PacketLossPercent>k__BackingField: 0
