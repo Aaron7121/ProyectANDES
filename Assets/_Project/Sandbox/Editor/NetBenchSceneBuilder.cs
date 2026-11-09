@@ -17,7 +17,8 @@ namespace ANDES.Sandbox
     {
         const string ScenePath = "Assets/_Project/Sandbox/Scenes/Sandbox_Bench.unity";
         const string PresetPath = "Assets/_Project/Sandbox/Settings/Latencia100ms.asset";
-        const string PlayerPrefabPath = "Assets/_Project/Sandbox/Prefabs/Player Prefab.prefab";
+        // Desde B2 (issue #28) el banco usa el escalador real; la cápsula de Sandbox/Prefabs queda solo para el S0.
+        const string PlayerPrefabPath = "Assets/_Project/Prefabs/Player/Climber.prefab";
         const string PrefabListPath = "Assets/DefaultNetworkPrefabs.asset";
 
         // Valor inicial del preset; el que manda es el del asset. El simulador retrasa lo que el cliente envía y lo que
