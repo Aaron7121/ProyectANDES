@@ -3,7 +3,10 @@
     "rootNamespace": "ANDES.Player",
     "references": [
         "ANDES.Core",
-        "ANDES.Net"
+        "ANDES.Net",
+        "Unity.Netcode.Runtime",
+        "Unity.InputSystem",
+        "Unity.Cinemachine"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],

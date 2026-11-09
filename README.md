@@ -69,6 +69,10 @@ Escena `Assets/_Project/Sandbox/Scenes/Sandbox_Bench.unity` para probar todo lo 
    lectura estaba limitada por los frames de la instancia adicional (unos 9 fps), así que no valida el perfil. Hay que
    repetirla con el cliente por encima de 30 fps.
 
+El jugador del banco es el escalador (`Assets/_Project/Prefabs/Player/Climber.prefab`): WASD o stick izquierdo para
+caminar, ratón o stick derecho para la cámara, Espacio o A para saltar. Al dar a Play el cursor queda bloqueado en la
+ventana del juego; `Esc` lo suelta.
+
 En Multiplayer Play Mode el teclado solo llega a la ventana con foco: `Ctrl+F9` a `Ctrl+F12` cambia entre jugadores.
 
 **Memoria:** cada instancia adicional reserva unos 3,6 GB de memoria comprometida, así que `Banco 4J` necesita unos
