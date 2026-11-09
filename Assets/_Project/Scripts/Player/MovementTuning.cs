@@ -24,6 +24,11 @@ namespace ANDES.Player
                  "en rampas y escalones.")]
         [Min(0f)] public float groundSnapSpeed = 2f;
 
+        [Tooltip("Inclinación máxima pisable, en grados respecto al suelo plano: por encima no se camina ni se " +
+                 "descansa (GDD 4.1, ADR-008). Umbral provisional: el GDD pide más adelante deslizar según la " +
+                 "pendiente, como en la vida real. Se aplica al Slope Limit del CharacterController al aparecer.")]
+        [Range(0f, 90f)] public float walkableSlopeLimit = 45f;
+
         [Header("Saltar y caer")]
         [Tooltip("Altura del salto, en metros.")]
         [Min(0f)] public float jumpHeight = 1.2f;

@@ -1,0 +1,224 @@
+using ANDES.Player;
+using NUnit.Framework;
+
+namespace ANDES.Tests
+{
+    /// <summary>
+    /// B4 (issue #30): máquina de estados explícita Caminar, Escalar, Descansar y Caer. Descansar es estar de pie y
+    /// quieto sobre cualquier superficie pisable (ADR-008).
+    /// </summary>
+    public class ClimberTransitionsTests
+    {
+        const ClimberState Walk = ClimberState.Walk;
+        const ClimberState Fall = ClimberState.Fall;
+        const ClimberState Climb = ClimberState.Climb;
+        const ClimberState Rest = ClimberState.Rest;
+
+        // Punto de partida de cada caso: de pie en suelo pisable, con un agarre válido y sin pedir nada.
+        static ClimberSignals Calm => new()
+        {
+            Grounded = true,
+            OnWalkableGround = true,
+            AnchorValid = true,
+            GripHeld = true,
+        };
+
+        static ClimberState Next(ClimberState from, ClimberSignals s) => ClimberTransitions.Next(from, s);
+
+        // Caminar
+
+        [Test]
+        public void Caminar_MoviendoseEnSueloPisable_SigueCaminando()
+        {
+            ClimberSignals s = Calm;
+            s.HasMoveInput = true;
+            Assert.AreEqual(Walk, Next(Walk, s));
+        }
+
+        [Test] public void Caminar_QuietoEnSueloPisable_Descansa() => Assert.AreEqual(Rest, Next(Walk, Calm));
+
+        [Test]
+        public void Caminar_QuietoEnPendienteDeMasDe45_NoDescansa()
+        {
+            ClimberSignals s = Calm;
+            s.OnWalkableGround = false;
+            Assert.AreEqual(Walk, Next(Walk, s));
+        }
+
+        [Test]
+        public void Caminar_Salta_Cae()
+        {
+            ClimberSignals s = Calm;
+            s.Jump = true;
+            Assert.AreEqual(Fall, Next(Walk, s));
+        }
+
+        [Test]
+        public void Caminar_PierdeElSuelo_Cae()
+        {
+            ClimberSignals s = Calm;
+            s.Grounded = false;
+            Assert.AreEqual(Fall, Next(Walk, s));
+        }
+
+        [Test]
+        public void Caminar_ConAgarreYClimbableAlAlcance_Escala()
+        {
+            ClimberSignals s = Calm;
+            s.HasMoveInput = true;
+            s.GripReachable = true;
+            Assert.AreEqual(Climb, Next(Walk, s));
+        }
+
+        [Test]
+        public void Caminar_SaltarGanaAAgarrarse()
+        {
+            ClimberSignals s = Calm;
+            s.Jump = true;
+            s.GripReachable = true;
+            Assert.AreEqual(Fall, Next(Walk, s));
+        }
+
+        // Caer
+
+        [Test]
+        public void Caer_EnElAire_SigueCayendo()
+        {
+            ClimberSignals s = Calm;
+            s.Grounded = false;
+            Assert.AreEqual(Fall, Next(Fall, s));
+        }
+
+        [Test] public void Caer_TocaSuelo_Camina() => Assert.AreEqual(Walk, Next(Fall, Calm));
+
+        [Test]
+        public void Caer_TocaSueloSubiendo_SigueCayendo()
+        {
+            ClimberSignals s = Calm;
+            s.Rising = true;
+            Assert.AreEqual(Fall, Next(Fall, s));
+        }
+
+        [Test]
+        public void Caer_ConAgarreYClimbableAlAlcance_Escala()
+        {
+            ClimberSignals s = Calm;
+            s.Grounded = false;
+            s.GripReachable = true;
+            Assert.AreEqual(Climb, Next(Fall, s));
+        }
+
+        [Test]
+        public void Caer_SaltoEnTiempoCoyote_SigueCayendo()
+        {
+            ClimberSignals s = Calm;
+            s.Grounded = false;
+            s.Jump = true;
+            s.GripReachable = true;
+            Assert.AreEqual(Fall, Next(Fall, s));
+        }
+
+        // Escalar
+
+        [Test] public void Escalar_ConAgarre_SigueEscalando() => Assert.AreEqual(Climb, Next(Climb, Calm));
+
+        [Test]
+        public void Escalar_SueltaElAgarre_Cae()
+        {
+            ClimberSignals s = Calm;
+            s.GripHeld = false;
+            Assert.AreEqual(Fall, Next(Climb, s));
+        }
+
+        [Test]
+        public void Escalar_Salta_SeSueltaYCae()
+        {
+            ClimberSignals s = Calm;
+            s.Jump = true;
+            Assert.AreEqual(Fall, Next(Climb, s));
+        }
+
+        [Test]
+        public void Escalar_LaSuperficieDesaparece_Cae()
+        {
+            ClimberSignals s = Calm;
+            s.AnchorValid = false;
+            s.ReachedTop = true;
+            Assert.AreEqual(Fall, Next(Climb, s));
+        }
+
+        [Test]
+        public void Escalar_CoronaAlgoPisable_Camina()
+        {
+            ClimberSignals s = Calm;
+            s.ReachedTop = true;
+            Assert.AreEqual(Walk, Next(Climb, s));
+        }
+
+        [Test]
+        public void Escalar_BajaHastaElSuelo_Camina()
+        {
+            ClimberSignals s = Calm;
+            s.ReachedGround = true;
+            Assert.AreEqual(Walk, Next(Climb, s));
+        }
+
+        [Test]
+        public void Escalar_ColgadoCercaDelSuelo_SigueEscalando()
+        {
+            // Solo baja a Caminar si trepa hacia abajo hasta tocar suelo, no por tenerlo cerca.
+            Assert.AreEqual(Climb, Next(Climb, Calm));
+        }
+
+        // Descansar
+
+        [Test]
+        public void Descansar_Quieto_SigueDescansandoSinAgarre()
+        {
+            ClimberSignals s = Calm;
+            s.GripHeld = false;
+            Assert.AreEqual(Rest, Next(Rest, s));
+        }
+
+        [Test]
+        public void Descansar_SeMueve_Camina()
+        {
+            ClimberSignals s = Calm;
+            s.HasMoveInput = true;
+            Assert.AreEqual(Walk, Next(Rest, s));
+        }
+
+        [Test]
+        public void Descansar_ElSueloDejaDeSerPisable_Camina()
+        {
+            ClimberSignals s = Calm;
+            s.OnWalkableGround = false;
+            Assert.AreEqual(Walk, Next(Rest, s));
+        }
+
+        [Test]
+        public void Descansar_Salta_Cae()
+        {
+            ClimberSignals s = Calm;
+            s.Jump = true;
+            Assert.AreEqual(Fall, Next(Rest, s));
+        }
+
+        [Test]
+        public void Descansar_PierdeElSuelo_Cae()
+        {
+            ClimberSignals s = Calm;
+            s.Grounded = false;
+            Assert.AreEqual(Fall, Next(Rest, s));
+        }
+
+        [Test]
+        public void Descansar_ConAgarreYClimbableAlAlcance_Escala()
+        {
+            ClimberSignals s = Calm;
+            s.GripReachable = true;
+            s.HasMoveInput = true;
+            Assert.AreEqual(Climb, Next(Rest, s));
+        }
+    }
+}

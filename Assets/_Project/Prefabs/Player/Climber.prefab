@@ -52,14 +52,14 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: d5a57f767e5e46a458fc5d3c628d0cbb, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Unity.Netcode.Runtime::Unity.Netcode.NetworkObject
-  GlobalObjectIdHash: 3671743731
+  GlobalObjectIdHash: 3536795351
   InScenePlacedSourceGlobalObjectIdHash: 0
   m_InScenePlacedDisabledByDefault: 0
   DeferredDespawnTick: 0
   Ownership: 1
   AlwaysReplicateAsRoot: 0
   SynchronizeTransform: 1
-  m_InScenePlaced: 1
+  m_InScenePlaced: 0
   ActiveSceneSynchronization: 0
   SceneMigrationSynchronization: 0
   SpawnWithObservers: 1
@@ -120,7 +120,9 @@ MonoBehaviour:
   m_EditorClassIdentifier: ANDES.Player::ANDES.Player.ClimberMotor
   ShowTopMostFoldoutHeaderGroup: 1
   tuning: {fileID: 11400000, guid: 9c328410c1df54a498ff269e691363b7, type: 2}
+  climbTuning: {fileID: 11400000, guid: b766ec163480470ca3f0dd06d974e186, type: 2}
   spawnSpacing: 2
+  logStateChanges: 0
 --- !u!114 &6393852880426050165
 MonoBehaviour:
   m_ObjectHideFlags: 0

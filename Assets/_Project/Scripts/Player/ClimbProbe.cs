@@ -1,0 +1,137 @@
+using UnityEngine;
+
+namespace ANDES.Player
+{
+    /// <summary>Superficie encontrada por <see cref="ClimbProbe"/>: qué es, dónde y hacia dónde mira.</summary>
+    public readonly struct ClimbContact
+    {
+        public readonly IClimbSurface Surface;
+        public readonly Collider Collider;
+        public readonly Vector3 Point;
+        public readonly Vector3 Normal;
+
+        public ClimbContact(IClimbSurface surface, Collider collider, Vector3 point, Vector3 normal)
+        {
+            Surface = surface;
+            Collider = collider;
+            Point = point;
+            Normal = normal;
+        }
+    }
+
+    /// <summary>
+    /// Consultas físicas del agarre (S1 · B4, issue #30; ADR-006, decisión 2). Solo se agarra lo que tiene un
+    /// <see cref="IClimbSurface"/> (el componente Climbable) en su collider o en un padre, y solo si es bastante
+    /// empinado para escalarse. Toda consulta ignora los colliders del propio escalador y los triggers, y se queda con
+    /// el primer obstáculo: si delante hay algo no escalable, no se agarra lo que haya detrás.
+    /// </summary>
+    public static class ClimbProbe
+    {
+        const int MaxHits = 16;
+        static readonly RaycastHit[] Hits = new RaycastHit[MaxHits];
+        static readonly Collider[] Overlaps = new Collider[MaxHits];
+
+        /// <summary>
+        /// Busca agarre con una esfera lanzada desde <paramref name="origin"/> (el pecho) hacia
+        /// <paramref name="direction"/>; <paramref name="reach"/> es la distancia máxima del origen a la superficie.
+        /// Devuelve false si lo primero que toca no es una superficie escalable.
+        /// </summary>
+        public static bool TryFindGrip(Vector3 origin, Vector3 direction, float radius, float reach, float minClimbAngle,
+                                       LayerMask layers, Transform self, out ClimbContact grip)
+        {
+            grip = default;
+            float sweep = Mathf.Max(0f, reach - radius); // la esfera toca la superficie a «radius» de su centro
+            if (!TrySphereCast(origin, direction, radius, sweep, layers, self, out RaycastHit hit)) return false;
+            return TryAsGrip(hit, minClimbAngle, out grip);
+        }
+
+        /// <summary>
+        /// Igual que <see cref="TryFindGrip"/> pero con un rayo: la normal sale exacta de la cara tocada, sin el
+        /// redondeo de la esfera en las aristas. Se usa para seguir la superficie mientras se trepa.
+        /// </summary>
+        public static bool TryFollowSurface(Vector3 origin, Vector3 direction, float reach, float minClimbAngle,
+                                            LayerMask layers, Transform self, out ClimbContact grip)
+        {
+            grip = default;
+            if (!TryRaycast(origin, direction, reach, layers, self, out RaycastHit hit)) return false;
+            return TryAsGrip(hit, minClimbAngle, out grip);
+        }
+
+        /// <summary>True si un golpe es una superficie escalable: tiene IClimbSurface usable y es bastante empinada.</summary>
+        public static bool TryAsGrip(RaycastHit hit, float minClimbAngle, out ClimbContact grip)
+        {
+            grip = default;
+            if (!IsClimbableSlope(hit.normal, minClimbAngle)) return false;
+
+            var surface = hit.collider.GetComponentInParent<IClimbSurface>();
+            if (!surface.IsUsable()) return false;
+
+            grip = new ClimbContact(surface, hit.collider, hit.point, hit.normal);
+            return true;
+        }
+
+        /// <summary>True si la superficie con esta normal se escala (no se pisa).</summary>
+        public static bool IsClimbableSlope(Vector3 normal, float minClimbAngle) =>
+            Vector3.Angle(normal, Vector3.up) >= minClimbAngle;
+
+        /// <summary>True si la superficie con esta normal se pisa: su inclinación no pasa del límite.</summary>
+        public static bool IsWalkableSlope(Vector3 normal, float slopeLimit) =>
+            Vector3.Angle(normal, Vector3.up) <= slopeLimit;
+
+        /// <summary>Rayo que devuelve el primer collider sólido que no es del escalador.</summary>
+        public static bool TryRaycast(Vector3 origin, Vector3 direction, float distance, LayerMask layers,
+                                      Transform self, out RaycastHit hit)
+        {
+            int count = Physics.RaycastNonAlloc(origin, direction, Hits, distance, layers, QueryTriggerInteraction.Ignore);
+            return TryNearest(count, self, out hit);
+        }
+
+        /// <summary>
+        /// Esfera lanzada que devuelve el primer collider sólido que no es del escalador. Si la esfera ya lo toca al
+        /// salir, el punto y la normal salen de un rayo por su centro; si ese rayo no lo toca, no cuenta.
+        /// </summary>
+        public static bool TrySphereCast(Vector3 origin, Vector3 direction, float radius, float distance,
+                                         LayerMask layers, Transform self, out RaycastHit hit)
+        {
+            int count = Physics.SphereCastNonAlloc(origin, radius, direction, Hits, distance, layers,
+                                                   QueryTriggerInteraction.Ignore);
+            if (!TryNearest(count, self, out hit)) return false;
+            if (hit.distance > 0f) return true;
+
+            // Solape inicial: Unity no da punto ni normal útiles.
+            Collider overlapped = hit.collider;
+            return overlapped.Raycast(new Ray(origin, direction), out hit, distance + radius);
+        }
+
+        /// <summary>True si una cápsula de pie con estas medidas cabe sobre <paramref name="feet"/>.</summary>
+        public static bool HasRoomToStand(Vector3 feet, float height, float radius, LayerMask layers, Transform self)
+        {
+            // Se despega un poco del suelo para no contar como obstáculo la superficie que se pisa.
+            const float lift = 0.05f;
+            Vector3 bottom = feet + Vector3.up * (radius + lift);
+            Vector3 top = feet + Vector3.up * Mathf.Max(height - radius, radius + lift);
+            int count = Physics.OverlapCapsuleNonAlloc(bottom, top, radius, Overlaps, layers,
+                                                       QueryTriggerInteraction.Ignore);
+            for (int i = 0; i < count; i++)
+                if (!IsSelf(Overlaps[i], self)) return false;
+            return true;
+        }
+
+        static bool TryNearest(int count, Transform self, out RaycastHit nearest)
+        {
+            nearest = default;
+            float best = float.PositiveInfinity;
+            for (int i = 0; i < count; i++)
+            {
+                RaycastHit hit = Hits[i];
+                if (IsSelf(hit.collider, self) || hit.distance >= best) continue;
+                best = hit.distance;
+                nearest = hit;
+            }
+            return best < float.PositiveInfinity;
+        }
+
+        static bool IsSelf(Collider collider, Transform self) =>
+            self != null && collider.transform.IsChildOf(self);
+    }
+}
