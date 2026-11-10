@@ -107,6 +107,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: ANDES.Player::ANDES.Player.ClimberInput
   ShowTopMostFoldoutHeaderGroup: 1
   actions: {fileID: -944628639613478452, guid: cfb4d6cfc13edb94195b36ce2d7f0aac, type: 3}
+  preferences: {fileID: 11400000, guid: 023435410c911354e8477dc40e6aa075, type: 2}
 --- !u!114 &1844359904132835084
 MonoBehaviour:
   m_ObjectHideFlags: 0

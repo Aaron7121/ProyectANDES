@@ -17,8 +17,7 @@ namespace ANDES.Player
         [Tooltip("Aliento por segundo que gasta trepar (moverse agarrado).")]
         [Min(0f)] public float climbCostPerSecond = 10f;
 
-        [Tooltip("Aliento por segundo que gasta colgar quieto. Valor del issue #34 (D2), pendiente de entrar en la " +
-                 "tabla 4.6 del GDD.")]
+        [Tooltip("Aliento por segundo que gasta colgar quieto (GDD 4.6, añadido en D2, issue #34).")]
         [Min(0f)] public float hangCostPerSecond = 3f;
 
         [Tooltip("Aliento por segundo que se recupera de pie sobre una superficie pisable (no más inclinada que " +

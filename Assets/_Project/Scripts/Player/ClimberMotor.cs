@@ -10,8 +10,9 @@ namespace ANDES.Player
     /// corregida por el ADR-008). Escalar lo apaga: la pose se guarda como superficie + pose local
     /// (<see cref="ClimbAnchor"/>) y se reconstruye cada frame, así que el escalador acompaña a la superficie si se
     /// mueve. Las transiciones están en <see cref="ClimberTransitions"/>. También lleva el aliento (B5, issue #31): la
-    /// lógica está en <see cref="Breath"/> y aquí solo se le dice qué hizo el escalador cada frame. Solo el dueño se
-    /// mueve aquí (ADR-002); las demás copias las mueve <see cref="ClimberSync"/> (C2, issue #32).
+    /// lógica está en <see cref="Breath"/> y aquí solo se le dice qué hizo el escalador cada frame. El agarre se lee de
+    /// <see cref="GripIntent"/>, que aplica el modo mantener o alternar (B6, issue #35). Solo el dueño se mueve aquí
+    /// (ADR-002); las demás copias las mueve <see cref="ClimberSync"/> (C2, issue #32).
     /// </summary>
     [RequireComponent(typeof(CharacterController), typeof(ClimberInput))]
     public class ClimberMotor : NetworkBehaviour
@@ -41,7 +42,8 @@ namespace ANDES.Player
         float jumpPressedAt = float.NegativeInfinity;
         bool onWalkableGround;
 
-        // Agarre: válido en Escalar.
+        // Agarre: la intención (mantener o alternar) y, en Escalar, dónde.
+        readonly GripIntent grip = new();
         ClimbAnchor anchor;
         ClimbContact gripCandidate;
         float regrabAt = float.NegativeInfinity;
@@ -126,7 +128,8 @@ namespace ANDES.Player
             float now = Time.time;
 
             if (input.JumpPressedThisFrame) jumpPressedAt = now;
-            if (!input.GrabHeld) gripNeedsRelease = false;
+            grip.Tick(input.GripMode, input.GrabHeld, input.GrabPressedThisFrame);
+            if (!grip.Wanted) gripNeedsRelease = false;
 
             ClimberSignals signals = Sense(now);
             ClimberState next = ClimberTransitions.Next(State, signals);
@@ -157,6 +160,7 @@ namespace ANDES.Player
             anchor = default;
             climbExit = ClimbExit.None;
             onWalkableGround = false;
+            grip.EndClimb();
             SetState(ClimberState.Fall);
             TeleportCount = (byte)(TeleportCount == byte.MaxValue ? 1 : TeleportCount + 1);
         }
@@ -176,7 +180,7 @@ namespace ANDES.Player
                 Grounded = body.enabled && body.isGrounded,
                 OnWalkableGround = onWalkableGround,
                 Rising = velocity.y > 0f,
-                GripHeld = input.GrabHeld,
+                GripHeld = grip.Wanted,
                 GripReachable = !climbing && TryFindGrip(now),
                 HasMoveInput = input.Move.sqrMagnitude > MoveEpsilonSqr,
                 AnchorValid = anchor.IsValid,
@@ -189,7 +193,7 @@ namespace ANDES.Player
         // Busca un Climbable delante del pecho si el jugador quiere agarrarse y puede (también: no está agotado).
         bool TryFindGrip(float now)
         {
-            if (!input.GrabHeld || gripNeedsRelease || now < regrabAt || !breath.CanExert) return false;
+            if (!grip.Wanted || gripNeedsRelease || now < regrabAt || !breath.CanExert) return false;
 
             Vector3 chest = transform.position + transform.up * climbTuning.gripHeight;
             return ClimbProbe.TryFindGrip(chest, transform.forward, climbTuning.grabProbeRadius, climbTuning.grabReach,
@@ -203,6 +207,9 @@ namespace ANDES.Player
         void ChangeState(ClimberState next, bool jumped, float now)
         {
             ClimberState previous = State;
+
+            // Fin de la escalada, por la causa que sea: en modo alternar el agarre se apaga (B6, issue #35).
+            if (previous == ClimberState.Climb && next != ClimberState.Climb) grip.EndClimb();
 
             switch (next)
             {
