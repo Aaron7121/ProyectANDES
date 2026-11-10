@@ -1,0 +1,27 @@
+{
+    "name": "ANDES.Tests.EditMode",
+    "rootNamespace": "ANDES.Tests",
+    "references": [
+        "ANDES.Player",
+        "ANDES.Climb",
+        "ANDES.Tests.Support",
+        "Unity.Netcode.Runtime",
+        "UnityEngine.TestRunner",
+        "UnityEditor.TestRunner"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": true,
+    "precompiledReferences": [
+        "nunit.framework.dll"
+    ],
+    "autoReferenced": false,
+    "defineConstraints": [
+        "UNITY_INCLUDE_TESTS"
+    ],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

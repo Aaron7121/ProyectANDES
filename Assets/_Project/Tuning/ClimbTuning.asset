@@ -1,0 +1,32 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0e8347a297fa4a68bf07e33c735e7579, type: 3}
+  m_Name: ClimbTuning
+  m_EditorClassIdentifier: ANDES.Player::ANDES.Player.ClimbTuning
+  maxBreath: 100
+  climbCostPerSecond: 10
+  hangCostPerSecond: 3
+  restRecoveryPerSecond: 30
+  grabReach: 0.8
+  grabProbeRadius: 0.2
+  gripHeight: 1.2
+  surfaceOffset: 0.45
+  minClimbAngle: 45
+  surfaceLayers:
+    serializedVersion: 2
+    m_Bits: 4294967291
+  regrabDelay: 0.3
+  releasePushSpeed: 2
+  climbSpeed: 1.5
+  mantleReach: 0.6
+  mantleProbeHeight: 1
+  climbGroundDistance: 0.2

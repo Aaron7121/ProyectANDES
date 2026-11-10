@@ -73,6 +73,14 @@ El jugador del banco es el escalador (`Assets/_Project/Prefabs/Player/Climber.pr
 caminar, ratón o stick derecho para la cámara, Espacio o A para saltar. Al dar a Play el cursor queda bloqueado en la
 ventana del juego; `Esc` lo suelta.
 
+Agarre: mantén clic izquierdo o gatillo derecho mirando a una superficie con el componente `Climbable` y trepa con
+WASD; Espacio se suelta. Al coronar algo pisable (por ahora, hasta `walkableSlopeLimit` de `MovementTuning`) el
+escalador queda de pie, y quieto pasa a Descansar.
+Mientras no exista la pared de práctica de D1 (#33), **ANDES › Banco de red › Crear pared de prueba de agarre** genera
+`Assets/_Project/Sandbox/Prefabs/ClimbTestWall.prefab`. Arrástralo a la escena y **guárdala antes de dar a Play**: las
+instancias de Multiplayer Play Mode abren la escena desde disco, y un NetworkObject de escena que solo existe en el
+anfitrión no aparece en los clientes (`In-Scene placed NetworkObject soft synchronization failure`).
+
 En Multiplayer Play Mode el teclado solo llega a la ventana con foco: `Ctrl+F9` a `Ctrl+F12` cambia entre jugadores.
 
 **Memoria:** cada instancia adicional reserva unos 3,6 GB de memoria comprometida, así que `Banco 4J` necesita unos

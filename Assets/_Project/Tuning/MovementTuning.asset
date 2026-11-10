@@ -16,6 +16,7 @@ MonoBehaviour:
   groundAcceleration: 40
   turnSpeed: 720
   groundSnapSpeed: 2
+  walkableSlopeLimit: 45
   jumpHeight: 1.2
   gravity: 20
   maxFallSpeed: 30
