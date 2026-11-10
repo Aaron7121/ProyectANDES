@@ -49,7 +49,8 @@ namespace ANDES.Player
         public bool GripHeld;
 
         /// <summary>
-        /// Agarre activo, sin bloqueo tras soltarse, y hay un Climbable escalable al alcance delante del pecho.
+        /// Agarre activo, sin bloqueo tras soltarse, sin estar agotado, y hay un Climbable escalable al alcance delante
+        /// del pecho.
         /// </summary>
         public bool GripReachable;
 
@@ -64,6 +65,9 @@ namespace ANDES.Player
 
         /// <summary>Trepando hacia abajo, los pies llegaron al suelo.</summary>
         public bool ReachedGround;
+
+        /// <summary>El aliento llegó a cero (<see cref="Breath.Exhausted"/>): el agarre falla (B5, issue #31).</summary>
+        public bool OutOfBreath;
     }
 
     /// <summary>
@@ -79,6 +83,7 @@ namespace ANDES.Player
     ///           → Caminar    toca suelo y no sube
     /// Escalar   → Caer       la superficie desaparece, salta (soltarse) o suelta el agarre
     ///           → Caminar    corona algo pisable, o baja hasta el suelo
+    ///           → Caer       se queda sin aliento (si en el mismo movimiento coronó o tocó suelo, gana eso)
     /// Descansar → Caer       salta, o deja de tocar suelo
     ///           → Escalar    agarre y Climbable al alcance
     ///           → Caminar    se mueve, o el suelo deja de ser pisable
@@ -105,6 +110,7 @@ namespace ANDES.Player
                 case ClimberState.Climb:
                     if (!s.AnchorValid || s.Jump || !s.GripHeld) return ClimberState.Fall;
                     if (s.ReachedTop || s.ReachedGround) return ClimberState.Walk;
+                    if (s.OutOfBreath) return ClimberState.Fall;
                     return ClimberState.Climb;
 
                 case ClimberState.Rest:

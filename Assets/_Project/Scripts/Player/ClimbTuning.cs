@@ -25,6 +25,12 @@ namespace ANDES.Player
                  "walkableSlopeLimit de MovementTuning), quieto o caminando, o en un ancla.")]
         [Min(0f)] public float restRecoveryPerSecond = 30f;
 
+        [Tooltip("Fracción del aliento máximo que hay que recuperar tras agotarlo para volver a hacer acciones que " +
+                 "gastan aliento (agarrarse, y más adelante correr o saltar en la pared). 1 = la barra llena, como el " +
+                 "agotamiento de Breath of the Wild (GDD 4.1, decidido por Joel el 10 nov 2026); 0 = basta con " +
+                 "recuperar algo.")]
+        [Range(0f, 1f)] public float exhaustionRecoveryFraction = 1f;
+
         [Header("Agarre")]
         [Tooltip("Alcance de agarre: distancia máxima desde el eje del cuerpo hasta la superficie, en metros.")]
         [Min(0.1f)] public float grabReach = 0.8f;
@@ -68,5 +74,9 @@ namespace ANDES.Player
 
         [Tooltip("Al bajar trepando, distancia de los pies al suelo a la que el escalador se suelta y camina, en metros.")]
         [Min(0f)] public float climbGroundDistance = 0.2f;
+
+        /// <summary>Los números del aliento como los usa <see cref="Breath"/>.</summary>
+        public BreathRates BreathRates =>
+            new(maxBreath, climbCostPerSecond, hangCostPerSecond, restRecoveryPerSecond, exhaustionRecoveryFraction);
     }
 }

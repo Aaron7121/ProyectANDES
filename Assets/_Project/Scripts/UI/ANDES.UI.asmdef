@@ -9,7 +9,9 @@
         "ANDES.Colossus",
         "ANDES.Encounter",
         "ANDES.Rope",
-        "ANDES.Signal"
+        "ANDES.Signal",
+        "Unity.Netcode.Runtime",
+        "UnityEngine.UI"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],

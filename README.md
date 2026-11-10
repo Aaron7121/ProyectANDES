@@ -76,6 +76,13 @@ ventana del juego; `Esc` lo suelta.
 Agarre: mantén clic izquierdo o gatillo derecho mirando a una superficie con el componente `Climbable` y trepa con
 WASD; Espacio se suelta. Al coronar algo pisable (por ahora, hasta `walkableSlopeLimit` de `MovementTuning`) el
 escalador queda de pie, y quieto pasa a Descansar.
+
+Aliento: trepar lo gasta, colgar quieto gasta menos y estar de pie sobre suelo pisable (quieto o caminando) lo
+recupera; en el aire ni se gasta ni se recupera. A cero el escalador se suelta y queda agotado: no puede volver a
+agarrarse (ni nada que gaste aliento) hasta que la barra se llene (`exhaustionRecoveryFraction`). Los números están en
+`Assets/_Project/Tuning/ClimbTuning.asset`. La barra junto al personaje aparece al gastar aliento: su altura es la
+cantidad y, agotado, el relleno se estrecha. Es opcional: se apaga con **Visible** del componente `BreathIndicator`
+del prefab `Climber`.
 Mientras no exista la pared de práctica de D1 (#33), **ANDES › Banco de red › Crear pared de prueba de agarre** genera
 `Assets/_Project/Sandbox/Prefabs/ClimbTestWall.prefab`. Arrástralo a la escena y **guárdala antes de dar a Play**: las
 instancias de Multiplayer Play Mode abren la escena desde disco, y un NetworkObject de escena que solo existe en el
