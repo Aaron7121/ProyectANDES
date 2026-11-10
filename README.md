@@ -77,6 +77,11 @@ Agarre: mantén clic izquierdo o gatillo derecho mirando a una superficie con el
 WASD; Espacio se suelta. Al coronar algo pisable (por ahora, hasta `walkableSlopeLimit` de `MovementTuning`) el
 escalador queda de pie, y quieto pasa a Descansar.
 
+Agarre en modo alternar (accesibilidad motora, GDD 4.1 y 8): en `Assets/_Project/Tuning/ControlPreferences.asset`,
+**Grip Mode = Toggle** (se puede cambiar en juego). Un toque agarra y otro suelta; se apaga solo al terminar la escalada
+(soltarse con Espacio, agotarse, coronar o bajar al suelo), así que cada escalada empieza con un toque. Si lo activas
+lejos de una pared, sigue buscando hasta agarrarse o hasta otro toque.
+
 Aliento: trepar lo gasta, colgar quieto gasta menos y estar de pie sobre suelo pisable (quieto o caminando) lo
 recupera; en el aire ni se gasta ni se recupera. A cero el escalador se suelta y queda agotado: no puede volver a
 agarrarse (ni nada que gaste aliento) hasta que la barra se llene (`exhaustionRecoveryFraction`). Los números están en
@@ -88,10 +93,25 @@ Red: el escalador no lleva `NetworkTransform`. `ClimberSync` envía su pose rela
 mundo si no escala) y los demás la interpolan en el espacio de esa superficie (ADR-006), así que seguirá pegado a ella
 cuando se mueva.
 
-Mientras no exista la pared de práctica de D1 (#33), **ANDES › Banco de red › Crear pared de prueba de agarre** genera
-`Assets/_Project/Sandbox/Prefabs/ClimbTestWall.prefab`. Arrástralo a la escena y **guárdala antes de dar a Play**: las
-instancias de Multiplayer Play Mode abren la escena desde disco, y un NetworkObject de escena que solo existe en el
-anfitrión no aparece en los clientes (`In-Scene placed NetworkObject soft synchronization failure`).
+Pared de práctica (D1, #33): `Assets/_Project/Prefabs/Level/PracticeWall.prefab`, greybox de ProBuilder de 15 m de
+alto y 15,5 m de ancho. Es banco de pruebas del S1 y línea base estática de la H1, no la fase de calma. Mirando la cara
+escalable, de izquierda a derecha: tramo vertical de 15 m sin descanso, hueco de 1,5 m sin superficie (se cruzará con
+el salto en la pared del S2), tres escalones con repisas a 5 y 10 m, y voladizo de 20° entre 4 y 10 m. El pivote está en
+la base de la cara, al centro: colócala con la cara a unos 4 m delante del punto de aparición. Se retoca con las
+herramientas de ProBuilder; si se borra, **ANDES › Banco de red › Crear pared de práctica** la regenera.
+`ClimbTestWall.prefab` (B4) queda solo porque la escena del banco aún lo usa: cámbialo por la pared de práctica y bórralo.
+
+Arrastra la pared a la escena y **guárdala antes de dar a Play**: las instancias de Multiplayer Play Mode abren la escena
+desde disco, y un NetworkObject de escena que solo existe en el anfitrión no aparece en los clientes
+(`In-Scene placed NetworkObject soft synchronization failure`).
+
+Spike de pared móvil (C3, #36, desechable): `Assets/_Project/Sandbox/Prefabs/MovingWallSpike.prefab` pone la pared de
+práctica sobre una losa que va y viene de lado (4 m, 40 s por vuelta, 0,63 m/s como máximo). La posición sale del tiempo
+del servidor en cada máquina, sin NetworkTransform, como hará el coloso. Arriba a la izquierda muestra, en cada
+instancia, la velocidad de cada escalador en el espacio de la plataforma y cuenta tirones (más de 3 m/s agarrado) y
+saltos de la plataforma; cada 5 s lo escribe en la consola (`[Spike C3]`). Los ajustes están en sus componentes
+`MovingPlatformSpike` (eje, amplitud, periodo, mover, `Sync Physics`) y `PlatformJitterProbe`. No lo pongas a la vez
+que la pared de práctica quieta en el mismo sitio.
 
 En Multiplayer Play Mode el teclado solo llega a la ventana con foco: `Ctrl+F9` a `Ctrl+F12` cambia entre jugadores.
 
