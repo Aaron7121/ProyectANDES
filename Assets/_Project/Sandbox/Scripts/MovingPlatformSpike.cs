@@ -38,6 +38,9 @@ namespace ANDES.Sandbox
         /// <summary>Velocidad máxima de la plataforma, en m/s. La sonda la usa para detectar saltos de la plataforma.</summary>
         public float MaxSpeed => moving ? 2f * Mathf.PI * amplitude / period : 0f;
 
+        /// <summary>Configuración actual, para que cada resumen de la sonda diga con qué se midió.</summary>
+        public string Settings => $"mover {(moving ? "sí" : "no")}, sync física {(syncPhysics ? "sí" : "no")}";
+
         /// <summary>Tiempo del servidor con el que se colocó la plataforma este frame (0 sin conexión).</summary>
         public double SampleTime { get; private set; }
 

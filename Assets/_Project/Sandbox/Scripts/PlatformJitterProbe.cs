@@ -115,8 +115,9 @@ namespace ANDES.Sandbox
         string Summary()
         {
             text.Clear();
-            text.Append($"plataforma máx {platformWindowMax:0.00} m/s (tope {platform.MaxSpeed:0.00}), " +
-                        $"saltos {platformJumps}");
+            float fps = Time.smoothDeltaTime > 0f ? 1f / Time.smoothDeltaTime : 0f;
+            text.Append($"{fps:0} fps, {platform.Settings} | plataforma máx {platformWindowMax:0.00} m/s " +
+                        $"(tope {platform.MaxSpeed:0.00}), saltos {platformJumps}");
             foreach (Track track in tracks)
             {
                 if (track.Climber == null || !track.Climber.IsSpawned) continue;
