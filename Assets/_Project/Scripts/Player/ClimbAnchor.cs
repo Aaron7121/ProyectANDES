@@ -5,7 +5,7 @@ namespace ANDES.Player
     /// <summary>
     /// Agarre del escalador: superficie + pose local del cuerpo en el espacio de esa superficie (ADR-006). Al Escalar
     /// la pose de mundo se reconstruye cada frame desde aquí, así que si la superficie se mueve el escalador se mueve
-    /// con ella. Es lo que replicará C2 (issue #32).
+    /// con ella. <see cref="ClimberSync"/> lo envía a los demás jugadores (C2, issue #32).
     /// </summary>
     public readonly struct ClimbAnchor
     {
@@ -28,9 +28,9 @@ namespace ANDES.Player
         /// <summary>Guarda una pose de mundo en el espacio local de la superficie.</summary>
         public static ClimbAnchor FromWorld(IClimbSurface surface, Vector3 position, Quaternion rotation)
         {
-            Transform frame = surface.Frame;
-            return new ClimbAnchor(surface, frame.InverseTransformPoint(position),
-                                   Quaternion.Inverse(frame.rotation) * rotation);
+            ClimbSpace.ToLocal(surface.Frame, position, rotation, out Vector3 localPosition,
+                               out Quaternion localRotation);
+            return new ClimbAnchor(surface, localPosition, localRotation);
         }
 
         /// <summary>True mientras la superficie existe y se puede usar. Falso en el valor por defecto.</summary>

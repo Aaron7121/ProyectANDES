@@ -82,7 +82,12 @@ recupera; en el aire ni se gasta ni se recupera. A cero el escalador se suelta y
 agarrarse (ni nada que gaste aliento) hasta que la barra se llene (`exhaustionRecoveryFraction`). Los números están en
 `Assets/_Project/Tuning/ClimbTuning.asset`. La barra junto al personaje aparece al gastar aliento: su altura es la
 cantidad y, agotado, el relleno se estrecha. Es opcional: se apaga con **Visible** del componente `BreathIndicator`
-del prefab `Climber`.
+del prefab `Climber`. También ves la barra de cada compañero junto a él.
+
+Red: el escalador no lleva `NetworkTransform`. `ClimberSync` envía su pose relativa a la superficie agarrada (o en
+mundo si no escala) y los demás la interpolan en el espacio de esa superficie (ADR-006), así que seguirá pegado a ella
+cuando se mueva.
+
 Mientras no exista la pared de práctica de D1 (#33), **ANDES › Banco de red › Crear pared de prueba de agarre** genera
 `Assets/_Project/Sandbox/Prefabs/ClimbTestWall.prefab`. Arrástralo a la escena y **guárdala antes de dar a Play**: las
 instancias de Multiplayer Play Mode abren la escena desde disco, y un NetworkObject de escena que solo existe en el
