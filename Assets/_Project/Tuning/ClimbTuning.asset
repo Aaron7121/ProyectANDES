@@ -16,6 +16,7 @@ MonoBehaviour:
   climbCostPerSecond: 10
   hangCostPerSecond: 3
   restRecoveryPerSecond: 30
+  exhaustionRecoveryFraction: 1
   grabReach: 0.8
   grabProbeRadius: 0.2
   gripHeight: 1.2

@@ -170,6 +170,44 @@ namespace ANDES.Tests
             Assert.AreEqual(Climb, Next(Climb, Calm));
         }
 
+        // Escalar y aliento (B5, issue #31)
+
+        [Test]
+        public void Escalar_SinAliento_Cae()
+        {
+            ClimberSignals s = Calm;
+            s.OutOfBreath = true;
+            Assert.AreEqual(Fall, Next(Climb, s));
+        }
+
+        [Test]
+        public void Escalar_SinAlientoAlCoronar_Camina()
+        {
+            // Si el aliento se acaba en el mismo movimiento que corona, el jugador ya llegó.
+            ClimberSignals s = Calm;
+            s.OutOfBreath = true;
+            s.ReachedTop = true;
+            Assert.AreEqual(Walk, Next(Climb, s));
+        }
+
+        [Test]
+        public void Escalar_SinAlientoAlTocarSuelo_Camina()
+        {
+            ClimberSignals s = Calm;
+            s.OutOfBreath = true;
+            s.ReachedGround = true;
+            Assert.AreEqual(Walk, Next(Climb, s));
+        }
+
+        [Test]
+        public void Descansar_Agotado_SigueDescansando()
+        {
+            // Agotado solo impide agarrarse; de pie no cambia nada.
+            ClimberSignals s = Calm;
+            s.OutOfBreath = true;
+            Assert.AreEqual(Rest, Next(Rest, s));
+        }
+
         // Descansar
 
         [Test]

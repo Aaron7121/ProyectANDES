@@ -9,8 +9,9 @@ namespace ANDES.Player
     /// issue #30). Caminar, Descansar y Caer usan un CharacterController cinemático, sin Rigidbody (ADR-006, decisión 1,
     /// corregida por el ADR-008). Escalar lo apaga: la pose se guarda como superficie + pose local
     /// (<see cref="ClimbAnchor"/>) y se reconstruye cada frame, así que el escalador acompaña a la superficie si se
-    /// mueve. Las transiciones están en <see cref="ClimberTransitions"/>. Solo el dueño se mueve aquí (ADR-002); las
-    /// demás copias las mueve la red.
+    /// mueve. Las transiciones están en <see cref="ClimberTransitions"/>. También lleva el aliento (B5, issue #31): la
+    /// lógica está en <see cref="Breath"/> y aquí solo se le dice qué hizo el escalador cada frame. Solo el dueño se
+    /// mueve aquí (ADR-002); las demás copias las mueve la red.
     /// </summary>
     [RequireComponent(typeof(CharacterController), typeof(ClimberInput))]
     public class ClimberMotor : NetworkBehaviour
@@ -51,6 +52,8 @@ namespace ANDES.Player
         Vector3 exitFeet;
         Vector3 exitForward;
 
+        Breath breath;
+
         /// <summary>Estado actual. Empieza en Caer y pasa a Caminar al tocar el suelo.</summary>
         public ClimberState State { get; private set; } = ClimberState.Fall;
 
@@ -71,15 +74,21 @@ namespace ANDES.Player
         public bool OnWalkableGround => (State is ClimberState.Walk or ClimberState.Rest) && onWalkableGround;
 
         /// <summary>
-        /// Agarre actual: superficie + pose local (ADR-006). Válido al Escalar; lo leerán el aliento (B5, issue #31) y
-        /// la replicación (C2, issue #32).
+        /// Agarre actual: superficie + pose local (ADR-006). Válido al Escalar; lo leerá la replicación (C2, issue #32).
         /// </summary>
         public ClimbAnchor Anchor => anchor;
+
+        /// <summary>
+        /// Aliento del escalador (B5, issue #31). Solo se gasta y recupera en el dueño; lo leen el indicador visual y,
+        /// en C2 (issue #32), la replicación para los compañeros.
+        /// </summary>
+        public Breath Breath => breath;
 
         void Awake()
         {
             body = GetComponent<CharacterController>();
             input = GetComponent<ClimberInput>();
+            breath = new Breath(climbTuning != null ? climbTuning.BreathRates : default);
         }
 
         public override void OnNetworkSpawn()
@@ -89,7 +98,11 @@ namespace ANDES.Player
             if (tuning == null || climbTuning == null)
                 Debug.LogError($"[{nameof(ClimberMotor)}] Falta asignar MovementTuning o ClimbTuning en el prefab.", this);
             else
+            {
                 body.slopeLimit = tuning.walkableSlopeLimit; // el número vive en el ScriptableObject, no en el prefab
+                breath.Rates = climbTuning.BreathRates;
+                breath.Refill();
+            }
 
             Teleport(transform.position + Vector3.right * (spawnSpacing * OwnerClientId));
         }
@@ -117,6 +130,10 @@ namespace ANDES.Player
                 case ClimberState.Fall: TickFall(dt, now); break;
                 case ClimberState.Climb: TickClimb(dt); break;
             }
+
+            // Aliento: según cómo terminó el movimiento de este frame. Se relee el ajuste por si cambia en juego.
+            breath.Rates = climbTuning.BreathRates;
+            breath.Tick(Breath.UseFor(State, velocity.sqrMagnitude > 0f, onWalkableGround), dt);
         }
 
         /// <summary>Coloca al personaje de pie y cayendo, sin agarre. Sin pasar por el CharacterController, que si no
@@ -154,13 +171,14 @@ namespace ANDES.Player
                 AnchorValid = anchor.IsValid,
                 ReachedTop = climbExit == ClimbExit.Top,
                 ReachedGround = climbExit == ClimbExit.Ground,
+                OutOfBreath = breath.Exhausted,
             };
         }
 
-        // Busca un Climbable delante del pecho si el jugador quiere agarrarse y puede.
+        // Busca un Climbable delante del pecho si el jugador quiere agarrarse y puede (también: no está agotado).
         bool TryFindGrip(float now)
         {
-            if (!input.GrabHeld || gripNeedsRelease || now < regrabAt) return false;
+            if (!input.GrabHeld || gripNeedsRelease || now < regrabAt || !breath.CanExert) return false;
 
             Vector3 chest = transform.position + transform.up * climbTuning.gripHeight;
             return ClimbProbe.TryFindGrip(chest, transform.forward, climbTuning.grabProbeRadius, climbTuning.grabReach,

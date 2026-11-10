@@ -15,6 +15,7 @@ GameObject:
   - component: {fileID: 1844359904132835084}
   - component: {fileID: 6393852880426050165}
   - component: {fileID: 5294394253007933025}
+  - component: {fileID: 6706263278256923344}
   m_Layer: 0
   m_Name: Climber
   m_TagString: Untagged
@@ -185,6 +186,19 @@ MonoBehaviour:
   rigPrefab: {fileID: 7165491090463761831, guid: 7e37ac07e3d926844ad9433af425966e, type: 3}
   cameraTarget: {fileID: 2308336917803879433}
   tuning: {fileID: 11400000, guid: 9c328410c1df54a498ff269e691363b7, type: 2}
+--- !u!114 &6706263278256923344
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2023663144180931878}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 10f8595b3729e974e85e5f6f7918f2d3, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: ANDES.UI::ANDES.UI.BreathIndicator
+  visible: 1
 --- !u!1 &3165421211059732048
 GameObject:
   m_ObjectHideFlags: 0
