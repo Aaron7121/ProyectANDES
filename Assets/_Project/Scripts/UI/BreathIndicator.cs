@@ -5,13 +5,14 @@ using UnityEngine.UI;
 namespace ANDES.UI
 {
     /// <summary>
-    /// Indicador visual opcional del aliento (S1 · B5, issue #31; GDD 7 y 8): una barra vertical junto al pecho del
-    /// escalador, solo en la pantalla de su dueño. Aparece al gastar aliento y desaparece al llenarse, como la rueda de
-    /// estamina de Breath of the Wild, para no cargar la pantalla. Nada depende solo del color (GDD 8): la cantidad se
+    /// Indicador visual opcional del aliento (S1 · B5, issue #31; GDD 7 y 8): una barra vertical junto al pecho de cada
+    /// escalador, el propio y los de los compañeros (C2, issue #32: lo ven para decidir si ceder aliento). Aparece al
+    /// gastar aliento y desaparece al llenarse, como la rueda de estamina de Breath of the Wild, para no cargar la
+    /// pantalla. Nada depende solo del color (GDD 8): la cantidad se
     /// lee por la altura del relleno, y agotado se ve porque el relleno se estrecha y una marca indica hasta dónde
     /// tiene que recuperarse. Greybox: arma su propio Canvas por código; el HUD definitivo llegará con la interfaz.
     /// </summary>
-    [RequireComponent(typeof(ClimberMotor), typeof(CharacterController))]
+    [RequireComponent(typeof(ClimberSync), typeof(CharacterController))]
     public class BreathIndicator : MonoBehaviour
     {
         [SerializeField, Tooltip("Muestra el indicador. Es opcional (GDD 8): la lectura principal será el cuerpo del " +
@@ -33,7 +34,7 @@ namespace ANDES.UI
         static readonly Color FillColor = new(0.95f, 0.95f, 0.9f, 1f);
         static readonly Color ExhaustedColor = new(1f, 0.55f, 0.15f, 1f);
 
-        ClimberMotor motor;
+        ClimberSync sync;
         CharacterController body;
 
         GameObject root;
@@ -50,7 +51,7 @@ namespace ANDES.UI
 
         void Awake()
         {
-            motor = GetComponent<ClimberMotor>();
+            sync = GetComponent<ClimberSync>();
             body = GetComponent<CharacterController>();
         }
 
@@ -61,13 +62,13 @@ namespace ANDES.UI
 
         void LateUpdate()
         {
-            // Solo el dueño gasta y recupera aliento; los demás lo verán cuando C2 (issue #32) lo replique.
-            if (!motor.IsSpawned || !motor.IsOwner) return;
+            // El aliento del dueño, o el replicado si es un compañero (solo lectura).
+            if (!sync.IsSpawned) return;
 
-            Breath breath = motor.Breath;
+            float amount = sync.BreathNormalized;
             Camera view = Camera.main;
             Vector3 screen = view != null ? view.WorldToScreenPoint(transform.TransformPoint(body.center)) : default;
-            bool show = visible && view != null && screen.z > 0f && breath.Normalized < 1f;
+            bool show = visible && view != null && screen.z > 0f && amount < 1f;
 
             if (root == null)
             {
@@ -80,14 +81,14 @@ namespace ANDES.UI
 
             bar.position = (Vector2)screen + ScreenOffset * canvas.scaleFactor;
 
-            bool exhausted = breath.Exhausted;
+            bool exhausted = sync.BreathExhausted;
             float margin = exhausted ? (1f - ExhaustedFillWidth) * 0.5f : 0f;
             fill.anchorMin = new Vector2(margin, 0f);
-            fill.anchorMax = new Vector2(1f - margin, breath.Normalized);
+            fill.anchorMax = new Vector2(1f - margin, amount);
             fillImage.color = exhausted ? ExhaustedColor : FillColor;
 
             mark.gameObject.SetActive(exhausted);
-            float recovered = breath.Rates.RecoveryFraction;
+            float recovered = sync.BreathRecoveryFraction;
             mark.anchorMin = new Vector2(0f, recovered);
             mark.anchorMax = new Vector2(1f, recovered);
         }

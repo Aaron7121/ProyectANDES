@@ -116,3 +116,7 @@ InitTestScene*.unity*
 # macOS
 .DS_Store
 .DS_Store.meta
+
+# Escenarios de Multiplayer Play Mode: cada persona crea los suyos (README, Banco de red)
+/[Aa]ssets/[Ss]ettings/[Pp]lay[Mm]ode/
+/[Aa]ssets/[Ss]ettings/[Pp]lay[Mm]ode.meta

@@ -11,7 +11,7 @@ namespace ANDES.Player
     /// (<see cref="ClimbAnchor"/>) y se reconstruye cada frame, así que el escalador acompaña a la superficie si se
     /// mueve. Las transiciones están en <see cref="ClimberTransitions"/>. También lleva el aliento (B5, issue #31): la
     /// lógica está en <see cref="Breath"/> y aquí solo se le dice qué hizo el escalador cada frame. Solo el dueño se
-    /// mueve aquí (ADR-002); las demás copias las mueve la red.
+    /// mueve aquí (ADR-002); las demás copias las mueve <see cref="ClimberSync"/> (C2, issue #32).
     /// </summary>
     [RequireComponent(typeof(CharacterController), typeof(ClimberInput))]
     public class ClimberMotor : NetworkBehaviour
@@ -74,15 +74,25 @@ namespace ANDES.Player
         public bool OnWalkableGround => (State is ClimberState.Walk or ClimberState.Rest) && onWalkableGround;
 
         /// <summary>
-        /// Agarre actual: superficie + pose local (ADR-006). Válido al Escalar; lo leerá la replicación (C2, issue #32).
+        /// Agarre actual: superficie + pose local (ADR-006). Válido al Escalar; lo envía <see cref="ClimberSync"/>
+        /// (C2, issue #32).
         /// </summary>
         public ClimbAnchor Anchor => anchor;
 
         /// <summary>
-        /// Aliento del escalador (B5, issue #31). Solo se gasta y recupera en el dueño; lo leen el indicador visual y,
-        /// en C2 (issue #32), la replicación para los compañeros.
+        /// Aliento del escalador (B5, issue #31). Solo se gasta y recupera en el dueño; los compañeros lo ven por
+        /// <see cref="ClimberSync"/>.
         /// </summary>
         public Breath Breath => breath;
+
+        /// <summary>Ajuste del agarre y del aliento asignado en el prefab (puede faltar: se avisa al spawnear).</summary>
+        public ClimbTuning ClimbTuning => climbTuning;
+
+        /// <summary>
+        /// Cambia en cada <see cref="Teleport"/>, sin valer nunca 0. <see cref="ClimberSync"/> lo envía para que los
+        /// demás salten a la pose nueva en vez de interpolar hasta ella.
+        /// </summary>
+        public byte TeleportCount { get; private set; }
 
         void Awake()
         {
@@ -148,6 +158,7 @@ namespace ANDES.Player
             climbExit = ClimbExit.None;
             onWalkableGround = false;
             SetState(ClimberState.Fall);
+            TeleportCount = (byte)(TeleportCount == byte.MaxValue ? 1 : TeleportCount + 1);
         }
 
         // ---------------------------------------------------------------------------------------------------------
