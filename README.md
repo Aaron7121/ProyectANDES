@@ -74,13 +74,18 @@ caminar, ratón o stick derecho para la cámara, Espacio o A para saltar. Al dar
 ventana del juego; `Esc` lo suelta.
 
 Agarre: mantén clic izquierdo o gatillo derecho mirando a una superficie con el componente `Climbable` y trepa con
-WASD; Espacio se suelta. Al coronar algo pisable (por ahora, hasta `walkableSlopeLimit` de `MovementTuning`) el
-escalador queda de pie, y quieto pasa a Descansar.
+WASD; Espacio se suelta. Desde B8 (#49, ADR-010) vale cualquier ángulo: pared, voladizo, techo o suelo; de pie sobre un
+suelo escalable, el agarre se sujeta a él y el escalador queda tumbado. Se mueve en todas direcciones y dobla esquinas
+interiores y exteriores, así que puede rodear un bloque o pasar por encima de una pared a su techo sin soltarse. Al
+soltar el agarre sobre algo pisable (por ahora, hasta `walkableSlopeLimit` de `MovementTuning`) se pone de pie; si no
+hay nada debajo, cae. Solo se pone de pie sin soltar al coronar algo pisable que no es escalable o al bajar trepando
+hasta un suelo que no lo es. Al doblar un borde con el stick inclinado, la dirección se mantiene hasta que lo sueltas:
+si bajas del techo por el otro lado empujando hacia arriba, sigues bajando.
 
 Agarre en modo alternar (accesibilidad motora, GDD 4.1 y 8): en `Assets/_Project/Tuning/ControlPreferences.asset`,
 **Grip Mode = Toggle** (se puede cambiar en juego). Un toque agarra y otro suelta; se apaga solo al terminar la escalada
-(soltarse con Espacio, agotarse, coronar o bajar al suelo), así que cada escalada empieza con un toque. Si lo activas
-lejos de una pared, sigue buscando hasta agarrarse o hasta otro toque.
+(soltarse con Espacio o con otro toque, agotarse, o coronar o bajar a algo no escalable), así que cada escalada empieza
+con un toque. Si lo activas lejos de una pared, sigue buscando hasta agarrarse o hasta otro toque.
 
 Aliento: trepar lo gasta, colgar quieto gasta menos y estar de pie sobre suelo pisable (quieto o caminando) lo
 recupera; en el aire ni se gasta ni se recupera. A cero el escalador se suelta y queda agotado: no puede volver a
