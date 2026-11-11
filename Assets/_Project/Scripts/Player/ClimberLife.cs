@@ -1,0 +1,156 @@
+using Unity.Netcode;
+using UnityEngine;
+
+namespace ANDES.Player
+{
+    /// <summary>
+    /// Vida del escalador en red (S1 · B7, issue #46; GDD 4.7; ADR-011). El anfitrión es dueño de las caídas (ADR-002):
+    /// lleva la <see cref="Life"/> de cada escalador, aplica el daño y es el único que escribe la vida replicada. El
+    /// dueño del escalador, que es quien lo mueve, mide la altura de cada caída (del punto más alto del vuelo a donde
+    /// aterriza) y se la envía; el anfitrión calcula el daño con su <see cref="LifeTuning"/>. Agarrarse en el aire corta
+    /// la caída sin daño.
+    /// <para>Con la vida en cero, provisional hasta decidir el desplomado y rescate (GDD, sección 13): el anfitrión la
+    /// rellena y el dueño reaparece en su punto de aparición. La vida no se cura sola; en el banco se cura con el menú
+    /// contextual del componente en el anfitrión.</para>
+    /// <para>La altura se mide en espacio de mundo: sobre una superficie que se mueve, la caída relativa a ella llega con
+    /// el S2 (issue #50). Caer al agua no hiere, cuando haya agua.</para>
+    /// </summary>
+    [RequireComponent(typeof(ClimberMotor))]
+    public class ClimberLife : NetworkBehaviour
+    {
+        [SerializeField, Tooltip("Asset LifeTuning con la vida máxima y el daño por caída.")]
+        LifeTuning tuning;
+
+        [SerializeField, Tooltip("Depuración: escribe en la consola cada caída que hiere y cada reaparición.")]
+        bool logDamage;
+
+        // Vida entre 0 y 1: la escribe solo el anfitrión. Empieza llena para que nadie vea una barra vacía al aparecer.
+        readonly NetworkVariable<float> fraction = new(
+            1f, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
+
+        ClimberMotor motor;
+        Life life; // solo en el anfitrión
+
+        // Dueño: caída en curso.
+        bool falling;
+        float peakHeight;
+
+        /// <summary>Vida entre 0 y 1, en cualquier copia.</summary>
+        public float Normalized => fraction.Value;
+
+        void Awake() => motor = GetComponent<ClimberMotor>();
+
+        public override void OnNetworkSpawn()
+        {
+            if (tuning == null)
+                Debug.LogError($"[{nameof(ClimberLife)}] Falta asignar LifeTuning en el prefab.", this);
+
+            if (IsServer)
+            {
+                life = new Life(tuning != null ? tuning.maxLife : 100f);
+                Publish();
+            }
+
+            if (IsOwner) motor.StateChanged += OnStateChanged;
+        }
+
+        public override void OnNetworkDespawn()
+        {
+            motor.StateChanged -= OnStateChanged;
+        }
+
+        void Update()
+        {
+            if (IsServer && tuning != null && life != null && !Mathf.Approximately(life.Max, tuning.maxLife))
+            {
+                life.SetMax(tuning.maxLife); // se relee el ajuste por si cambia en juego
+                Publish();
+            }
+
+            if (falling) peakHeight = Mathf.Max(peakHeight, transform.position.y);
+        }
+
+        // -------------------------------------------------------------------------------------------------------------
+        // Dueño: mide las caídas.
+
+        void OnStateChanged(ClimberState previous, ClimberState next)
+        {
+            if (next == ClimberState.Fall)
+            {
+                falling = true;
+                peakHeight = transform.position.y;
+                return;
+            }
+
+            if (!falling) return;
+            falling = false;
+            if (next == ClimberState.Climb) return; // se agarró en el aire: no hay golpe
+
+            float height = peakHeight - transform.position.y;
+            if (height > 0f) ReportFallRpc(height);
+        }
+
+        // -------------------------------------------------------------------------------------------------------------
+        // Anfitrión: aplica el daño.
+
+        [Rpc(SendTo.Server)]
+        void ReportFallRpc(float height)
+        {
+            if (life == null || tuning == null) return;
+
+            float damage = tuning.FallDamageFor(Mathf.Clamp(height, 0f, 10000f));
+            if (damage <= 0f) return;
+            if (logDamage) Debug.Log($"[{nameof(ClimberLife)} {OwnerClientId}] Caída de {height:0.0} m.", this);
+            Hurt(damage);
+        }
+
+        void Hurt(float damage)
+        {
+            life.TakeDamage(damage);
+            if (logDamage)
+                Debug.Log($"[{nameof(ClimberLife)} {OwnerClientId}] −{damage:0} de vida, queda {life.Current:0}.", this);
+
+            if (life.IsDown)
+            {
+                // Provisional (GDD 4.7, sección 13): se rellena y reaparece.
+                life.Refill();
+                RespawnRpc();
+                if (logDamage) Debug.Log($"[{nameof(ClimberLife)} {OwnerClientId}] Vida a cero: reaparece.", this);
+            }
+            Publish();
+        }
+
+        [Rpc(SendTo.Owner)]
+        void RespawnRpc() => motor.Teleport(motor.SpawnPoint);
+
+        void Publish() => fraction.Value = life.Normalized;
+
+        // -------------------------------------------------------------------------------------------------------------
+        // Depuración en el banco: menú contextual del componente, en la copia del anfitrión.
+
+        [ContextMenu("Curar (depuración, en el anfitrión)")]
+        void DebugHeal() => DebugChange(heal: true);
+
+        [ContextMenu("Herir 25 (depuración, en el anfitrión)")]
+        void DebugHurt() => DebugChange(heal: false);
+
+        void DebugChange(bool heal)
+        {
+            if (!IsServer || life == null)
+            {
+                Debug.LogWarning($"[{nameof(ClimberLife)}] Solo el anfitrión cambia la vida, y en Play Mode.", this);
+                return;
+            }
+
+            if (heal)
+            {
+                life.Refill();
+                Publish();
+            }
+            else
+            {
+                Hurt(25f);
+            }
+        }
+    }
+}

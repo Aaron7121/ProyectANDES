@@ -127,8 +127,15 @@ namespace ANDES.Player
                 breath.Refill();
             }
 
-            Teleport(transform.position + Vector3.right * (spawnSpacing * OwnerClientId));
+            SpawnPoint = transform.position + Vector3.right * (spawnSpacing * OwnerClientId);
+            Teleport(SpawnPoint);
         }
+
+        /// <summary>
+        /// Donde apareció el escalador. Con la vida en cero reaparece aquí (provisional hasta decidir el desplomado y
+        /// rescate, GDD 4.7; B7, issue #46). Solo tiene sentido en el dueño.
+        /// </summary>
+        public Vector3 SpawnPoint { get; private set; }
 
         void Update()
         {
