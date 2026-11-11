@@ -19,8 +19,9 @@ namespace ANDES.Sandbox
     /// <list type="bullet">
     /// <item>Tramo vertical: 4 m de ancho y 15 m sin descanso. Con el aliento inicial (100, trepar 10/s, 1,5 m/s)
     /// llega justo arriba sin un solo ajuste: obliga a buscar las repisas (hipótesis del playtest E1, issue #37).</item>
-    /// <item>Hueco: 1,5 m sin superficie entre el tramo vertical y las repisas. Hoy no se cruza (el agarre no dobla
-    /// esquinas exteriores); en el S2 se cruza con el salto en la pared, de 2 m (GDD 4.6).</item>
+    /// <item>Hueco: 1,5 m sin superficie entre el tramo vertical y las repisas. Se puede entrar en él doblando el
+    /// costado (B8, issue #49), pero la otra pared queda a 1,5 m: se cruza con el salto en la pared del S2, de 2 m
+    /// (GDD 4.6).</item>
     /// <item>Repisas: tres escalones de 5 m de alto con 2 repisas de 1,5 m de fondo, a 5 y a 10 m.</item>
     /// <item>Voladizo: 4 m verticales, 6 m inclinados 20° hacia fuera y un remate vertical hasta los 15 m.</item>
     /// </list>

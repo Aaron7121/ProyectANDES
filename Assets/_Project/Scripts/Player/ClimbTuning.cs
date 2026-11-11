@@ -45,12 +45,8 @@ namespace ANDES.Player
                  "width del CharacterController (0,43 m) para que al soltarse no quede dentro de la pared.")]
         [Min(0f)] public float surfaceOffset = 0.45f;
 
-        [Tooltip("Inclinación mínima, en grados respecto al suelo plano, para que una superficie se escale en vez de " +
-                 "pisarse. 90 = pared vertical; más de 90 = voladizo. Conviene igualarla a walkableSlopeLimit de " +
-                 "MovementTuning.")]
-        [Range(1f, 180f)] public float minClimbAngle = 45f;
-
-        [Tooltip("Capas en las que se buscan superficies. Además, solo se agarra lo que tiene el componente Climbable.")]
+        [Tooltip("Capas en las que se buscan superficies. Además, solo se agarra lo que tiene el componente Climbable, " +
+                 "con cualquier ángulo (B8, issue #49).")]
         public LayerMask surfaceLayers = Physics.DefaultRaycastLayers;
 
         [Tooltip("Segundos tras soltarse en los que no se puede volver a agarrar, para no engancharse en el acto.")]
@@ -63,15 +59,18 @@ namespace ANDES.Player
         [Tooltip("Velocidad al trepar con el stick a fondo, en m/s.")]
         [Min(0f)] public float climbSpeed = 1.5f;
 
-        [Tooltip("Al llegar arriba, distancia hacia dentro del borde donde se busca suelo para ponerse de pie, en " +
-                 "metros. Debe superar el radio del CharacterController.")]
+        [Tooltip("Al llegar arriba de algo que no es escalable (si lo es, pasa por el borde agarrado), distancia hacia " +
+                 "dentro del borde donde se busca suelo para ponerse de pie, en metros. Debe superar el radio del " +
+                 "CharacterController.")]
         [Min(0f)] public float mantleReach = 0.6f;
 
-        [Tooltip("Al llegar arriba, altura sobre las manos desde la que se busca ese suelo, en metros. También es lo " +
-                 "que puede bajar por debajo de las manos.")]
+        [Tooltip("Al llegar arriba de algo que no es escalable, altura sobre las manos desde la que se busca ese suelo, " +
+                 "en metros. También es lo que puede bajar por debajo de las manos.")]
         [Min(0f)] public float mantleProbeHeight = 1f;
 
-        [Tooltip("Al bajar trepando, distancia de los pies al suelo a la que el escalador se suelta y camina, en metros.")]
+        [Tooltip("Al bajar trepando, distancia de los pies al suelo a la que el escalador se suelta y camina (si ese " +
+                 "suelo no es escalable) o se queda apoyado (si lo es), en metros. Al soltar el agarre, se pone de pie " +
+                 "si bajo el pecho hay suelo a no más de gripHeight más esta distancia.")]
         [Min(0f)] public float climbGroundDistance = 0.2f;
 
         /// <summary>Los números del aliento como los usa <see cref="Breath"/>.</summary>
