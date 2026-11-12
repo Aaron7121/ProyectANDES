@@ -120,3 +120,6 @@ InitTestScene*.unity*
 # Escenarios de Multiplayer Play Mode: cada persona crea los suyos (README, Banco de red)
 /[Aa]ssets/[Ss]ettings/[Pp]lay[Mm]ode/
 /[Aa]ssets/[Ss]ettings/[Pp]lay[Mm]ode.meta
+
+# Corridas del banco de medición (S2-2): CSV e informes, se adjuntan al issue
+/BenchRuns/

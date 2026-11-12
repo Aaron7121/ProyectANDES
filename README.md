@@ -45,6 +45,7 @@ el compilador lo impide si no.
 | Rope | Core, Player, Net |
 | Signal | Core, Player, Net |
 | UI | todos |
+| Bench | Core, Net, Player, Colossus (herramienta de medición, no se usa desde el juego) |
 
 ## Banco de red
 
@@ -203,6 +204,44 @@ sin hacer nada.
 **Memoria:** cada instancia adicional reserva unos 3,6 GB de memoria comprometida, así que `Banco 4J` necesita unos
 11 GB libres antes de dar a Play. Sin archivo de paginación en Windows, las instancias fallan con `System out of memory!`
 aunque quede RAM física libre.
+
+### Banco de medición con bots (S2-2, #55)
+
+Mide el riesgo n.º 1 sin cuatro personas ni Multiplayer Play Mode: 4 builds de desarrollo (o el Editor y 3 builds), cada
+una con un bot, sobre `Sandbox_Moving`. Cada instancia mide lo que ve de cada escalador y el anfitrión escribe el
+veredicto contra el criterio del hito del S2.
+
+1. Una vez por cambio de código: **ANDES › Banco de red › Build del banco (desarrollo)** deja
+   `Builds/Bench/ANDES-Bench.exe`. Tiene que ser de desarrollo: solo así `UnityTransport` incluye el Network Simulator.
+2. En PowerShell, desde la raíz del repositorio:
+
+   ```powershell
+   .\Tools\bench.ps1                 # 4 jugadores, 100 ms, superficie en movimiento, 2 min
+   .\Tools\bench.ps1 -Latency 150
+   .\Tools\bench.ps1 -Still          # control: superficie quieta
+   .\Tools\bench.ps1 -Suite          # batería del hito: 3 × 100 ms, 3 × 150 ms y 1 de control (unos 20 min)
+   .\Tools\bench.ps1 -EditorHost     # el Editor hace de anfitrión: pulsa Play en Sandbox_Moving cuando lo pida
+   ```
+
+   Otras opciones: `-Bot Hang|Climb|Jump|Walk|None` (por defecto `Mix`: anfitrión colgado, J1 trepa, J2 salta, J3
+   camina), `-HostBot None` para jugar tú en el Editor, `-Headless 2` para que 2 clientes vayan sin ventana, `-Fps 20`
+   para simular un dueño que publica a pocos fps, `-Duration` y `-Warmup` en segundos.
+3. El resultado queda en `BenchRuns/<corrida>/` (no se versiona): `report.md` con el veredicto y una tabla por
+   observador y compañero, `verdict.txt`, un CSV por instancia con una fila por escalador y frame, y los `.log`.
+   **ANDES › Banco de red › Abrir carpeta de corridas** la abre. Adjunta `report.md` al issue.
+
+Qué mide la sonda (`BenchProbe`), con el criterio aceptado el 12 nov 2026 (`BenchCriteria`):
+
+- **Tirón:** frame en que una copia, en el espacio de su base, se mueve más del doble de lo que el dueño puede moverse
+  en ese estado (trepar 1,5 m/s, salto en la pared 6 m/s, de pie 7,3 m/s, caer 31,6 m/s, según los ajustes). No cuentan
+  los frames de cambio de base ni de teletransporte.
+- **Causa:** *red* si el dueño se movió suave; *dueño* si el salto ya venía en sus datos (agarrarse, doblar una
+  esquina: lo arregla la capa visual, no la red); *otra* si esta máquina se atascó ese frame (más de 0,1 s y 3 veces lo
+  normal); *propio* para el escalador local.
+- **Agarre perdido por red:** el dueño pasa de agarrado a Caer sin soltar, agotarse ni saltar, con la superficie
+  recién saltada; o un compañero agarrado cuya superficie no se encuentra en esta máquina durante más de 0,2 s.
+- **Pasa** con ≤ 1 tirón de red por minuto en cada par observador → compañero y 0 agarres perdidos por red. Si falta
+  una instancia o un compañero, la corrida sale *incompleta* y no vale para decidir.
 
 ## Convenciones
 

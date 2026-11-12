@@ -1,0 +1,382 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Text;
+using ANDES.Colossus;
+using ANDES.Player;
+using Unity.Netcode;
+using UnityEngine;
+
+namespace ANDES.Bench
+{
+    /// <summary>
+    /// Sonda del banco de medición (S2-2, issue #55; sustituye a <c>PlatformJitterProbe</c> del spike C3). En cada máquina
+    /// y para cada copia de cada escalador, mide cuánto se mueve por frame en el espacio de su base y aplica el criterio
+    /// del hito con <see cref="JerkMeter"/>: separa los tirones de red de los que ya venían en los datos del dueño y de
+    /// los atascos de esta máquina. Cuenta también los agarres perdidos (dueño y observador), los saltos de la superficie,
+    /// los fps y el RTT. Durante la ventana de medición escribe un CSV con una fila por copia y frame.
+    /// <para>Se ejecuta al final del frame, después de que <c>ClimberSync</c> coloque a los compañeros.</para>
+    /// </summary>
+    [DefaultExecutionOrder(10000)]
+    public class BenchProbe : MonoBehaviour
+    {
+        class Track
+        {
+            public ClimberSync Sync;
+            public ClimberMotor Motor;
+            public int Id;
+            public readonly SourceTrack Source = new();
+            public Action<ClimbSnapshot> OnSnapshot;
+
+            // Frame anterior.
+            public bool HasSample;
+            public Vector3 Local;
+            public Transform Frame;
+            public byte Teleport;
+            public ClimberState State;
+            public double RenderTime;
+
+            // Épocas de los datos del dueño: cambian con la base o con un teletransporte.
+            public int Epoch;
+            public bool HasSnapshot;
+            public NetworkBehaviourReference LastBase;
+            public byte LastTeleport;
+
+            // Agarre perdido visto desde aquí.
+            public float Unresolved;
+            public bool EpisodeCounted;
+            public int GripLossesSeen;
+        }
+
+        readonly List<Track> tracks = new();
+        readonly Dictionary<int, PairSummary> pairs = new();
+        readonly List<float> frameTimes = new();
+        readonly List<float> rttSamples = new();
+        readonly StringBuilder line = new();
+
+        NetworkManager nm;
+        MovingBody surface;
+        SpeedLimits limits;
+        bool hasLimits;
+        float typicalDt = 1f / 60f;
+        float nextRefresh;
+        float nextRtt;
+        float lastSurfaceJumpAt = float.NegativeInfinity;
+        int lastSurfaceJumps;
+        int surfaceJumpsAtStart;
+        float windowStart;
+        float rttNow;
+        StreamWriter csv;
+        InstanceSummary summary;
+        GUIStyle labelStyle;
+
+        /// <summary>Está dentro de la ventana de medición.</summary>
+        public bool Measuring { get; private set; }
+
+        /// <summary>Texto de estado que muestra en pantalla (lo escribe el que dirige la corrida).</summary>
+        public string Status { get; set; } = "";
+
+        /// <summary>Escalador propio (para el bot y para contar sus agarres perdidos).</summary>
+        public ClimberSync Own { get; private set; }
+
+        /// <summary>Escaladores con copia en esta máquina ahora mismo.</summary>
+        public int ClimberCount => tracks.Count;
+
+        public void Configure(string run, int latencyMs, string outDir)
+        {
+            nm = NetworkManager.Singleton;
+            summary = new InstanceSummary { run = run, latencyMs = latencyMs };
+            OutDir = outDir;
+        }
+
+        public string OutDir { get; private set; }
+
+        /// <summary>Empieza la ventana: pone a cero lo contado y abre el CSV.</summary>
+        public void BeginWindow()
+        {
+            if (nm == null) nm = NetworkManager.Singleton;
+            pairs.Clear();
+            frameTimes.Clear();
+            rttSamples.Clear();
+            foreach (Track t in tracks) t.GripLossesSeen = t.Motor != null ? t.Motor.GripLossCount : 0;
+            surfaceJumpsAtStart = surface != null ? surface.JumpCount : 0;
+            windowStart = Time.unscaledTime;
+            summary.role = nm != null && nm.IsServer ? "host" : "client";
+            summary.clientId = nm != null ? (int)nm.LocalClientId : 0;
+            summary.platformMoving = surface == null || surface.State.To.Moving;
+
+            if (!string.IsNullOrEmpty(OutDir))
+            {
+                Directory.CreateDirectory(OutDir);
+                string name = summary.role == "host" ? "frames-host.csv" : $"frames-client{summary.clientId}.csv";
+                csv = new StreamWriter(Path.Combine(OutDir, name), false, new UTF8Encoding(false), 1 << 16);
+                csv.WriteLine("observer,target,remote,t_local,t_server,dt,state,base,lx,ly,lz,disp,limit,src_speed," +
+                              "ratio,cause,rtt_ms");
+            }
+            Measuring = true;
+        }
+
+        /// <summary>Termina la ventana, cierra el CSV y devuelve el resumen (también lo escribe en la carpeta).</summary>
+        public InstanceSummary EndWindow()
+        {
+            Measuring = false;
+            csv?.Flush();
+            csv?.Dispose();
+            csv = null;
+
+            float window = Time.unscaledTime - windowStart;
+            summary.windowSeconds = window;
+            summary.frames = frameTimes.Count;
+            summary.fpsMean = window > 0f ? frameTimes.Count / window : 0f;
+            float p99 = BenchStats.Percentile(frameTimes, 0.99f);
+            summary.fpsLow1 = p99 > 0f ? 1f / p99 : 0f;
+            summary.rttMeanMs = BenchStats.Mean(rttSamples);
+            summary.rttP95Ms = BenchStats.Percentile(rttSamples, 0.95f);
+            summary.surfaceJumps = surface != null ? surface.JumpCount - surfaceJumpsAtStart : 0;
+            summary.pairs = new List<PairSummary>(pairs.Values);
+            summary.pairs.Sort((a, b) => a.target.CompareTo(b.target));
+
+            if (!string.IsNullOrEmpty(OutDir))
+                File.WriteAllText(Path.Combine(OutDir, summary.FileName), JsonUtility.ToJson(summary, true));
+            return summary;
+        }
+
+        void OnDestroy()
+        {
+            csv?.Dispose();
+            foreach (Track t in tracks)
+                if (t.Sync != null) t.Sync.SnapshotReceived -= t.OnSnapshot;
+        }
+
+        void LateUpdate()
+        {
+            float dt = Time.unscaledDeltaTime;
+            if (dt <= 0f) return;
+            if (nm == null) nm = NetworkManager.Singleton;
+            if (Time.unscaledTime >= nextRefresh) Refresh();
+
+            bool stall = JerkMeter.IsStall(dt, typicalDt);
+            if (!stall) typicalDt += (dt - typicalDt) * 0.05f;
+
+            if (surface != null && surface.JumpCount != lastSurfaceJumps)
+            {
+                lastSurfaceJumps = surface.JumpCount;
+                lastSurfaceJumpAt = Time.unscaledTime;
+            }
+
+            if (Time.unscaledTime >= nextRtt)
+            {
+                nextRtt = Time.unscaledTime + 0.25f;
+                rttNow = MeasureRtt();
+                if (Measuring && rttNow >= 0f) rttSamples.Add(rttNow);
+            }
+            if (Measuring) frameTimes.Add(dt);
+
+            foreach (Track t in tracks)
+            {
+                if (t.Sync == null || !t.Sync.IsSpawned) continue;
+                Measure(t, dt, stall);
+            }
+        }
+
+        void Measure(Track t, float dt, bool stall)
+        {
+            ClimberSync sync = t.Sync;
+            bool remote = !sync.IsOwner;
+            if (!hasLimits && t.Motor != null && t.Motor.Tuning != null && t.Motor.ClimbTuning != null)
+            {
+                limits = SpeedLimits.From(t.Motor.Tuning, t.Motor.ClimbTuning);
+                hasLimits = true;
+            }
+
+            Transform frame = sync.BaseFrame;
+            bool resolved = sync.BaseResolved;
+            byte teleport = sync.TeleportCount;
+            ClimberState state = sync.State;
+            Vector3 position = sync.transform.position;
+            Vector3 local = frame != null ? frame.InverseTransformPoint(position) : position;
+            PairSummary stats = Measuring ? Stats(t) : null;
+
+            // Agarre perdido visto desde aquí: el compañero agarrado sin superficie a la que ir pegado.
+            if (remote && ClimberTransitions.IsAttached(state) && !resolved)
+            {
+                t.Unresolved += dt;
+                if (!t.EpisodeCounted && t.Unresolved > BenchCriteria.UnresolvedBaseSeconds)
+                {
+                    t.EpisodeCounted = true;
+                    if (stats != null) stats.gripLossesObserved++;
+                }
+            }
+            else
+            {
+                t.Unresolved = 0f;
+                t.EpisodeCounted = false;
+            }
+
+            // Agarre perdido por el propio dueño.
+            if (!remote && t.Motor != null && t.Motor.GripLossCount != t.GripLossesSeen)
+            {
+                int lost = t.Motor.GripLossCount - t.GripLossesSeen;
+                t.GripLossesSeen = t.Motor.GripLossCount;
+                if (Measuring)
+                {
+                    summary.ownGripLosses += lost;
+                    bool surfaceJumped = Time.unscaledTime - lastSurfaceJumpAt <= BenchCriteria.SurfaceJumpWindowSeconds;
+                    if (nm != null && !nm.IsServer && surfaceJumped) summary.ownGripLossesNetwork += lost;
+                }
+            }
+
+            bool continuous = t.HasSample && resolved && frame == t.Frame && teleport == t.Teleport && hasLimits;
+            if (stats != null && resolved) stats.seconds += dt;
+
+            if (continuous)
+            {
+                var sample = new FrameSample
+                {
+                    Displacement = (local - t.Local).magnitude,
+                    Dt = dt,
+                    SpeedLimit = limits.For(t.State, state),
+                    Remote = remote,
+                    Stall = stall,
+                };
+                if (remote)
+                    sample.SourceSpeed = t.Source.MaxSpeed(t.RenderTime - BenchCriteria.OwnerSnapMarginSeconds,
+                                                           sync.RenderTimeNow);
+                JerkCause cause = JerkMeter.Classify(sample);
+                float ratio = sample.Displacement / JerkMeter.Threshold(sample.SpeedLimit, dt);
+
+                if (stats != null)
+                {
+                    stats.frames++;
+                    if (ratio > stats.worstRatio) stats.worstRatio = ratio;
+                    switch (cause)
+                    {
+                        case JerkCause.Network: stats.jerksNetwork++; break;
+                        case JerkCause.Owner: stats.jerksOwner++; break;
+                        case JerkCause.Other: stats.jerksOther++; break;
+                        case JerkCause.Own: stats.jerksOwn++; break;
+                    }
+                    WriteRow(t, remote, dt, state, frame, local, sample, ratio, cause.ToString());
+                }
+            }
+            else if (stats != null)
+            {
+                stats.excludedFrames++;
+                WriteRow(t, remote, dt, state, frame, local, default, 0f, resolved ? "excluded" : "unresolved");
+            }
+
+            t.HasSample = resolved;
+            t.Local = local;
+            t.Frame = frame;
+            t.Teleport = teleport;
+            t.State = state;
+            t.RenderTime = sync.RenderTimeNow;
+        }
+
+        PairSummary Stats(Track t)
+        {
+            if (!pairs.TryGetValue(t.Id, out PairSummary s))
+            {
+                s = new PairSummary { target = t.Id, remote = !t.Sync.IsOwner };
+                pairs.Add(t.Id, s);
+            }
+            return s;
+        }
+
+        void WriteRow(Track t, bool remote, float dt, ClimberState state, Transform frame, Vector3 local,
+                      in FrameSample s, float ratio, string cause)
+        {
+            if (csv == null) return;
+            CultureInfo c = CultureInfo.InvariantCulture;
+            line.Clear();
+            line.Append(summary.clientId).Append(',').Append(t.Id).Append(',').Append(remote ? 1 : 0).Append(',')
+                .Append(Time.unscaledTime.ToString("0.0000", c)).Append(',')
+                .Append((nm != null ? nm.ServerTime.Time : 0.0).ToString("0.0000", c)).Append(',')
+                .Append(dt.ToString("0.00000", c)).Append(',').Append(state).Append(',')
+                .Append(frame != null ? frame.name : "mundo").Append(',')
+                .Append(local.x.ToString("0.0000", c)).Append(',').Append(local.y.ToString("0.0000", c)).Append(',')
+                .Append(local.z.ToString("0.0000", c)).Append(',')
+                .Append(s.Displacement.ToString("0.00000", c)).Append(',').Append(s.SpeedLimit.ToString("0.##", c))
+                .Append(',').Append(s.SourceSpeed.ToString("0.###", c)).Append(',').Append(ratio.ToString("0.###", c))
+                .Append(',').Append(cause).Append(',').Append(rttNow.ToString("0", c));
+            csv.WriteLine(line);
+        }
+
+        // Los escaladores aparecen y desaparecen con las conexiones: se repasa la lista una vez por segundo.
+        void Refresh()
+        {
+            nextRefresh = Time.unscaledTime + 1f;
+            if (surface == null) surface = FindAnyObjectByType<MovingBody>();
+
+            for (int i = tracks.Count - 1; i >= 0; i--)
+            {
+                if (tracks[i].Sync != null) continue;
+                tracks.RemoveAt(i);
+            }
+            Own = null;
+            foreach (ClimberSync sync in FindObjectsByType<ClimberSync>(FindObjectsSortMode.None))
+            {
+                if (!sync.IsSpawned) continue;
+                if (sync.IsOwner) Own = sync;
+                if (tracks.Exists(t => t.Sync == sync)) continue;
+                var track = new Track { Sync = sync, Motor = sync.GetComponent<ClimberMotor>(), Id = (int)sync.OwnerClientId };
+                track.GripLossesSeen = track.Motor != null ? track.Motor.GripLossCount : 0;
+                track.OnSnapshot = snapshot => Record(track, snapshot);
+                sync.SnapshotReceived += track.OnSnapshot;
+                tracks.Add(track);
+            }
+        }
+
+        static void Record(Track t, ClimbSnapshot snapshot)
+        {
+            if (!t.HasSnapshot || !snapshot.Base.Equals(t.LastBase) || snapshot.TeleportCount != t.LastTeleport) t.Epoch++;
+            t.HasSnapshot = true;
+            t.LastBase = snapshot.Base;
+            t.LastTeleport = snapshot.TeleportCount;
+            t.Source.Add(snapshot.Time, snapshot.Position, t.Epoch);
+        }
+
+        float MeasureRtt()
+        {
+            if (nm == null || !nm.IsListening || nm.NetworkConfig.NetworkTransport == null) return -1f;
+            NetworkTransport transport = nm.NetworkConfig.NetworkTransport;
+            if (!nm.IsServer) return nm.IsConnectedClient ? transport.GetCurrentRtt(NetworkManager.ServerClientId) : -1f;
+
+            float sum = 0f;
+            int n = 0;
+            foreach (ulong id in nm.ConnectedClientsIds)
+            {
+                if (id == NetworkManager.ServerClientId) continue;
+                sum += transport.GetCurrentRtt(id);
+                n++;
+            }
+            return n > 0 ? sum / n : -1f;
+        }
+
+        void OnGUI()
+        {
+            if (Application.isBatchMode) return;
+            labelStyle ??= new GUIStyle(GUI.skin.label) { wordWrap = true };
+            line.Clear();
+            line.Append(Status);
+            float fps = typicalDt > 0f ? 1f / typicalDt : 0f;
+            line.Append($"\n{fps:0} fps · RTT {(rttNow >= 0f ? rttNow.ToString("0") : "-")} ms");
+            if (Measuring)
+            {
+                foreach (PairSummary p in pairs.Values)
+                {
+                    if (!p.remote) continue;
+                    line.Append($"\nJ{p.target}: {p.NetworkJerksPerMinute:0.0} tirones de red/min " +
+                                $"(red {p.jerksNetwork}, dueño {p.jerksOwner}, otra {p.jerksOther}), " +
+                                $"agarres perdidos {p.gripLossesObserved}");
+                }
+            }
+            const float Width = 520f;
+            string body = line.ToString();
+            float height = labelStyle.CalcHeight(new GUIContent(body), Width) + 4f;
+            GUI.Box(new Rect(6f, 36f, Width + 8f, height + 22f), "Banco de medición (S2-2)");
+            GUI.Label(new Rect(10f, 56f, Width, height), body, labelStyle);
+        }
+    }
+}

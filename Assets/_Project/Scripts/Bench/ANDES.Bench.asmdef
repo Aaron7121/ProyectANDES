@@ -1,0 +1,21 @@
+{
+    "name": "ANDES.Bench",
+    "rootNamespace": "ANDES.Bench",
+    "references": [
+        "ANDES.Core",
+        "ANDES.Net",
+        "ANDES.Player",
+        "ANDES.Colossus",
+        "Unity.Netcode.Runtime",
+        "Unity.Multiplayer.Tools.NetworkSimulator.Runtime"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

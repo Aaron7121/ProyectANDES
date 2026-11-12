@@ -150,6 +150,15 @@ namespace ANDES.Player
         /// <summary>Ajuste del agarre y del aliento asignado en el prefab (puede faltar: se avisa al spawnear).</summary>
         public ClimbTuning ClimbTuning => climbTuning;
 
+        /// <summary>Ajuste de caminar, correr y caer (lo usa el banco de medición para los topes de velocidad).</summary>
+        public MovementTuning Tuning => tuning;
+
+        /// <summary>
+        /// Veces que perdió el agarre sin pedirlo desde que apareció (<see cref="ClimberTransitions.IsGripLoss"/>; banco de
+        /// medición del S2, issue #55). Solo cuenta en el dueño.
+        /// </summary>
+        public int GripLossCount { get; private set; }
+
         /// <summary>
         /// Cambia en cada <see cref="Teleport"/>, sin valer nunca 0. <see cref="ClimberSync"/> lo envía para que los
         /// demás salten a la pose nueva en vez de interpolar hasta ella.
@@ -204,6 +213,7 @@ namespace ANDES.Player
 
             ClimberSignals signals = Sense(now);
             ClimberState next = ClimberTransitions.Next(State, signals);
+            if (ClimberTransitions.IsGripLoss(State, next, signals)) GripLossCount++;
             if (next != State) ChangeState(next, signals.Jump, signals.BackJump, now);
             else if (State == ClimberState.Fall && signals.Jump) Jump(); // salto en el tiempo coyote
 

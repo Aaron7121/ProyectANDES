@@ -51,6 +51,37 @@ namespace ANDES.Player
         public float BreathRecoveryFraction =>
             motor.ClimbTuning != null ? motor.ClimbTuning.exhaustionRecoveryFraction : 1f;
 
+        // -------------------------------------------------------------------------------------------------------------
+        // Solo lectura, para el banco de medición del S2 (issue #55): en qué espacio medir esta copia y qué le llega.
+
+        /// <summary>
+        /// Base en cuyo espacio va la pose de esta copia: la superficie agarrada (en el dueño) o la del último snapshot
+        /// aplicado (en los demás). Null = mundo.
+        /// </summary>
+        public Transform BaseFrame
+        {
+            get
+            {
+                if (!IsOwner) return appliedOnWorld ? null : appliedFrame;
+                ClimbAnchor anchor = motor.Anchor;
+                return ClimberTransitions.IsAttached(motor.State) && anchor.IsValid && anchor.Surface is NetworkBehaviour
+                    ? anchor.Surface.Frame
+                    : null;
+            }
+        }
+
+        /// <summary>La base de la pose se encontró en esta máquina (en el dueño, siempre).</summary>
+        public bool BaseResolved => IsOwner || (applied.IsSet && !waitingForBase);
+
+        /// <summary>Teletransportes del dueño: al cambiar, la pose salta a propósito.</summary>
+        public byte TeleportCount => IsOwner ? motor.TeleportCount : applied.TeleportCount;
+
+        /// <summary>Hora del servidor que se mostró en el último frame (solo en las copias de los demás).</summary>
+        public double RenderTimeNow { get; private set; }
+
+        /// <summary>Cada snapshot del dueño que llega a esta copia (no en el dueño).</summary>
+        public event Action<ClimbSnapshot> SnapshotReceived;
+
         void Awake()
         {
             motor = GetComponent<ClimberMotor>();
@@ -110,6 +141,7 @@ namespace ANDES.Player
         {
             SnapshotChange change = ClimbSnapshot.Compare(applied, next);
             if (change == SnapshotChange.Ignore) return;
+            SnapshotReceived?.Invoke(next);
 
             if (live) MeasureLag(next.Time);
             // Como el dueño: escalando o en un salto en la pared no lleva CharacterController.
@@ -173,6 +205,7 @@ namespace ANDES.Player
             }
 
             double renderTime = RenderTime();
+            RenderTimeNow = renderTime;
             double serverTime = NetworkManager.ServerTime.Time;
             float dt = Time.deltaTime;
             Vector3 localPosition = positionInterpolator.Update(dt, renderTime, serverTime);
