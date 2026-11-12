@@ -63,10 +63,7 @@ namespace ANDES.Player
             get
             {
                 if (!IsOwner) return appliedOnWorld ? null : appliedFrame;
-                ClimbAnchor anchor = motor.Anchor;
-                return ClimberTransitions.IsAttached(motor.State) && anchor.IsValid && anchor.Surface is NetworkBehaviour
-                    ? anchor.Surface.Frame
-                    : null;
+                return OwnerBase(out _) is IClimbSurface surface ? surface.Frame : null;
             }
         }
 
@@ -113,16 +110,25 @@ namespace ANDES.Player
 
         void Publish()
         {
-            ClimbAnchor anchor = motor.Anchor;
-            // Escalando o en un salto en la pared (B9, issue #44): la pose va en el espacio de la superficie.
-            bool gripped = ClimberTransitions.IsAttached(motor.State) && anchor.IsValid &&
-                           anchor.Surface is NetworkBehaviour;
+            NetworkBehaviour baseBehaviour = OwnerBase(out bool gripped);
+            Vector3 position;
+            Quaternion rotation;
+            if (gripped)
+            {
+                position = motor.Anchor.LocalPosition;
+                rotation = motor.Anchor.LocalRotation;
+            }
+            else
+            {
+                Transform frame = baseBehaviour != null ? ((IClimbSurface)baseBehaviour).Frame : null;
+                ClimbSpace.ToLocal(frame, transform.position, transform.rotation, out position, out rotation);
+            }
 
             var next = new ClimbSnapshot
             {
-                Base = gripped ? new NetworkBehaviourReference((NetworkBehaviour)anchor.Surface) : ClimbSnapshot.WorldBase,
-                Position = gripped ? anchor.LocalPosition : transform.position,
-                Rotation = gripped ? anchor.LocalRotation : transform.rotation,
+                Base = baseBehaviour != null ? new NetworkBehaviourReference(baseBehaviour) : ClimbSnapshot.WorldBase,
+                Position = position,
+                Rotation = rotation,
                 State = motor.State,
                 TeleportCount = motor.TeleportCount,
                 Time = NetworkManager.ServerTime.Time,
@@ -130,6 +136,22 @@ namespace ANDES.Player
             if (!next.SamePose(pose.Value)) pose.Value = next;
 
             breath.Value = BreathSnapshot.From(motor.Breath.Normalized, motor.Breath.Exhausted);
+        }
+
+        // Base del dueño, si se puede nombrar en red: escalando o en un salto en la pared (B9, issue #44), la superficie
+        // agarrada (gripped = true, la pose sale del agarre); de pie, lo escalable que pisa (S2-3, issue #50; ADR-008).
+        // Null = mundo (cayendo, o de pie en un suelo sin Climbable).
+        NetworkBehaviour OwnerBase(out bool gripped)
+        {
+            gripped = false;
+            if (ClimberTransitions.IsAttached(motor.State))
+            {
+                ClimbAnchor anchor = motor.Anchor;
+                if (!anchor.IsValid || anchor.Surface is not NetworkBehaviour held) return null;
+                gripped = true;
+                return held;
+            }
+            return motor.StandingSurface is NetworkBehaviour standing && standing.IsSpawned ? standing : null;
         }
 
         // -------------------------------------------------------------------------------------------------------------

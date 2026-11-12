@@ -31,9 +31,9 @@ namespace ANDES.Player
         ClimberMotor motor;
         Life life; // solo en el anfitrión
 
-        // Dueño: caída en curso.
-        bool falling;
-        float peakHeight;
+        // Dueño: caída en curso, medida respecto a lo que dejó si aterriza en el mismo cuerpo (S2-3, issue #50).
+        readonly FallMeter fall = new();
+        NetworkObject fallBody; // cuerpo del que salió (la plataforma, el coloso); null = mundo
 
         /// <summary>Vida entre 0 y 1, en cualquier copia.</summary>
         public float Normalized => fraction.Value;
@@ -67,7 +67,7 @@ namespace ANDES.Player
                 Publish();
             }
 
-            if (falling) peakHeight = Mathf.Max(peakHeight, transform.position.y);
+            if (fall.Active) fall.Sample(transform.position);
         }
 
         // -------------------------------------------------------------------------------------------------------------
@@ -77,18 +77,28 @@ namespace ANDES.Player
         {
             if (next == ClimberState.Fall)
             {
-                falling = true;
-                peakHeight = transform.position.y;
+                // La base del último frame (lo que pisaba o agarraba) aún está en el motor: el cambio va antes de guardarla.
+                IClimbSurface from = motor.CurrentBase;
+                fallBody = BodyOf(from);
+                fall.Begin(transform.position, fallBody != null ? from.Frame : null);
                 return;
             }
 
-            if (!falling) return;
-            falling = false;
-            if (next == ClimberState.Climb) return; // se agarró en el aire: no hay golpe
+            if (!fall.Active) return;
+            if (next == ClimberState.Climb)
+            {
+                fall.Cancel(); // se agarró en el aire: no hay golpe
+                return;
+            }
 
-            float height = peakHeight - transform.position.y;
+            bool sameBody = fallBody != null && BodyOf(motor.GroundSurface) == fallBody;
+            float height = fall.End(transform.position, sameBody);
             if (height > 0f) ReportFallRpc(height);
         }
+
+        // El cuerpo en red al que pertenece una superficie: la pared y la losa de la plataforma comparten el suyo.
+        static NetworkObject BodyOf(IClimbSurface surface) =>
+            surface.IsUsable() && surface is NetworkBehaviour behaviour ? behaviour.NetworkObject : null;
 
         // -------------------------------------------------------------------------------------------------------------
         // Anfitrión: aplica el daño.

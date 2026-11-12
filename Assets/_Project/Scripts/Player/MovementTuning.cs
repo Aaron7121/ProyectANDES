@@ -46,6 +46,11 @@ namespace ANDES.Player
         [Tooltip("Aceleración horizontal en el aire, en m/s². Menor que la del suelo = menos control en el aire.")]
         [Min(0f)] public float airAcceleration = 12f;
 
+        [Tooltip("Al dejar algo que se mueve (saltar, caerse de un borde o soltarse), se conserva su velocidad, como " +
+                 "en Unreal (bImpartBaseVelocity) y Godot (PLATFORM_ON_LEAVE_ADD_VELOCITY) (S2-3, issue #50; ADR-015). " +
+                 "Apagado, se sale con la velocidad propia.")]
+        public bool inheritBaseVelocity = true;
+
         [Tooltip("Segundos tras salir de un borde en los que todavía se puede saltar.")]
         [Min(0f)] public float coyoteTime = 0.12f;
 
