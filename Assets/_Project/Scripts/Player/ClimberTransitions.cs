@@ -184,6 +184,14 @@ namespace ANDES.Player
         public static bool IsAttached(ClimberState state) => state is ClimberState.Climb or ClimberState.WallJump;
 
         /// <summary>
+        /// Agarre perdido sin que el jugador lo pida (S2-2, issue #55; criterio del hito del S2): sujeto a una superficie,
+        /// pasa a Caer porque el agarre dejó de valer (la superficie desapareció o dejó de ser agarrable), no por soltar,
+        /// agotarse ni saltar.
+        /// </summary>
+        public static bool IsGripLoss(ClimberState current, ClimberState next, in ClimberSignals s) =>
+            IsAttached(current) && next == ClimberState.Fall && !s.AnchorValid;
+
+        /// <summary>
         /// True si corre este frame (B10, issue #45; GDD 4.1): camina con entrada de movimiento sobre suelo pisable,
         /// quiere correr y no está agotado. Corriendo va más rápido, gasta aliento y no lo recupera.
         /// </summary>

@@ -45,6 +45,7 @@ el compilador lo impide si no.
 | Rope | Core, Player, Net |
 | Signal | Core, Player, Net |
 | UI | todos |
+| Bench | Core, Net, Player, Colossus (medición del riesgo n.º 1; el juego no lo usa) |
 
 ## Banco de red
 
@@ -203,6 +204,36 @@ sin hacer nada.
 **Memoria:** cada instancia adicional reserva unos 3,6 GB de memoria comprometida, así que `Banco 4J` necesita unos
 11 GB libres antes de dar a Play. Sin archivo de paginación en Windows, las instancias fallan con `System out of memory!`
 aunque quede RAM física libre.
+
+### Medición del riesgo n.º 1 (S2-2, #55)
+
+En cualquier escena con superficie móvil (hoy `Sandbox_Moving`), cada instancia mide sola lo que ve mientras juegas a
+mano. Funciona en el Editor, en cada instancia de Multiplayer Play Mode y en una build con otro PC. No hay bots ni
+corridas automáticas: 4 jugadores en un solo PC agotan la memoria (decidido por Joel el 12 nov 2026).
+
+1. Play con al menos 2 jugadores conectados. Arriba a la izquierda sale el recuadro **Banco de medición (S2-2)**:
+   «Empieza a medir en 5 s» y luego «Midiendo». Desde ahí muestra, por compañero, los tirones de red por minuto, su
+   causa y los agarres perdidos. **F8** lo oculta y lo vuelve a mostrar (en la ventana con foco).
+2. Juega: cuélgate, trepa, salta y camina sobre la plataforma mientras se mueve. Para la corrida de control, desmarca
+   `Moving` en `Assets/_Project/Tuning/MotionTuning.asset` **antes** de dar Play.
+3. Para la latencia de 150 ms, cambia el retardo del `NetworkSimulator` del `NetworkManager` a 75 ms antes de dar Play.
+   El de 100 ms es el preset del banco.
+4. Al parar Play (o al desconectarse), cada instancia escribe en `BenchRuns/<fecha>-<host|clientN>/`, en la raíz del
+   proyecto (no se versiona): `report.md` con el veredicto de lo que vio esa instancia, `summary-*.json` y un CSV con una
+   fila por escalador y frame. Cada 15 s guarda lo medido hasta entonces. Adjunta los `report.md` al issue.
+
+Qué mide la sonda (`BenchProbe`), con el criterio aceptado el 12 nov 2026 (`BenchCriteria`):
+
+- **Tirón:** frame en que una copia, en el espacio de su base, se mueve más del doble de lo que el dueño puede moverse
+  en ese estado (trepar 1,5 m/s, salto en la pared 6 m/s, de pie 7,3 m/s, caer 31,6 m/s, según los ajustes). No cuentan
+  los frames de cambio de base ni de teletransporte.
+- **Causa:** *red* si el dueño se movió suave; *dueño* si el salto ya venía en sus datos (agarrarse, doblar una
+  esquina: lo arregla la capa visual, no la red); *otra* si esta máquina se atascó ese frame (más de 0,1 s y 3 veces lo
+  normal); *propio* para el escalador local.
+- **Agarre perdido por red:** el dueño pasa de agarrado a Caer sin soltar, agotarse ni saltar, con la superficie
+  recién saltada; o un compañero agarrado cuya superficie no se encuentra en esta máquina durante más de 0,2 s.
+- **Pasa** con ≤ 1 tirón de red por minuto en cada compañero y 0 agarres perdidos por red. Si la instancia no vio a
+  ningún compañero, sale *incompleta*. El hito se da por pasado cuando pasan los informes de todas las instancias.
 
 ## Convenciones
 
