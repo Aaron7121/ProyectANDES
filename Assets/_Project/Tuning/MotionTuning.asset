@@ -16,15 +16,15 @@ MonoBehaviour:
   axis: {x: 1, y: 0, z: 0}
   amplitude: 6
   period: 26
-  yawAmplitude: 45
-  yawPeriod: 20
+  yawAmplitude: 90
+  yawPeriod: 12
   pitchAmplitude: 20
-  pitchPeriod: 30
+  pitchPeriod: 10
   rollAmplitude: 10
-  rollPeriod: 22
+  rollPeriod: 8
   maxLinearSpeed: 1.5
   maxLinearAcceleration: 1
-  maxAngularSpeed: 15
-  maxAngularAcceleration: 10
+  maxAngularSpeed: 50
+  maxAngularAcceleration: 30
   maxTilt: 30
   blendSeconds: 2

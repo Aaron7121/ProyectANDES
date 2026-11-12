@@ -185,7 +185,9 @@ abierta.
 - La pose sale de la hora del servidor en cada máquina (`MovingBody`, módulo Colossus; ADR-002): el anfitrión solo
   publica los parámetros y la hora del cambio, sin NetworkTransform.
 - Los números están en `Assets/_Project/Tuning/MotionTuning.asset`: traslación 6 m en 26 s (1,45 m/s de pico), guiñada
-  45° en 20 s, cabeceo 20° y alabeo 10°, con topes de 1,5 m/s, 15 °/s y 30° de inclinación (criterio del hito del S2).
+  90° en 12 s (47 °/s de pico), cabeceo 20° en 10 s y alabeo 10° en 8 s, con topes de 1,5 m/s, 50 °/s y 30° de
+  inclinación. El giro va a unas 3 veces la velocidad de coloso del criterio del hito (15 °/s) para que las pruebas
+  sean más duras (pedido por Joel el 12 nov 2026); para medir justo en el criterio, baja `maxAngularSpeed` a 15.
   Si un valor pasa de los topes, el periodo se alarga solo.
 - **Se puede editar durante el Play en el anfitrión**: el cambio se mezcla desde el movimiento actual, sin saltar, y
   dura lo necesario para no pasar del doble de los topes. Desmarcar `Moving` lleva la plataforma a su pose de origen:
