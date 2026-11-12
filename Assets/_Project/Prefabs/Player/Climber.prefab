@@ -18,6 +18,7 @@ GameObject:
   - component: {fileID: 4749369110783903440}
   - component: {fileID: 3735229513619276065}
   - component: {fileID: 6377819574482355766}
+  - component: {fileID: 2109847840263548500}
   m_Layer: 0
   m_Name: Climber
   m_TagString: Untagged
@@ -38,9 +39,8 @@ Transform:
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children:
-  - {fileID: 284893068149287397}
-  - {fileID: 1836916886514479088}
   - {fileID: 2308336917803879433}
+  - {fileID: 3835414283687838213}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!114 &1683228836051182869
@@ -169,6 +169,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: ANDES.Player::ANDES.Player.ClimberSync
   ShowTopMostFoldoutHeaderGroup: 1
+  tuning: {fileID: 11400000, guid: 56f3d5dc8f444654e96f19896d5e3cb9, type: 2}
 --- !u!114 &3735229513619276065
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -197,6 +198,20 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: ANDES.UI::ANDES.UI.LifeIndicator
   visible: 1
+--- !u!114 &2109847840263548500
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2023663144180931878}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 595888d4f381bde4a895d3323ca3f823, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: ANDES.Player::ANDES.Player.ClimberVisual
+  visual: {fileID: 3835414283687838213}
+  tuning: {fileID: 11400000, guid: 56f3d5dc8f444654e96f19896d5e3cb9, type: 2}
 --- !u!1 &3165421211059732048
 GameObject:
   m_ObjectHideFlags: 0
@@ -224,12 +239,12 @@ Transform:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 3165421211059732048}
   serializedVersion: 2
-  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalRotation: {x: -0, y: -0, z: -0, w: 1}
   m_LocalPosition: {x: 0, y: 1.5, z: 0.35}
   m_LocalScale: {x: 0.15, y: 0.15, z: 0.3}
   m_ConstrainProportionsScale: 0
   m_Children: []
-  m_Father: {fileID: 7353135076035121010}
+  m_Father: {fileID: 3835414283687838213}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!33 &3135739758128990380
 MeshFilter:
@@ -309,6 +324,39 @@ BoxCollider:
   serializedVersion: 3
   m_Size: {x: 1, y: 1, z: 1}
   m_Center: {x: 0, y: 0, z: 0}
+--- !u!1 &6221765214617391597
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 3835414283687838213}
+  m_Layer: 0
+  m_Name: Visual
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &3835414283687838213
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6221765214617391597}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children:
+  - {fileID: 1836916886514479088}
+  - {fileID: 284893068149287397}
+  m_Father: {fileID: 7353135076035121010}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &6353126812331086130
 GameObject:
   m_ObjectHideFlags: 0
@@ -367,12 +415,12 @@ Transform:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 6509531709835173272}
   serializedVersion: 2
-  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalRotation: {x: -0, y: -0, z: -0, w: 1}
   m_LocalPosition: {x: 0, y: 0.9, z: 0}
   m_LocalScale: {x: 0.7, y: 0.9, z: 0.7}
   m_ConstrainProportionsScale: 0
   m_Children: []
-  m_Father: {fileID: 7353135076035121010}
+  m_Father: {fileID: 3835414283687838213}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!33 &7503197034013099123
 MeshFilter:

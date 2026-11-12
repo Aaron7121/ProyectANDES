@@ -1,0 +1,42 @@
+using UnityEngine;
+
+namespace ANDES.Player
+{
+    /// <summary>
+    /// Velocidad máxima a la que el dueño puede moverse en cada estado, en el espacio de su base (m/s). Es la mitad del
+    /// criterio de tirón: lo que se mueva más del doble no lo pudo hacer el jugador.
+    /// </summary>
+    public readonly struct SpeedLimits
+    {
+        public readonly float Climb, WallJump, Ground, Fall;
+
+        public SpeedLimits(float climb, float wallJump, float ground, float fall)
+        {
+            Climb = climb;
+            WallJump = wallJump;
+            Ground = ground;
+            Fall = fall;
+        }
+
+        /// <summary>Los topes que salen de los ajustes del escalador.</summary>
+        public static SpeedLimits From(MovementTuning movement, ClimbTuning climb)
+        {
+            float run = Mathf.Max(movement.walkSpeed, movement.sprintSpeed);
+            float ground = new Vector2(run, movement.groundSnapSpeed).magnitude;
+            float air = Mathf.Max(run, climb.backJumpChargedAwaySpeed, climb.releasePushSpeed);
+            float fall = new Vector2(air, Mathf.Max(movement.maxFallSpeed, climb.backJumpUpSpeed)).magnitude;
+            return new SpeedLimits(climb.climbSpeed, climb.wallJumpSpeed, ground, fall);
+        }
+
+        public float For(ClimberState state) => state switch
+        {
+            ClimberState.Climb => Climb,
+            ClimberState.WallJump => WallJump,
+            ClimberState.Walk or ClimberState.Rest => Ground,
+            _ => Fall,
+        };
+
+        /// <summary>En un frame de cambio de estado vale el tope mayor de los dos.</summary>
+        public float For(ClimberState previous, ClimberState current) => Mathf.Max(For(previous), For(current));
+    }
+}

@@ -1,6 +1,5 @@
 using System;
 using Unity.Netcode;
-using Unity.Netcode.Components;
 using UnityEngine;
 
 namespace ANDES.Player
@@ -16,8 +15,9 @@ namespace ANDES.Player
     [RequireComponent(typeof(ClimberMotor), typeof(CharacterController))]
     public class ClimberSync : NetworkBehaviour
     {
-        // Retraso de red medido: peso de cada snapshot nuevo en la media móvil. Bajo = estable ante picos sueltos.
-        const float LagSmoothing = 0.1f;
+        [SerializeField, Tooltip("Asset ReplicationTuning (Assets/_Project/Tuning): búfer de interpolación de los " +
+                                 "compañeros (S2-4, issue #56). Sin asignar, los valores iniciales.")]
+        ReplicationTuning tuning;
 
         readonly NetworkVariable<ClimbSnapshot> pose = new(
             default, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Owner);
@@ -29,14 +29,14 @@ namespace ANDES.Player
         ClimberMotor motor;
         CharacterController body;
 
-        // Observador: lo último aplicado y cómo interpolar hacia lo siguiente.
-        readonly BufferedLinearInterpolatorVector3 positionInterpolator = new();
-        readonly BufferedLinearInterpolatorQuaternion rotationInterpolator = new();
+        // Observador: lo último aplicado y el búfer de poses de su base (S2-4, issue #56).
+        readonly PoseBuffer buffer = new();
+        readonly PlaybackClock clock = new();
+        readonly LagEstimator lag = new();
         ClimbSnapshot applied;
         Transform appliedFrame; // base de «applied»; con appliedOnWorld, sin uso
         bool appliedOnWorld = true;
         bool waitingForBase;    // la base aún no existe aquí, o desapareció
-        double lagEstimate = -1; // segundos entre que el dueño produce la pose y llega aquí; < 0 = sin medir
 
         /// <summary>Estado del escalador: el del motor en el dueño, el último recibido en los demás.</summary>
         public ClimberState State => IsOwner ? motor.State : applied.State;
@@ -83,6 +83,7 @@ namespace ANDES.Player
         {
             motor = GetComponent<ClimberMotor>();
             body = GetComponent<CharacterController>();
+            if (tuning == null) tuning = ScriptableObject.CreateInstance<ReplicationTuning>(); // valores iniciales
         }
 
         public override void OnNetworkSpawn()
@@ -165,7 +166,7 @@ namespace ANDES.Player
             if (change == SnapshotChange.Ignore) return;
             SnapshotReceived?.Invoke(next);
 
-            if (live) MeasureLag(next.Time);
+            if (live) lag.Observe(NetworkManager.ServerTime.Time - next.Time, tuning.lagSmoothing);
             // Como el dueño: escalando o en un salto en la pared no lleva CharacterController.
             body.enabled = !ClimberTransitions.IsAttached(next.State);
 
@@ -174,6 +175,8 @@ namespace ANDES.Player
                 // La superficie aún no está spawneada aquí (o ya no): se espera y se salta a ella cuando aparezca.
                 applied = next;
                 waitingForBase = true;
+                buffer.Clear();
+                clock.Stop();
                 return;
             }
 
@@ -183,26 +186,17 @@ namespace ANDES.Player
             switch (change)
             {
                 case SnapshotChange.Teleport:
-                    positionInterpolator.ResetTo(next.Position, next.Time);
-                    rotationInterpolator.ResetTo(next.Rotation, next.Time);
+                    buffer.Clear();
+                    clock.Reset(Math.Min(next.Time, Target())); // antes de la muestra se ve la muestra: sin espera
                     break;
 
                 case SnapshotChange.Rebase:
-                    // La pose que se ve ahora, expresada en la base nueva: se sigue desde ahí sin salto.
-                    ClimbSpace.ToLocal(onWorld ? null : frame, transform.position, transform.rotation,
-                                       out Vector3 fromPosition, out Quaternion fromRotation);
-                    double from = Math.Min(RenderTime(), next.Time - 1e-3);
-                    positionInterpolator.ResetTo(fromPosition, from);
-                    rotationInterpolator.ResetTo(fromRotation, from);
-                    positionInterpolator.AddMeasurement(next.Position, next.Time);
-                    rotationInterpolator.AddMeasurement(next.Rotation, next.Time);
-                    break;
-
-                default:
-                    positionInterpolator.AddMeasurement(next.Position, next.Time);
-                    rotationInterpolator.AddMeasurement(next.Rotation, next.Time);
+                    // Lo que queda por mostrar, de la base anterior a la nueva: se sigue sin salto. Si la anterior ya no
+                    // está, se parte de lo que se ve ahora.
+                    RebaseBuffer(onWorld ? null : frame);
                     break;
             }
+            AddSample(next);
 
             applied = next;
             appliedFrame = frame;
@@ -220,27 +214,53 @@ namespace ANDES.Player
             {
                 if (!TryResolveFrame(applied.Base, out appliedFrame, out appliedOnWorld)) return;
                 waitingForBase = false;
-                positionInterpolator.ResetTo(applied.Position, applied.Time);
-                rotationInterpolator.ResetTo(applied.Rotation, applied.Time);
+                buffer.Clear();
+                AddSample(applied);
+                clock.Reset(Math.Min(applied.Time, Target()));
                 Place(applied.Position, applied.Rotation);
                 return;
             }
 
-            double renderTime = RenderTime();
+            // Hora que se muestra: avanza hacia «ahora − retraso medido − margen» sin pasar nunca de lo recibido. Si falta
+            // un envío, la copia espera donde está y luego alcanza al dueño sin saltar (S2-4, issue #56).
+            double target = Target();
+            clock.SkipTo(buffer.SkipStill(clock.Time, target));
+            double renderTime = clock.Advance(Time.deltaTime, target, buffer.NewestTime, tuning.Rates);
             RenderTimeNow = renderTime;
-            double serverTime = NetworkManager.ServerTime.Time;
-            float dt = Time.deltaTime;
-            Vector3 localPosition = positionInterpolator.Update(dt, renderTime, serverTime);
-            Quaternion localRotation = rotationInterpolator.Update(dt, renderTime, serverTime);
 
-            // Ya se mostró el último snapshot: se coloca exacto. El interpolador de NGO da el objetivo por alcanzado a
-            // unos centímetros y se queda ahí (medido el 10 nov 2026: 2,9 cm con el compañero colgado quieto).
-            if (renderTime >= applied.Time)
-            {
-                localPosition = applied.Position;
-                localRotation = applied.Rotation;
-            }
+            buffer.Sample(renderTime, out Vector3 localPosition, out Quaternion localRotation);
+            buffer.DropBefore(renderTime);
             Place(localPosition, localRotation);
+        }
+
+        // Lo que se debería mostrar ahora: la hora del servidor menos el retraso medido y el margen del búfer.
+        double Target() => NetworkManager.ServerTime.Time - Math.Max(lag.Seconds, 0.0) - tuning.interpolationMargin;
+
+        void AddSample(in ClimbSnapshot snapshot)
+        {
+            double sendInterval = 1.0 / NetworkManager.NetworkConfig.TickRate;
+            buffer.Add(new PoseSample(snapshot.Time, snapshot.Position, snapshot.Rotation), sendInterval,
+                       sendInterval * tuning.idleGapSends);
+        }
+
+        // Cambio de base: cada pose pendiente pasa de la base anterior (con su pose de ahora) a la nueva.
+        void RebaseBuffer(Transform newFrame)
+        {
+            Transform oldFrame = appliedOnWorld ? null : appliedFrame;
+            if (!appliedOnWorld && oldFrame == null)
+            {
+                // La base anterior ya no está: se parte de lo que se ve.
+                ClimbSpace.ToLocal(newFrame, transform.position, transform.rotation, out Vector3 p, out Quaternion r);
+                buffer.Clear();
+                buffer.Add(new PoseSample(clock.Time, p, r), 0.0, double.PositiveInfinity);
+                return;
+            }
+            buffer.Convert(sample =>
+            {
+                ClimbSpace.ToWorld(oldFrame, sample.Position, sample.Rotation, out Vector3 world, out Quaternion worldRotation);
+                ClimbSpace.ToLocal(newFrame, world, worldRotation, out Vector3 local, out Quaternion localRotation);
+                return new PoseSample(sample.Time, local, localRotation);
+            });
         }
 
         // Pose local de la base actual → mundo.
@@ -262,23 +282,6 @@ namespace ANDES.Player
             if (behaviour is not IClimbSurface surface || !surface.IsUsable()) return false;
             frame = surface.Frame;
             return true;
-        }
-
-        // Se muestra la pose de hace «retraso medido + un tick»: siempre hay un snapshot por delante hacia el que
-        // interpolar, también en el anfitrión, donde NGO no mide latencia. NetworkTransform.InterpolationBufferTickOffset
-        // añade ticks de margen para todo el proyecto (0 por defecto).
-        double RenderTime()
-        {
-            double tick = 1.0 / NetworkManager.NetworkConfig.TickRate;
-            double lag = Math.Max(lagEstimate, 0.0);
-            double buffer = lag + tick * (1 + Math.Max(NetworkTransform.InterpolationBufferTickOffset, 0));
-            return NetworkManager.ServerTime.Time - buffer;
-        }
-
-        void MeasureLag(double sentTime)
-        {
-            double observed = Math.Max(NetworkManager.ServerTime.Time - sentTime, 0.0);
-            lagEstimate = lagEstimate < 0 ? observed : lagEstimate + (observed - lagEstimate) * LagSmoothing;
         }
     }
 }
