@@ -84,6 +84,11 @@ namespace ANDES.Player
             jump = playerMap.FindAction("Jump", throwIfNotFound: true);
             grab = playerMap.FindAction("Grab", throwIfNotFound: true);
             sprint = playerMap.FindAction("Sprint", throwIfNotFound: true);
+
+            // Cada mando, a un solo jugador del PC: hasta asignarle uno, este jugador solo usa teclado y ratón.
+            gamepads.Changed += ApplyDevices;
+            InputSystem.onDeviceChange += OnDeviceChange;
+            ApplyDevices();
             playerMap.Enable();
         }
 
@@ -91,6 +96,50 @@ namespace ANDES.Player
         {
             playerMap?.Disable();
             playerMap = null;
+            ReleaseGamepad();
+        }
+
+        public override void OnDestroy()
+        {
+            ReleaseGamepad(); // Play Mode puede terminar sin despawn: que el mando no quede reservado
+            base.OnDestroy();
+        }
+
+        void Update()
+        {
+            if (IsActive) gamepads.Tick(Application.isFocused);
+        }
+
+        // -------------------------------------------------------------------------------------------------------------
+        // Mandos: cada uno, de un solo jugador (GamepadClaim).
+
+        readonly GamepadClaim gamepads = new();
+
+        /// <summary>Mando asignado a este jugador, o null si aún no pulsó ninguno con la ventana enfocada.</summary>
+        public Gamepad Gamepad => gamepads.Owned;
+
+        // Las acciones solo escuchan los dispositivos que no son mandos, más el mando de este jugador.
+        void ApplyDevices()
+        {
+            if (actions == null) return;
+            var devices = new System.Collections.Generic.List<InputDevice>();
+            foreach (InputDevice device in InputSystem.devices)
+                if (device is not UnityEngine.InputSystem.Gamepad || device == gamepads.Owned) devices.Add(device);
+            actions.devices = devices.ToArray();
+        }
+
+        void OnDeviceChange(InputDevice device, InputDeviceChange change)
+        {
+            if (change is InputDeviceChange.Added or InputDeviceChange.Removed or InputDeviceChange.Reconnected)
+                ApplyDevices();
+        }
+
+        void ReleaseGamepad()
+        {
+            InputSystem.onDeviceChange -= OnDeviceChange;
+            gamepads.Changed -= ApplyDevices;
+            gamepads.Release();
+            if (actions != null && IsOwner) actions.devices = null; // el asset es compartido: sin filtro al terminar
         }
     }
 }

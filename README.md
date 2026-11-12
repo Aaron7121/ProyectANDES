@@ -176,6 +176,12 @@ que la pared de práctica quieta en el mismo sitio.
 
 En Multiplayer Play Mode el teclado solo llega a la ventana con foco: `Ctrl+F9` a `Ctrl+F12` cambia entre jugadores.
 
+**Mandos:** cada mando mueve a un solo jugador. Al empezar nadie tiene mando; pulsa cualquier botón del mando con la
+ventana de un jugador enfocada y ese jugador se lo queda, aunque luego cambies de ventana (la consola dice
+`Mando «…» asignado a este jugador`). Los demás jugadores del mismo PC lo ignoran y siguen con teclado y ratón. Con
+dos mandos, repite en otra ventana. El mando se suelta al desconectarlo o al parar Play. En dos PCs cada uno usa el suyo
+sin hacer nada.
+
 **Memoria:** cada instancia adicional reserva unos 3,6 GB de memoria comprometida, así que `Banco 4J` necesita unos
 11 GB libres antes de dar a Play. Sin archivo de paginación en Windows, las instancias fallan con `System out of memory!`
 aunque quede RAM física libre.
