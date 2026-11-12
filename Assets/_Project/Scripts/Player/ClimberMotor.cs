@@ -16,9 +16,10 @@ namespace ANDES.Player
     /// escalador se pone de pie al soltar sobre algo pisable. La orientación sobre cada cara sale de
     /// <see cref="ClimbFrame"/>. Correr (B10, issue #45) sube la velocidad al caminar y gasta aliento. El salto en la
     /// pared (B9, issue #44; ADR-014) lanza al escalador por la superficie, en su espacio local: saltar con el stick
-    /// inclinado carga el salto (<see cref="WallJumpCharge"/>) y sale al soltar, sin terminar la escalada. Con el
-    /// stick hacia abajo, en una pared, el salto sale hacia atrás y se separa de ella (<see cref="BackJump"/>). Solo el
-    /// dueño se mueve aquí (ADR-002); las demás copias las mueve <see cref="ClimberSync"/> (C2, issue #32).
+    /// inclinado carga el salto (<see cref="WallJumpCharge"/>) sin dejar de trepar y sale al soltar, sin terminar la
+    /// escalada. Con el stick hacia abajo, en una pared, el salto sale hacia atrás y se separa de ella
+    /// (<see cref="BackJump"/>). Solo el dueño se mueve aquí (ADR-002); las demás copias las mueve
+    /// <see cref="ClimberSync"/> (C2, issue #32).
     /// </summary>
     [RequireComponent(typeof(CharacterController), typeof(ClimberInput))]
     public class ClimberMotor : NetworkBehaviour
@@ -286,6 +287,7 @@ namespace ANDES.Player
         // Salto en la pared (B9, issue #44): lee el botón de saltar mientras escala. Sin dirección, una pulsación suelta
         // al escalador, como siempre. Con dirección empieza la carga si el aliento alcanza para el salto corto; la
         // carga se queda con la última inclinación del stick y sale al soltar el botón (o con otro toque, en alternar).
+        // Mientras carga, el escalador sigue trepando en la dirección del stick (ver TickClimb).
         void TickWallJumpCharge(float dt)
         {
             chargeReleased = false;
@@ -550,9 +552,9 @@ namespace ANDES.Player
             transform.SetPositionAndRotation(position, rotation);
             velocity = Vector3.zero;
 
-            // Cargando un salto en la pared se queda colgado: el stick solo apunta (B9, issue #44).
-            if (charge.Charging) return;
-
+            // Cargando un salto en la pared se sigue trepando con el stick, que además apunta el salto (decidido por
+            // Joel el 12 nov 2026; antes se quedaba colgado). Trepar gasta aliento como siempre, así que lo que se puede
+            // pagar al soltar baja mientras se mueve; ninguna otra acción con costo empieza mientras dura la carga.
             Vector2 move = input.Move;
             if (move.sqrMagnitude <= MoveEpsilonSqr)
             {

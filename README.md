@@ -119,8 +119,9 @@ diagonal:
 
 - Un toque: salto corto, 2 m por el 20 % del aliento máximo.
 - Mantener: carga un salto más largo y más caro, en proporción a la carga, que sale al soltar. Al máximo (1 s), 4 m por
-  el 40 %. Mientras cargas te quedas colgado y el stick solo apunta; la parte de arriba de la barra de aliento se
-  estrecha y muestra lo que costará el salto si lo sueltas ya.
+  el 40 %. Mientras cargas sigues trepando: el stick mueve y a la vez apunta el salto, que sale hacia la última
+  dirección. Trepar gasta aliento como siempre, así que moverte mientras cargas reduce lo que podrás pagar. La parte de
+  arriba de la barra de aliento se estrecha y muestra lo que costará el salto si lo sueltas ya.
 - El aliento se paga de golpe al saltar. Si no alcanza para lo que cargaste, sale el salto que puedes pagar; si no
   alcanza ni para el corto, no saltas. Pagar con todo lo que queda te deja agotado y no te agarras al llegar.
 - El salto va recto a la distancia a la que colgabas, así que cruza un hueco sin agarre (el de 1,5 m de la pared de
