@@ -175,6 +175,23 @@ saltos de la plataforma; cada 5 s lo escribe en la consola (`[Spike C3]`). Los a
 `MovingPlatformSpike` (eje, amplitud, periodo, mover, `Sync Physics`) y `PlatformJitterProbe`. No lo pongas a la vez
 que la pared de práctica quieta en el mismo sitio.
 
+Superficie móvil (S2-1, #54): `Assets/_Project/Prefabs/Level/MovingPlatform.prefab` es la plataforma de producción
+que sustituye al spike C3 y anticipa el coloso. Lleva la pared de práctica sobre una losa escalable y se traslada, gira
+e inclina a la vez. Si no existe, **ANDES › Banco de red › Crear superficie móvil** la genera junto con su ajuste y con la
+escena `Sandbox_Moving.unity` (copia del banco con suelo de 200 m y la plataforma a 25 m del origen); no toca la escena
+abierta.
+
+- La pose sale de la hora del servidor en cada máquina (`MovingBody`, módulo Colossus; ADR-002): el anfitrión solo
+  publica los parámetros y la hora del cambio, sin NetworkTransform.
+- Los números están en `Assets/_Project/Tuning/MotionTuning.asset`: traslación 6 m en 26 s (1,45 m/s de pico), guiñada
+  45° en 20 s, cabeceo 20° y alabeo 10°, con topes de 1,5 m/s, 15 °/s y 30° de inclinación (criterio del hito del S2).
+  Si un valor pasa de los topes, el periodo se alarga solo.
+- **Se puede editar durante el Play en el anfitrión**: el cambio se mezcla desde el movimiento actual, sin saltar, y
+  dura lo necesario para no pasar del doble de los topes. Desmarcar `Moving` lleva la plataforma a su pose de origen:
+  es la corrida de control.
+- Si en alguna máquina la plataforma salta en un frame (más del doble de su velocidad máxima), la consola avisa con
+  `[Superficie]`; en el cliente indicaría que la hora del servidor dio un salto.
+
 En Multiplayer Play Mode el teclado solo llega a la ventana con foco: `Ctrl+F9` a `Ctrl+F12` cambia entre jugadores.
 
 **Mandos:** cada mando mueve a un solo jugador. Al empezar nadie tiene mando; pulsa cualquier botón del mando con la

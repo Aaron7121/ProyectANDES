@@ -3,7 +3,8 @@
     "rootNamespace": "ANDES.Colossus",
     "references": [
         "ANDES.Core",
-        "ANDES.Net"
+        "ANDES.Net",
+        "Unity.Netcode.Runtime"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],
