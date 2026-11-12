@@ -83,7 +83,8 @@ namespace ANDES.Player
         void Publish()
         {
             ClimbAnchor anchor = motor.Anchor;
-            bool gripped = motor.State == ClimberState.Climb && anchor.IsValid &&
+            // Escalando o en un salto en la pared (B9, issue #44): la pose va en el espacio de la superficie.
+            bool gripped = ClimberTransitions.IsAttached(motor.State) && anchor.IsValid &&
                            anchor.Surface is NetworkBehaviour;
 
             var next = new ClimbSnapshot
@@ -111,7 +112,8 @@ namespace ANDES.Player
             if (change == SnapshotChange.Ignore) return;
 
             if (live) MeasureLag(next.Time);
-            body.enabled = next.State != ClimberState.Climb; // como el dueño: escalando no lleva CharacterController
+            // Como el dueño: escalando o en un salto en la pared no lleva CharacterController.
+            body.enabled = !ClimberTransitions.IsAttached(next.State);
 
             if (!TryResolveFrame(next.Base, out Transform frame, out bool onWorld))
             {

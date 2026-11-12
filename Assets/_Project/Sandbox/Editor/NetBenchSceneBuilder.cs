@@ -4,6 +4,7 @@ using Unity.Multiplayer.Tools.NetworkSimulator.Runtime;
 using Unity.Netcode;
 using Unity.Netcode.Transports.UTP;
 using UnityEditor;
+using UnityEditor.Build.Reporting;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 
@@ -11,7 +12,9 @@ namespace ANDES.Sandbox
 {
     /// <summary>
     /// S1 · C1 (issue #27). Menú ANDES › Banco de red › Crear escena: deja montada la escena del banco de red y su preset
-    /// de latencia, para que cualquiera la reproduzca igual. No sobrescribe nada que ya exista.
+    /// de latencia, para que cualquiera la reproduzca igual. No sobrescribe nada que ya exista. Para el playtest con
+    /// 2 PCs (E1, issue #37) añade Conexión manual (2 PCs), que cambia el arranque automático de Multiplayer Play Mode
+    /// por el menú de red local y Relay de <see cref="NetBenchBootstrap"/>, y Compilar build para 2 PCs.
     /// </summary>
     static class NetBenchSceneBuilder
     {
@@ -20,6 +23,8 @@ namespace ANDES.Sandbox
         // Desde B2 (issue #28) el banco usa el escalador real; la cápsula de Sandbox/Prefabs queda solo para el S0.
         const string PlayerPrefabPath = "Assets/_Project/Prefabs/Player/Climber.prefab";
         const string PrefabListPath = "Assets/DefaultNetworkPrefabs.asset";
+        const string ManualMenu = "ANDES/Banco de red/Conexión manual (2 PCs)";
+        const string BuildPath = "Builds/Banco/ANDES-Banco.exe"; // Builds/ está en .gitignore
 
         // Valor inicial del preset; el que manda es el del asset. El simulador retrasa lo que el cliente envía y lo que
         // recibe (ApplyMode.AllPackets de UTP), así que 50 ms por paquete dan unos 100 ms de RTT.
@@ -73,6 +78,55 @@ namespace ANDES.Sandbox
             AddToBuildScenes();
 
             Debug.Log($"[Banco] Escena creada en {ScenePath} con el preset {PresetPath}.");
+        }
+
+        // Preferencia del Editor, por máquina: no toca la escena ni se versiona. La leen también las instancias
+        // adicionales de Multiplayer Play Mode.
+        [MenuItem(ManualMenu)]
+        static void ToggleManualConnection()
+        {
+            bool manual = !EditorPrefs.GetBool(NetBenchBootstrap.ManualPrefKey, false);
+            EditorPrefs.SetBool(NetBenchBootstrap.ManualPrefKey, manual);
+            Debug.Log(manual
+                ? "[Banco] Conexión manual activada: al dar a Play sale el menú de red local y Relay."
+                : "[Banco] Conexión manual desactivada: vuelve el arranque automático de Multiplayer Play Mode.");
+        }
+
+        [MenuItem(ManualMenu, true)]
+        static bool ToggleManualConnectionValidate()
+        {
+            Menu.SetChecked(ManualMenu, EditorPrefs.GetBool(NetBenchBootstrap.ManualPrefKey, false));
+            return true;
+        }
+
+        // Build de desarrollo solo con la escena del banco, tal como está guardada en disco, sin cambiar la lista de
+        // escenas del proyecto. En una build el banco siempre arranca con la conexión manual.
+        [MenuItem("ANDES/Banco de red/Compilar build para 2 PCs (Windows)")]
+        static void BuildBench()
+        {
+            if (!File.Exists(ScenePath))
+            {
+                EditorUtility.DisplayDialog("Banco de red", $"No existe {ScenePath}. Créala primero.", "Vale");
+                return;
+            }
+            if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
+
+            var options = new BuildPlayerOptions
+            {
+                scenes = new[] { ScenePath },
+                locationPathName = BuildPath,
+                target = BuildTarget.StandaloneWindows64,
+                options = BuildOptions.Development,
+            };
+            BuildReport report = BuildPipeline.BuildPlayer(options);
+            if (report.summary.result != BuildResult.Succeeded)
+            {
+                Debug.LogError($"[Banco] La build falló: {report.summary.result}, {report.summary.totalErrors} errores.");
+                return;
+            }
+
+            Debug.Log($"[Banco] Build lista en {BuildPath}. Copia la carpeta entera al otro PC.");
+            EditorUtility.RevealInFinder(BuildPath);
         }
 
         static NetworkSimulatorPresetAsset LoadOrCreatePreset()

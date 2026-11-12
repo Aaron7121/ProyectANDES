@@ -69,9 +69,35 @@ Escena `Assets/_Project/Sandbox/Scenes/Sandbox_Bench.unity` para probar todo lo 
    lectura estaba limitada por los frames de la instancia adicional (unos 9 fps), así que no valida el perfil. Hay que
    repetirla con el cliente por encima de 30 fps.
 
+**Dos PCs (playtest, E1 #37).** El mismo banco se conecta entre máquinas con un menú en pantalla, sin latencia
+simulada:
+
+1. En tu PC, con la escena del banco guardada (con la pared dentro): **ANDES › Banco de red › Compilar build para 2 PCs
+   (Windows)**. Sale en `Builds/Banco/` (ignorada por Git). Copia la carpeta entera al otro PC.
+2. Abre `ANDES-Banco.exe` en los dos. Uno crea la partida y el otro se une:
+   - **Red local** (misma red o cable): el anfitrión pulsa *Crear partida* y le dice al otro una de «Mis direcciones»;
+     el otro la escribe y pulsa *Unirse*. Windows pedirá permiso de cortafuegos al anfitrión la primera vez: acéptalo
+     para redes privadas (puerto UDP 7777).
+   - **Internet (Relay)**: el anfitrión pulsa *Crear partida y obtener código* (queda copiado al portapapeles y se ve
+     arriba a la izquierda); el otro lo escribe y pulsa *Unirse*. Usa los servicios de Unity con cuenta anónima, como
+     en el S0.
+3. Para hacer de anfitrión o de cliente desde el Editor en vez de la build, marca **ANDES › Banco de red › Conexión
+   manual (2 PCs)** y da a Play: sale el mismo menú. Desmárcalo para volver al arranque automático de Multiplayer Play
+   Mode. Es una preferencia de tu Editor, no cambia la escena. La etiqueta de jugador `Manual` hace lo mismo para una
+   sola instancia.
+
+Los dos extremos tienen que salir del mismo estado del proyecto (la misma build, o el Editor que la compiló): los
+objetos de red de la escena deben coincidir. El cliente muestra el RTT real al anfitrión.
+
 El jugador del banco es el escalador (`Assets/_Project/Prefabs/Player/Climber.prefab`): WASD o stick izquierdo para
-caminar, ratón o stick derecho para la cámara, Espacio o A para saltar. Al dar a Play el cursor queda bloqueado en la
-ventana del juego; `Esc` lo suelta.
+caminar, ratón o stick derecho para la cámara, Espacio o A para saltar, Shift izquierdo o LB para correr. Al dar a Play
+el cursor queda bloqueado en la ventana del juego; `Esc` lo suelta.
+
+Correr (B10, #45; GDD 4.1): de pie y moviéndote sobre suelo pisable, mantén Shift izquierdo o LB (provisional). Vas a
+`sprintSpeed` de `MovementTuning` en vez de `walkSpeed`, gastas `sprintCostPerSecond` de `ClimbTuning` y no recuperas
+aliento mientras corres. Agotado no corres hasta que la barra se llene. Si saltas corriendo conservas la velocidad en
+el aire. Modo alternar: `Sprint Mode = Toggle` en `ControlPreferences.asset`; un toque empieza y otro para, y se apaga
+solo al pararte, agarrarte o agotarte.
 
 Agarre: mantén clic izquierdo o gatillo derecho mirando a una superficie con el componente `Climbable` y trepa con
 WASD; Espacio se suelta. Desde B8 (#49, ADR-010) vale cualquier ángulo: pared, voladizo, techo o suelo; de pie sobre un
@@ -86,6 +112,30 @@ Agarre en modo alternar (accesibilidad motora, GDD 4.1 y 8): en `Assets/_Project
 **Grip Mode = Toggle** (se puede cambiar en juego). Un toque agarra y otro suelta; se apaga solo al terminar la escalada
 (soltarse con Espacio o con otro toque, agotarse, o coronar o bajar a algo no escalable), así que cada escalada empieza
 con un toque. Si lo activas lejos de una pared, sigue buscando hasta agarrarse o hasta otro toque.
+
+Salto en la pared (B9, #44; GDD 4.1; ADR-014): agarrado, Espacio **sin dirección** te suelta con un impulso hacia
+atrás, gratis, como siempre. Espacio **con dirección** (WASD o stick) salta por la superficie hacia ahí, también en
+diagonal:
+
+- Un toque: salto corto, 2 m por el 20 % del aliento máximo.
+- Mantener: carga un salto más largo y más caro, en proporción a la carga, que sale al soltar. Al máximo (1 s), 4 m por
+  el 40 %. Mientras cargas sigues trepando: el stick mueve y a la vez apunta el salto, que sale hacia la última
+  dirección. Trepar gasta aliento como siempre, así que moverte mientras cargas reduce lo que podrás pagar. La parte de
+  arriba de la barra de aliento se estrecha y muestra lo que costará el salto si lo sueltas ya.
+- El aliento se paga de golpe al saltar. Si no alcanza para lo que cargaste, sale el salto que puedes pagar; si no
+  alcanza ni para el corto, no saltas. Pagar con todo lo que queda te deja agotado y no te agarras al llegar.
+- El salto va recto a la distancia a la que colgabas, así que cruza un hueco sin agarre (el de 1,5 m de la pared de
+  práctica). Lo corta lo que encuentre por el camino. Al terminar, si mantienes el agarre y hay superficie escalable
+  delante, te agarras; si no, caes desde ahí. No termina la escalada: en modo alternar el agarre sigue encendido.
+- **Hacia abajo, en una pared o un voladizo, sale hacia atrás** (decidido el 12 nov 2026): con el stick a menos de
+  30° de abajo (`backJumpAimAngle`) el salto te separa de la pared, en horizontal y algo hacia arriba, y caes con ese
+  impulso: unos 2 m con un toque y 4 m cargado, a la altura de salida. Se carga y cuesta igual que el salto en la pared.
+  Las diagonales hacia abajo siguen saltando por la pared; en un suelo o un techo escalable, abajo también.
+- Modo alternar de la carga: `Jump Charge Mode = Toggle` en `ControlPreferences.asset`. Un toque empieza la carga y
+  otro la suelta; dos toques seguidos dan el salto corto.
+
+Los números están en `ClimbTuning.asset`, sección «Salto en la pared». En red, el salto es el estado `WallJump`: va en
+el espacio local de la superficie de la que salió y se replica igual que la escalada.
 
 Aliento: trepar lo gasta, colgar quieto gasta menos y estar de pie sobre suelo pisable (quieto o caminando) lo
 recupera; en el aire ni se gasta ni se recupera. A cero el escalador se suelta y queda agotado: no puede volver a
@@ -126,6 +176,12 @@ saltos de la plataforma; cada 5 s lo escribe en la consola (`[Spike C3]`). Los a
 que la pared de práctica quieta en el mismo sitio.
 
 En Multiplayer Play Mode el teclado solo llega a la ventana con foco: `Ctrl+F9` a `Ctrl+F12` cambia entre jugadores.
+
+**Mandos:** cada mando mueve a un solo jugador. Al empezar nadie tiene mando; pulsa cualquier botón del mando con la
+ventana de un jugador enfocada y ese jugador se lo queda, aunque luego cambies de ventana (la consola dice
+`Mando «…» asignado a este jugador`). Los demás jugadores del mismo PC lo ignoran y siguen con teclado y ratón. Con
+dos mandos, repite en otra ventana. El mando se suelta al desconectarlo o al parar Play. En dos PCs cada uno usa el suyo
+sin hacer nada.
 
 **Memoria:** cada instancia adicional reserva unos 3,6 GB de memoria comprometida, así que `Banco 4J` necesita unos
 11 GB libres antes de dar a Play. Sin archivo de paginación en Windows, las instancias fallan con `System out of memory!`

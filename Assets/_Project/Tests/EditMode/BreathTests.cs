@@ -5,8 +5,9 @@ namespace ANDES.Tests
 {
     /// <summary>
     /// B5 (issue #31): el aliento se gasta al trepar y al colgar, se recupera de pie en superficie pisable y a cero el
-    /// agarre falla hasta recuperar lo bastante (GDD 4.1). Los números son los iniciales del GDD 4.6, pero se pasan a
-    /// mano: las pruebas no dependen del asset ClimbTuning.
+    /// agarre falla hasta recuperar lo bastante (GDD 4.1). Correr (B10, issue #45) lo gasta por segundo y el salto en
+    /// la pared (B9, issue #44), de golpe. Los números son los iniciales del GDD 4.6, pero se pasan a mano: las pruebas
+    /// no dependen del asset ClimbTuning.
     /// </summary>
     public class BreathTests
     {
@@ -14,9 +15,11 @@ namespace ANDES.Tests
         const float ClimbCost = 10f;
         const float HangCost = 3f;
         const float Recovery = 30f;
+        const float SprintCost = 5f;
         const float Tolerance = 1e-3f;
 
-        static BreathRates Rates(float recoveryFraction = 1f) => new(Max, ClimbCost, HangCost, Recovery, recoveryFraction);
+        static BreathRates Rates(float recoveryFraction = 1f) =>
+            new(Max, ClimbCost, HangCost, Recovery, recoveryFraction, SprintCost);
 
         static Breath Full(float recoveryFraction = 1f) => new(Rates(recoveryFraction));
 
@@ -190,6 +193,105 @@ namespace ANDES.Tests
             Assert.IsFalse(breath.Exhausted);
         }
 
+        // Correr (B10, issue #45)
+
+        static bool CanSprint(Breath breath) => ClimberTransitions.IsSprinting(
+            ClimberState.Walk, sprintWanted: true, hasMoveInput: true, onWalkableGround: true, canExert: breath.CanExert);
+
+        [Test]
+        public void Correr_GastaSuCostoPorSegundo()
+        {
+            Breath breath = Full();
+            Run(breath, BreathUse.Sprint, 2f);
+            Assert.AreEqual(Max - 2f * SprintCost, breath.Current, Tolerance);
+        }
+
+        [Test]
+        public void Correr_NoRecupera()
+        {
+            Breath breath = Full();
+            Run(breath, BreathUse.Climb, 5f); // 50
+            float before = breath.Current;
+            Run(breath, BreathUse.Sprint, 1f);
+            Assert.Less(breath.Current, before);
+        }
+
+        [Test]
+        public void Correr_HastaCero_Agota()
+        {
+            Breath breath = Full();
+            Run(breath, BreathUse.Sprint, Max / SprintCost + 1f);
+            Assert.AreEqual(0f, breath.Current, Tolerance);
+            Assert.IsTrue(breath.Exhausted);
+        }
+
+        [Test]
+        public void Agotado_NoPuedeCorrerHastaQueLaBarraSeLlene()
+        {
+            Breath breath = Depleted(recoveryFraction: 1f);
+            Assert.IsFalse(CanSprint(breath));
+
+            breath.Tick(BreathUse.Recover, 0.99f * Max / Recovery);
+            Assert.IsFalse(CanSprint(breath), "Con la barra casi llena sigue agotado.");
+
+            breath.Tick(BreathUse.Recover, 1f);
+            Assert.IsTrue(CanSprint(breath));
+        }
+
+        [Test]
+        public void SinCostoDeCorrer_CorrerNoGasta()
+        {
+            // BreathRates sin el último parámetro: correr cuesta 0.
+            var breath = new Breath(new BreathRates(Max, ClimbCost, HangCost, Recovery, 1f));
+            Run(breath, BreathUse.Sprint, 2f);
+            Assert.AreEqual(Max, breath.Current, Tolerance);
+        }
+
+        // Gasto de golpe: el salto en la pared (B9, issue #44)
+
+        [Test]
+        public void GastoDeGolpe_SiAlcanza_LoResta()
+        {
+            Breath breath = Full();
+            Assert.IsTrue(breath.CanPay(20f));
+            Assert.IsTrue(breath.TrySpend(20f));
+            Assert.AreEqual(Max - 20f, breath.Current, Tolerance);
+            Assert.IsFalse(breath.Exhausted);
+        }
+
+        [Test]
+        public void GastoDeGolpe_SiNoAlcanza_NoGastaNada()
+        {
+            Breath breath = Full();
+            Run(breath, BreathUse.Climb, 9f); // quedan 10
+            float before = breath.Current;
+
+            Assert.IsFalse(breath.CanPay(20f));
+            Assert.IsFalse(breath.TrySpend(20f));
+            Assert.AreEqual(before, breath.Current, Tolerance);
+            Assert.IsFalse(breath.Exhausted);
+        }
+
+        [Test]
+        public void GastoDeGolpe_ConTodoLoQueQueda_Agota()
+        {
+            Breath breath = Full();
+            Assert.IsTrue(breath.TrySpend(Max));
+            Assert.AreEqual(0f, breath.Current, Tolerance);
+            Assert.IsTrue(breath.Exhausted);
+        }
+
+        [Test]
+        public void GastoDeGolpe_Agotado_NoPuedeAunqueTengaAliento()
+        {
+            Breath breath = Depleted(recoveryFraction: 1f);
+            breath.Tick(BreathUse.Recover, 0.5f * Max / Recovery); // 50, pero sigue agotado hasta llenarse
+
+            Assert.IsFalse(breath.CanPay(20f));
+            Assert.IsFalse(breath.TrySpend(20f));
+            Assert.AreEqual(0.5f * Max, breath.Current, Tolerance);
+        }
+
         // Ajuste en juego
 
         [Test]
@@ -245,5 +347,15 @@ namespace ANDES.Tests
         [Test]
         public void Caer_NiGastaNiRecupera() =>
             Assert.AreEqual(BreathUse.None, Breath.UseFor(ClimberState.Fall, moved: true, onWalkableGround: true));
+
+        [Test]
+        public void Caminar_Corriendo_GastaEnVezDeRecuperar() =>
+            Assert.AreEqual(BreathUse.Sprint,
+                            Breath.UseFor(ClimberState.Walk, moved: true, onWalkableGround: true, sprinting: true));
+
+        [Test]
+        public void SaltoEnLaPared_NiGastaNiRecuperaEnElVuelo() =>
+            Assert.AreEqual(BreathUse.None,
+                            Breath.UseFor(ClimberState.WallJump, moved: true, onWalkableGround: false));
     }
 }

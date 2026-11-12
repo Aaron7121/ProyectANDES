@@ -1,9 +1,11 @@
 namespace ANDES.Player
 {
     /// <summary>
-    /// Estados de locomoción del escalador (S1 · B2, issue #28, y B4, issue #30). Solo Escalar apaga el
-    /// CharacterController y saca la pose del agarre en espacio local (ADR-006, decisión 1, corregida por el ADR-008).
-    /// Las transiciones están todas en <see cref="ClimberTransitions.Next"/>.
+    /// Estados de locomoción del escalador (S1 · B2, issue #28, y B4, issue #30). Escalar y el salto en la pared
+    /// apagan el CharacterController y sacan la pose del agarre en espacio local (ADR-006, decisión 1, corregida por
+    /// el ADR-008; <see cref="ClimberTransitions.IsAttached"/>). Las transiciones están todas en
+    /// <see cref="ClimberTransitions.Next"/>. Los valores viajan por red (<see cref="ClimbSnapshot"/>): los nuevos se
+    /// añaden al final.
     /// </summary>
     public enum ClimberState
     {
@@ -22,6 +24,13 @@ namespace ANDES.Player
         /// deslizamiento según la pendiente): suelo, repisa o lomo del coloso. Recupera aliento.
         /// </summary>
         Rest,
+
+        /// <summary>
+        /// Salto en la pared (B9, issue #44): lanzado por la superficie en una dirección, en el espacio local de la
+        /// superficie de la que salió. No termina la escalada: al acabar se agarra si puede y, si no, cae. El aliento
+        /// se paga de golpe al saltar; en el vuelo ni se gasta ni se recupera.
+        /// </summary>
+        WallJump,
     }
 
     /// <summary>
@@ -32,7 +41,7 @@ namespace ANDES.Player
     {
         /// <summary>
         /// Se pidió saltar y se puede: en Caminar, Caer y Descansar, pulsación en el búfer y suelo reciente (coyote);
-        /// en Escalar, pulsación en este frame (soltarse).
+        /// en Escalar, pulsación en este frame sin dirección (soltarse con impulso hacia atrás).
         /// </summary>
         public bool Jump;
 
@@ -77,6 +86,26 @@ namespace ANDES.Player
         /// con sitio: se pone de pie en vez de caer (B8, issue #49). Solo se calcula en Escalar.
         /// </summary>
         public bool CanStandUp;
+
+        /// <summary>
+        /// En Escalar, se soltó la carga de un salto con dirección y el aliento alcanza para pagarlo (B9, issue #44).
+        /// </summary>
+        public bool WallJump;
+
+        /// <summary>
+        /// En Escalar sobre una pared, se soltó la carga de un salto con el stick hacia abajo y el aliento alcanza: sale
+        /// hacia atrás, separándose de la pared (B9, issue #44; decidido por Joel el 12 nov 2026).
+        /// </summary>
+        public bool BackJump;
+
+        /// <summary>En el salto en la pared, el vuelo terminó: recorrió su distancia o algo lo cortó.</summary>
+        public bool WallJumpEnded;
+
+        /// <summary>
+        /// En el salto en la pared, al terminar el vuelo se agarró: mantenía el agarre, no estaba agotado y había una
+        /// superficie escalable al alcance.
+        /// </summary>
+        public bool WallJumpLanded;
     }
 
     /// <summary>
@@ -90,14 +119,20 @@ namespace ANDES.Player
     /// Caer      → Caer       salta en el tiempo coyote (el motor aplica el salto)
     ///           → Escalar    agarre y Climbable al alcance
     ///           → Caminar    toca suelo y no sube
-    /// Escalar   → Caer       la superficie desaparece, o salta (soltarse)
+    /// Escalar   → Caer       la superficie desaparece, o salta sin dirección (soltarse)
     ///           → Caminar    corona algo pisable no escalable, o baja hasta un suelo no escalable
     ///           → Caminar    suelta el agarre o se queda sin aliento con algo pisable bajo el pecho (de pie)
     ///           → Caer       suelta el agarre o se queda sin aliento sin nada donde ponerse de pie
+    ///           → Salto      suelta la carga de un salto con dirección y puede pagarlo (B9, issue #44)
+    ///           → Caer       suelta la carga de un salto hacia abajo en una pared: sale hacia atrás
     /// Descansar → Caer       salta, o deja de tocar suelo
     ///           → Escalar    agarre y Climbable al alcance
     ///           → Caminar    se mueve, o el suelo deja de ser pisable
+    /// Salto     → Caer       la superficie desaparece
+    ///           → Escalar    termina el vuelo agarrado
+    ///           → Caer       termina el vuelo sin agarrarse (sin agarre, agotado o sin superficie al alcance)
     /// </code>
+    /// «Salto» es el salto en la pared (<see cref="ClimberState.WallJump"/>).
     /// </summary>
     public static class ClimberTransitions
     {
@@ -121,6 +156,8 @@ namespace ANDES.Player
                     if (!s.AnchorValid || s.Jump) return ClimberState.Fall;
                     if (s.ReachedTop || s.ReachedGround) return ClimberState.Walk;
                     if (!s.GripHeld || s.OutOfBreath) return s.CanStandUp ? ClimberState.Walk : ClimberState.Fall;
+                    if (s.WallJump) return ClimberState.WallJump;
+                    if (s.BackJump) return ClimberState.Fall;
                     return ClimberState.Climb;
 
                 case ClimberState.Rest:
@@ -129,9 +166,29 @@ namespace ANDES.Player
                     if (s.HasMoveInput || !s.OnWalkableGround) return ClimberState.Walk;
                     return ClimberState.Rest;
 
+                case ClimberState.WallJump:
+                    if (!s.AnchorValid) return ClimberState.Fall;
+                    if (s.WallJumpEnded) return s.WallJumpLanded ? ClimberState.Climb : ClimberState.Fall;
+                    return ClimberState.WallJump;
+
                 default:
                     return current;
             }
         }
+
+        /// <summary>
+        /// True si el escalador va sujeto a una superficie: Escalar o salto en la pared. Entonces no lleva
+        /// CharacterController, su pose sale del agarre en el espacio local de la superficie (ADR-006) y así se
+        /// replica (<see cref="ClimberSync"/>). Dejar de estarlo es terminar la escalada.
+        /// </summary>
+        public static bool IsAttached(ClimberState state) => state is ClimberState.Climb or ClimberState.WallJump;
+
+        /// <summary>
+        /// True si corre este frame (B10, issue #45; GDD 4.1): camina con entrada de movimiento sobre suelo pisable,
+        /// quiere correr y no está agotado. Corriendo va más rápido, gasta aliento y no lo recupera.
+        /// </summary>
+        public static bool IsSprinting(ClimberState state, bool sprintWanted, bool hasMoveInput, bool onWalkableGround,
+                                       bool canExert) =>
+            state == ClimberState.Walk && sprintWanted && hasMoveInput && onWalkableGround && canExert;
     }
 }

@@ -13,6 +13,7 @@ MonoBehaviour:
   m_Name: MovementTuning
   m_EditorClassIdentifier: ANDES.Player::ANDES.Player.MovementTuning
   walkSpeed: 4.5
+  sprintSpeed: 7
   groundAcceleration: 40
   turnSpeed: 720
   groundSnapSpeed: 2

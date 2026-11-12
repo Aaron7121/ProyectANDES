@@ -13,3 +13,5 @@ MonoBehaviour:
   m_Name: ControlPreferences
   m_EditorClassIdentifier: ANDES.Player::ANDES.Player.ControlPreferences
   gripMode: 0
+  sprintMode: 0
+  jumpChargeMode: 0

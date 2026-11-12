@@ -16,6 +16,9 @@ namespace ANDES.Player
 
         /// <summary>De pie sobre una superficie pisable, quieto o caminando (y en un ancla, cuando existan).</summary>
         Recover,
+
+        /// <summary>Correr (B10, issue #45): gasta por segundo y, mientras corre, no recupera.</summary>
+        Sprint,
     }
 
     /// <summary>
@@ -42,23 +45,29 @@ namespace ANDES.Player
         /// </summary>
         public readonly float RecoveryFraction;
 
-        public BreathRates(float max, float climbCost, float hangCost, float recovery, float recoveryFraction)
+        /// <summary>Aliento por segundo que gasta correr (B10, issue #45).</summary>
+        public readonly float SprintCost;
+
+        public BreathRates(float max, float climbCost, float hangCost, float recovery, float recoveryFraction,
+                           float sprintCost = 0f)
         {
             Max = Math.Max(max, 0f);
             ClimbCost = Math.Max(climbCost, 0f);
             HangCost = Math.Max(hangCost, 0f);
             Recovery = Math.Max(recovery, 0f);
             RecoveryFraction = Math.Clamp(recoveryFraction, 0f, 1f);
+            SprintCost = Math.Max(sprintCost, 0f);
         }
     }
 
     /// <summary>
-    /// Aliento del escalador (S1 · B5, issue #31): una estamina que se gasta al trepar y al colgar y se recupera de pie
-    /// sobre cualquier superficie pisable (GDD 4.1, ADR-008). A cero el escalador queda <see cref="Exhausted"/>: el
-    /// agarre falla y ninguna acción que gaste aliento (agarrarse ahora; correr o saltar en la pared cuando existan)
-    /// vuelve a estar disponible hasta recuperar <see cref="BreathRates.RecoveryFraction"/> del máximo, la barra llena
-    /// según el GDD, como el agotamiento de Breath of the Wild. Clase C# pura: no depende de Unity y la prueban las
-    /// pruebas EditMode. Cada cliente es dueño de la suya (ADR-002); la replica C2 (issue #32).
+    /// Aliento del escalador (S1 · B5, issue #31): una estamina que se gasta al trepar, al colgar, al correr (B10,
+    /// issue #45) y de golpe al saltar en la pared (B9, issue #44), y se recupera de pie sobre cualquier superficie
+    /// pisable (GDD 4.1, ADR-008). A cero el escalador queda <see cref="Exhausted"/>: el agarre falla y ninguna acción
+    /// que gaste aliento (agarrarse, correr, saltar en la pared) vuelve a estar disponible hasta recuperar
+    /// <see cref="BreathRates.RecoveryFraction"/> del máximo, la barra llena según el GDD, como el agotamiento de
+    /// Breath of the Wild. Clase C# pura: no depende de Unity y la prueban las pruebas EditMode. Cada cliente es dueño
+    /// de la suya (ADR-002); la replica C2 (issue #32).
     /// </summary>
     public sealed class Breath
     {
@@ -97,10 +106,7 @@ namespace ANDES.Player
         /// </summary>
         public bool Exhausted { get; private set; }
 
-        /// <summary>
-        /// Puede empezar una acción que gasta aliento (agarrarse; correr o saltar en la pared cuando existan): no está
-        /// agotado.
-        /// </summary>
+        /// <summary>Puede empezar una acción que gasta aliento (agarrarse, correr, saltar en la pared): no está agotado.</summary>
         public bool CanExert => !Exhausted;
 
         /// <summary>Avanza <paramref name="deltaTime"/> segundos haciendo <paramref name="use"/>.</summary>
@@ -112,9 +118,25 @@ namespace ANDES.Player
             {
                 case BreathUse.Climb: Spend(rates.ClimbCost * deltaTime); break;
                 case BreathUse.Hang: Spend(rates.HangCost * deltaTime); break;
+                case BreathUse.Sprint: Spend(rates.SprintCost * deltaTime); break;
                 case BreathUse.Recover: Recover(rates.Recovery * deltaTime); break;
             }
         }
+
+        /// <summary>
+        /// Gasta <paramref name="amount"/> de golpe (el salto en la pared, B9, issue #44) si puede pagarlo. Devuelve
+        /// false, sin gastar nada, si está agotado o si no le alcanza. Pagar con todo lo que queda deja el aliento a
+        /// cero y al escalador agotado.
+        /// </summary>
+        public bool TrySpend(float amount)
+        {
+            if (!CanPay(amount)) return false;
+            if (amount > 0f) Spend(amount);
+            return true;
+        }
+
+        /// <summary>True si no está agotado y el aliento actual alcanza para pagar <paramref name="amount"/> de golpe.</summary>
+        public bool CanPay(float amount) => !Exhausted && amount <= Current;
 
         /// <summary>Llena el aliento y quita el agotamiento.</summary>
         public void Refill()
@@ -125,17 +147,21 @@ namespace ANDES.Player
 
         /// <summary>
         /// Qué hace con el aliento un escalador en <paramref name="state"/> (GDD 4.1): agarrado gasta, trepando si se
-        /// movió y colgando si no; de pie recupera solo sobre suelo pisable; en el aire, nada.
+        /// movió y colgando si no; de pie recupera solo sobre suelo pisable, salvo que corra, que gasta; en el aire,
+        /// nada, y tampoco durante el salto en la pared, que se paga de golpe al saltar.
         /// </summary>
         /// <param name="state">Estado al terminar el frame.</param>
         /// <param name="moved">Al escalar, si se movió este frame.</param>
         /// <param name="onWalkableGround">De pie, si lo que pisa no supera el límite de pendiente.</param>
-        public static BreathUse UseFor(ClimberState state, bool moved, bool onWalkableGround) => state switch
-        {
-            ClimberState.Climb => moved ? BreathUse.Climb : BreathUse.Hang,
-            ClimberState.Walk or ClimberState.Rest => onWalkableGround ? BreathUse.Recover : BreathUse.None,
-            _ => BreathUse.None,
-        };
+        /// <param name="sprinting">Caminando, si corrió este frame (<see cref="ClimberTransitions.IsSprinting"/>).</param>
+        public static BreathUse UseFor(ClimberState state, bool moved, bool onWalkableGround, bool sprinting = false) =>
+            state switch
+            {
+                ClimberState.Climb => moved ? BreathUse.Climb : BreathUse.Hang,
+                ClimberState.Walk when sprinting => BreathUse.Sprint,
+                ClimberState.Walk or ClimberState.Rest => onWalkableGround ? BreathUse.Recover : BreathUse.None,
+                _ => BreathUse.None,
+            };
 
         void Spend(float amount)
         {

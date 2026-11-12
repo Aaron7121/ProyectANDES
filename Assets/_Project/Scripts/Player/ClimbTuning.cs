@@ -3,9 +3,10 @@ using UnityEngine;
 namespace ANDES.Player
 {
     /// <summary>
-    /// Números de ajuste del agarre y del aliento (S1 · B3, issue #29; los usa el agarre de B4, issue #30, y el aliento
-    /// de B5, issue #31). Los del aliento son los valores iniciales del GDD 4.6; los del agarre los propone el S1 porque
-    /// el GDD no los fija. Se validan en el playtest del S1 (issue #37).
+    /// Números de ajuste del agarre, del aliento y del salto en la pared (S1 · B3, issue #29; los usan el agarre de B4,
+    /// issue #30, el aliento de B5, issue #31, correr de B10, issue #45, y el salto en la pared de B9, issue #44). Los
+    /// del aliento y los del salto son los valores iniciales del GDD 4.6; los del agarre, y la velocidad y el toque del
+    /// salto, los propone el S1 porque el GDD no los fija. Se validan en el playtest del S1 (issue #37).
     /// </summary>
     [CreateAssetMenu(fileName = "ClimbTuning", menuName = "ANDES/Jugador/Climb Tuning")]
     public class ClimbTuning : ScriptableObject
@@ -20,12 +21,16 @@ namespace ANDES.Player
         [Tooltip("Aliento por segundo que gasta colgar quieto (GDD 4.6, añadido en D2, issue #34).")]
         [Min(0f)] public float hangCostPerSecond = 3f;
 
+        [Tooltip("Aliento por segundo que gasta correr (GDD 4.6, propuesto; B10, issue #45). Mientras corre no " +
+                 "recupera. La velocidad está en MovementTuning.")]
+        [Min(0f)] public float sprintCostPerSecond = 5f;
+
         [Tooltip("Aliento por segundo que se recupera de pie sobre una superficie pisable (no más inclinada que " +
                  "walkableSlopeLimit de MovementTuning), quieto o caminando, o en un ancla.")]
         [Min(0f)] public float restRecoveryPerSecond = 30f;
 
         [Tooltip("Fracción del aliento máximo que hay que recuperar tras agotarlo para volver a hacer acciones que " +
-                 "gastan aliento (agarrarse, y más adelante correr o saltar en la pared). 1 = la barra llena, como el " +
+                 "gastan aliento (agarrarse, correr o saltar en la pared). 1 = la barra llena, como el " +
                  "agotamiento de Breath of the Wild (GDD 4.1, decidido por Joel el 10 nov 2026); 0 = basta con " +
                  "recuperar algo.")]
         [Range(0f, 1f)] public float exhaustionRecoveryFraction = 1f;
@@ -73,8 +78,55 @@ namespace ANDES.Player
                  "si bajo el pecho hay suelo a no más de gripHeight más esta distancia.")]
         [Min(0f)] public float climbGroundDistance = 0.2f;
 
+        [Header("Salto en la pared (GDD 4.1 y 4.6; B9, issue #44)")]
+        [Tooltip("Distancia del salto corto (un toque de saltar con el stick inclinado), en metros por la superficie.")]
+        [Min(0f)] public float wallJumpDistance = 2f;
+
+        [Tooltip("Fracción del aliento máximo que cuesta el salto corto, de golpe. Si no alcanza, no salta.")]
+        [Range(0f, 1f)] public float wallJumpCost = 0.2f;
+
+        [Tooltip("Distancia del salto cargado al máximo, en metros. Entre el corto y este, en proporción a la carga.")]
+        [Min(0f)] public float wallJumpChargedDistance = 4f;
+
+        [Tooltip("Fracción del aliento máximo que cuesta el salto cargado al máximo. Entre el corto y este, en " +
+                 "proporción a la carga. Si al soltar no alcanza, salta con la carga que puede pagar.")]
+        [Range(0f, 1f)] public float wallJumpChargedCost = 0.4f;
+
+        [Tooltip("Segundos manteniendo saltar (o entre los dos toques, en modo alternar) hasta la carga máxima.")]
+        [Min(0f)] public float wallJumpChargeTime = 1f;
+
+        [Tooltip("Pulsaciones más cortas que esto, en segundos, son un toque: salto corto, sin carga. La carga " +
+                 "empieza a contar desde aquí. Propuesto: 0,2 s, el Default Tap Time del Input System.")]
+        [Min(0f)] public float wallJumpTapTime = 0.2f;
+
+        [Tooltip("Velocidad media del salto por la superficie, en m/s. Sale al doble y frena hasta parar al final. " +
+                 "Propuesto: 4 veces la de trepar (GDD 4.1: por metro cuesta más que trepar pero avanza más rápido).")]
+        [Min(0.1f)] public float wallJumpSpeed = 6f;
+
+        [Header("Salto hacia atrás (GDD 4.1; B9, issue #44)")]
+        [Tooltip("En una pared o un voladizo, saltar con el stick a no más de estos grados de «abajo» sale hacia atrás, " +
+                 "separándose de la superficie, en vez de bajar por ella (decidido por Joel el 12 nov 2026). Con 30, las " +
+                 "diagonales hacia abajo (45°) siguen saltando por la pared. Se carga y cuesta como el salto en la pared.")]
+        [Range(0f, 89f)] public float backJumpAimAngle = 30f;
+
+        [Tooltip("Velocidad horizontal con que se separa de la pared con un toque, en m/s. Con backJumpUpSpeed 4 y la " +
+                 "gravedad de 20 de MovementTuning, recorre unos 2 m a la altura de salida (propuesto).")]
+        [Min(0f)] public float backJumpAwaySpeed = 5f;
+
+        [Tooltip("Velocidad horizontal con la carga máxima, en m/s: unos 4 m a la altura de salida (propuesto).")]
+        [Min(0f)] public float backJumpChargedAwaySpeed = 10f;
+
+        [Tooltip("Velocidad hacia arriba al salir, en m/s, igual con o sin carga (propuesto).")]
+        [Min(0f)] public float backJumpUpSpeed = 4f;
+
         /// <summary>Los números del aliento como los usa <see cref="Breath"/>.</summary>
         public BreathRates BreathRates =>
-            new(maxBreath, climbCostPerSecond, hangCostPerSecond, restRecoveryPerSecond, exhaustionRecoveryFraction);
+            new(maxBreath, climbCostPerSecond, hangCostPerSecond, restRecoveryPerSecond, exhaustionRecoveryFraction,
+                sprintCostPerSecond);
+
+        /// <summary>Los números del salto en la pared como los usan <see cref="WallJumpCharge"/> y el motor.</summary>
+        public WallJumpRates WallJumpRates =>
+            new(wallJumpDistance, wallJumpCost, wallJumpChargedDistance, wallJumpChargedCost, wallJumpChargeTime,
+                wallJumpTapTime, wallJumpSpeed);
     }
 }
