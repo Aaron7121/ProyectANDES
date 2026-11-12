@@ -105,6 +105,7 @@ namespace ANDES.Player
         Vector3 steepNormal;
         Vector3 slideVelocity;   // resbalando por algo empinado (versión simple con umbral)
         Vector3 airCarry;        // velocidad horizontal heredada de la base, que se conserva en el aire
+        readonly Collider[] overlaps = new Collider[16]; // para sacarlo de lo que lo atraviesa (Depenetration)
 
         /// <summary>Estado actual. Empieza en Caer y pasa a Caminar al tocar el suelo.</summary>
         public ClimberState State { get; private set; } = ClimberState.Fall;
@@ -258,6 +259,7 @@ namespace ANDES.Player
                 case ClimberState.Climb: TickClimb(dt); break;
                 case ClimberState.WallJump: TickWallJump(dt); break;
             }
+            Depenetrate();
             RememberBase();
 
             // Aliento: según cómo terminó el movimiento de este frame. Se relee el ajuste por si cambia en juego.
@@ -599,6 +601,18 @@ namespace ANDES.Player
 
             baseCarry = displacement;
             transform.rotation = basePoint.Turn() * transform.rotation;
+        }
+
+        // Si algo que se mueve se metió en él (la losa o la pared barriendo a quien está de pie en el suelo), sale por el
+        // camino más corto. Solo con el CharacterController activo: agarrado, la pose sale del agarre. Se coloca a mano y
+        // se sincroniza la física para que el Move del frame siguiente parta de ahí.
+        void Depenetrate()
+        {
+            if (!body.enabled) return;
+            Vector3 push = Depenetration.Push(body, overlaps, Physics.DefaultRaycastLayers);
+            if (push.sqrMagnitude < 1e-8f) return;
+            transform.position += push;
+            Physics.SyncTransforms();
         }
 
         // Al terminar el frame: la base para el siguiente. De pie, solo si toca suelo y lo que pisa es escalable.

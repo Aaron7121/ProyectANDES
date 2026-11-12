@@ -172,4 +172,97 @@ namespace ANDES.Tests
         static void AssertNear(Vector3 expected, Vector3 actual) =>
             Assert.Less(Vector3.Distance(expected, actual), 1e-3f, $"esperado {expected}, obtenido {actual}");
     }
+
+    /// <summary>
+    /// S2-3 (issue #50; ADR-015): lo que se mueve no empuja al CharacterController, así que el motor lo saca de lo que lo
+    /// atraviesa (la losa o la pared barriendo a quien está de pie en el suelo; fallo visto al probar #60).
+    /// </summary>
+    public class DepenetrationTests
+    {
+        readonly System.Collections.Generic.List<GameObject> created = new();
+        readonly Collider[] buffer = new Collider[16];
+        CharacterController body;
+
+        [SetUp]
+        public void SetUp()
+        {
+            // Las medidas del prefab Climber: 1,8 m de alto, 0,35 de radio, piel de 8 cm.
+            var player = Track(new GameObject("Escalador"));
+            body = player.AddComponent<CharacterController>();
+            body.height = 1.8f;
+            body.radius = 0.35f;
+            body.skinWidth = 0.08f;
+            body.center = new Vector3(0f, 0.9f, 0f);
+        }
+
+        [TearDown]
+        public void TearDown()
+        {
+            // Al revés y saltando lo ya destruido: los hijos se van con su padre.
+            for (int i = created.Count - 1; i >= 0; i--)
+                if (created[i] != null) Object.DestroyImmediate(created[i]);
+            created.Clear();
+        }
+
+        GameObject Track(GameObject go)
+        {
+            created.Add(go);
+            return go;
+        }
+
+        GameObject Block(Vector3 position)
+        {
+            GameObject cube = Track(GameObject.CreatePrimitive(PrimitiveType.Cube));
+            cube.transform.position = position;
+            Physics.SyncTransforms();
+            return cube;
+        }
+
+        [Test]
+        public void ParedQueEntra_LoSacaHaciaFuera()
+        {
+            // Cara izquierda del cubo en x = 0,1: dentro de la cápsula.
+            GameObject wall = Block(new Vector3(0.6f, 0.9f, 0f));
+            Vector3 push = Depenetration.Push(body, buffer, Physics.DefaultRaycastLayers);
+
+            Assert.Less(push.x, -0.05f, $"empuje {push}");
+            Assert.AreEqual(0f, push.y, 1e-3f);
+            Assert.AreEqual(0f, push.z, 1e-3f);
+
+            body.transform.position += push;
+            Physics.SyncTransforms();
+            bool still = Physics.ComputePenetration(body, body.transform.position, body.transform.rotation,
+                wall.GetComponent<Collider>(), wall.transform.position, wall.transform.rotation, out _, out float left);
+            Assert.IsTrue(!still || left < 1e-3f, $"sigue dentro {left:0.000} m");
+        }
+
+        [Test]
+        public void SinSolapar_NoEmpuja()
+        {
+            Block(new Vector3(3f, 0.9f, 0f));
+            Assert.AreEqual(Vector3.zero, Depenetration.Push(body, buffer, Physics.DefaultRaycastLayers));
+        }
+
+        [Test]
+        public void OtroJugador_NoEmpuja()
+        {
+            // Los jugadores se apartan entre ellos con sus Move; no se empujan por solapar.
+            var other = Track(new GameObject("Compañero"));
+            var otherBody = other.AddComponent<CharacterController>();
+            otherBody.center = new Vector3(0f, 0.9f, 0f);
+            other.transform.position = new Vector3(0.3f, 0f, 0f);
+            Physics.SyncTransforms();
+            Assert.AreEqual(Vector3.zero, Depenetration.Push(body, buffer, Physics.DefaultRaycastLayers));
+        }
+
+        [Test]
+        public void SusPropiosColliders_NoEmpujan()
+        {
+            GameObject child = Track(GameObject.CreatePrimitive(PrimitiveType.Capsule));
+            child.transform.SetParent(body.transform, false);
+            child.transform.localPosition = new Vector3(0f, 0.9f, 0f);
+            Physics.SyncTransforms();
+            Assert.AreEqual(Vector3.zero, Depenetration.Push(body, buffer, Physics.DefaultRaycastLayers));
+        }
+    }
 }

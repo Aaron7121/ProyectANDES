@@ -81,6 +81,44 @@ namespace ANDES.Player
     }
 
     /// <summary>
+    /// Sacar al escalador de lo que lo atraviesa (S2-3, issue #50; ADR-015). El CharacterController de Unity solo se mueve
+    /// con <c>Move</c>: nada que se mueva lo empuja, así que la plataforma (o el coloso) puede meterse en él, sobre todo
+    /// si está de pie en el suelo y algo le barre por encima. Es el patrón que propone la documentación de
+    /// <c>Physics.ComputePenetration</c> para un controlador propio: buscar lo que solapa y salir por el camino más corto.
+    /// </summary>
+    public static class Depenetration
+    {
+        /// <summary>
+        /// Desplazamiento que separa a <paramref name="body"/> de todo lo que solapa en <paramref name="layers"/>, sin
+        /// contar sus propios colliders ni a otros jugadores (otros CharacterController). Cero si no solapa nada.
+        /// </summary>
+        public static Vector3 Push(CharacterController body, Collider[] buffer, int layers)
+        {
+            Transform t = body.transform;
+            Vector3 scale = t.lossyScale;
+            float radius = body.radius * Mathf.Max(Mathf.Abs(scale.x), Mathf.Abs(scale.z));
+            float half = Mathf.Max(0f, body.height * Mathf.Abs(scale.y) * 0.5f - radius);
+            Vector3 center = t.TransformPoint(body.center);
+            Vector3 axis = t.up * half;
+            int count = Physics.OverlapCapsuleNonAlloc(center + axis, center - axis, radius, buffer, layers,
+                                                       QueryTriggerInteraction.Ignore);
+
+            Vector3 push = Vector3.zero;
+            for (int i = 0; i < count; i++)
+            {
+                Collider other = buffer[i];
+                if (other == null || other == body || other is CharacterController || other.transform.IsChildOf(t))
+                    continue;
+                // Cada uno desde donde dejó al escalador el anterior.
+                if (Physics.ComputePenetration(body, t.position + push, t.rotation, other, other.transform.position,
+                                               other.transform.rotation, out Vector3 direction, out float distance))
+                    push += direction * distance;
+            }
+            return push;
+        }
+    }
+
+    /// <summary>
     /// Altura de una caída (S2-3, issue #50; ADR-011): del punto más alto a donde aterriza. Si aterriza sobre el mismo
     /// cuerpo del que salió (la plataforma, el coloso), se mide en el espacio de la superficie de salida, así que lo
     /// que subió o bajó ese cuerpo durante la caída no cuenta; si no, en mundo.
