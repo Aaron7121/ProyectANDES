@@ -69,6 +69,26 @@ Escena `Assets/_Project/Sandbox/Scenes/Sandbox_Bench.unity` para probar todo lo 
    lectura estaba limitada por los frames de la instancia adicional (unos 9 fps), así que no valida el perfil. Hay que
    repetirla con el cliente por encima de 30 fps.
 
+**Dos PCs (playtest, E1 #37).** El mismo banco se conecta entre máquinas con un menú en pantalla, sin latencia
+simulada:
+
+1. En tu PC, con la escena del banco guardada (con la pared dentro): **ANDES › Banco de red › Compilar build para 2 PCs
+   (Windows)**. Sale en `Builds/Banco/` (ignorada por Git). Copia la carpeta entera al otro PC.
+2. Abre `ANDES-Banco.exe` en los dos. Uno crea la partida y el otro se une:
+   - **Red local** (misma red o cable): el anfitrión pulsa *Crear partida* y le dice al otro una de «Mis direcciones»;
+     el otro la escribe y pulsa *Unirse*. Windows pedirá permiso de cortafuegos al anfitrión la primera vez: acéptalo
+     para redes privadas (puerto UDP 7777).
+   - **Internet (Relay)**: el anfitrión pulsa *Crear partida y obtener código* (queda copiado al portapapeles y se ve
+     arriba a la izquierda); el otro lo escribe y pulsa *Unirse*. Usa los servicios de Unity con cuenta anónima, como
+     en el S0.
+3. Para hacer de anfitrión o de cliente desde el Editor en vez de la build, marca **ANDES › Banco de red › Conexión
+   manual (2 PCs)** y da a Play: sale el mismo menú. Desmárcalo para volver al arranque automático de Multiplayer Play
+   Mode. Es una preferencia de tu Editor, no cambia la escena. La etiqueta de jugador `Manual` hace lo mismo para una
+   sola instancia.
+
+Los dos extremos tienen que salir del mismo estado del proyecto (la misma build, o el Editor que la compiló): los
+objetos de red de la escena deben coincidir. El cliente muestra el RTT real al anfitrión.
+
 El jugador del banco es el escalador (`Assets/_Project/Prefabs/Player/Climber.prefab`): WASD o stick izquierdo para
 caminar, ratón o stick derecho para la cámara, Espacio o A para saltar, Shift izquierdo o LB para correr. Al dar a Play
 el cursor queda bloqueado en la ventana del juego; `Esc` lo suelta.
