@@ -95,6 +95,18 @@ namespace ANDES.Player
 
         Breath breath;
 
+        // Sobre algo que se mueve (S2-3, issue #50; ADR-008 y ADR-015). La base de este frame (lo agarrado, o lo que pisa
+        // de pie) y dónde estaba en ella; en el siguiente, lo que la base lo movió: arrastre de pie y velocidad heredada.
+        BasePoint basePoint;
+        Vector3 baseVelocity;    // del punto de la base donde estaba, en el último frame (m/s)
+        Vector3 baseCarry;       // desplazamiento de la base que el próximo Move de pie debe sumar
+        IClimbSurface groundSurface; // lo escalable que tocó por debajo el último Move (null = suelo sin Climbable)
+        bool steepGround;        // el último Move tocó por debajo algo más empinado que lo pisable
+        Vector3 steepNormal;
+        Vector3 slideVelocity;   // resbalando por algo empinado (versión simple con umbral)
+        Vector3 airCarry;        // velocidad horizontal heredada de la base, que se conserva en el aire
+        readonly Collider[] overlaps = new Collider[16]; // para sacarlo de lo que lo atraviesa (Depenetration)
+
         /// <summary>Estado actual. Empieza en Caer y pasa a Caminar al tocar el suelo.</summary>
         public ClimberState State { get; private set; } = ClimberState.Fall;
 
@@ -160,6 +172,22 @@ namespace ANDES.Player
         public int GripLossCount { get; private set; }
 
         /// <summary>
+        /// Base del último frame: la superficie agarrada (Escalar, Salto en la pared) o lo escalable que pisa (Caminar,
+        /// Descansar); null = mundo (S2-3, issue #50). Solo en el dueño.
+        /// </summary>
+        public IClimbSurface CurrentBase => basePoint.IsSet ? basePoint.Surface : null;
+
+        /// <summary>De pie (Caminar o Descansar) sobre algo escalable: la base que replica ClimberSync. Null = mundo.</summary>
+        public IClimbSurface StandingSurface =>
+            State is ClimberState.Walk or ClimberState.Rest && basePoint.IsSet ? basePoint.Surface : null;
+
+        /// <summary>Lo escalable que tocó por debajo el último movimiento (al aterrizar, dónde aterrizó).</summary>
+        public IClimbSurface GroundSurface => groundSurface.IsUsable() ? groundSurface : null;
+
+        /// <summary>Velocidad, en m/s, a la que la base movía el punto donde estaba en el último frame.</summary>
+        public Vector3 BaseVelocity => baseVelocity;
+
+        /// <summary>
         /// Cambia en cada <see cref="Teleport"/>, sin valer nunca 0. <see cref="ClimberSync"/> lo envía para que los
         /// demás salten a la pose nueva en vez de interpolar hasta ella.
         /// </summary>
@@ -202,6 +230,7 @@ namespace ANDES.Player
             float dt = Time.deltaTime;
             if (dt <= 0f) return;
             float now = Time.time;
+            FollowBase(dt);
 
             // Sujeto a una superficie, saltar es soltarse o saltar por ella: no se guarda para el salto desde el suelo.
             if (input.JumpPressedThisFrame && !ClimberTransitions.IsAttached(State)) jumpPressedAt = now;
@@ -230,6 +259,8 @@ namespace ANDES.Player
                 case ClimberState.Climb: TickClimb(dt); break;
                 case ClimberState.WallJump: TickWallJump(dt); break;
             }
+            Depenetrate();
+            RememberBase();
 
             // Aliento: según cómo terminó el movimiento de este frame. Se relee el ajuste por si cambia en juego.
             breath.Rates = climbTuning.BreathRates;
@@ -256,6 +287,12 @@ namespace ANDES.Player
             charge.Cancel();
             flightEnded = false;
             flightLanded = false;
+            basePoint = default;
+            baseVelocity = Vector3.zero;
+            baseCarry = Vector3.zero;
+            airCarry = Vector3.zero;
+            slideVelocity = Vector3.zero;
+            groundSurface = null;
             SetState(ClimberState.Fall);
             TeleportCount = (byte)(TeleportCount == byte.MaxValue ? 1 : TeleportCount + 1);
         }
@@ -385,6 +422,8 @@ namespace ANDES.Player
         {
             ClimberState previous = State;
             airLaunchSpeed = 0f; // el impulso del salto hacia atrás solo dura su caída
+            airCarry = Vector3.zero; // la velocidad heredada de una base, igual
+            slideVelocity = Vector3.zero;
             bool wasAttached = ClimberTransitions.IsAttached(previous);
             bool attached = ClimberTransitions.IsAttached(next);
 
@@ -434,6 +473,7 @@ namespace ANDES.Player
                         if (jumped) Jump();
                         else velocity.y = 0f;
                     }
+                    InheritBaseVelocity();
                     break;
 
                 case ClimberState.Climb:
@@ -489,7 +529,14 @@ namespace ANDES.Player
             velocity = new Vector3(horizontal.x, -tuning.groundSnapSpeed, horizontal.z);
             Face(wish, dt);
 
-            MoveBody(dt);
+            // Más empinado que lo pisable: resbala cuesta abajo hasta agarrarse o caer (S2-3, versión con umbral).
+            slideVelocity = body.isGrounded && steepGround && !onWalkableGround
+                ? BaseMotion.Slide(slideVelocity, steepNormal, tuning.gravity, dt, tuning.maxFallSpeed)
+                : Vector3.zero;
+
+            // Lo que pisa se movió: va con ello en el mismo Move, para que el contacto con el suelo no se pierda.
+            MoveBody(dt, slideVelocity * dt + baseCarry);
+            baseCarry = Vector3.zero;
             if (body.isGrounded) groundedAt = now;
         }
 
@@ -506,20 +553,90 @@ namespace ANDES.Player
             velocity = new Vector3(horizontal.x, vertical, horizontal.z);
             Face(wish, dt);
 
-            CollisionFlags hits = MoveBody(dt);
+            CollisionFlags hits = MoveBody(dt, airCarry * dt);
             if ((hits & CollisionFlags.Above) != 0 && velocity.y > 0f) velocity.y = 0f;
             if (body.isGrounded && velocity.y <= 0f) groundedAt = now;
         }
 
-        CollisionFlags MoveBody(float dt)
+        CollisionFlags MoveBody(float dt, Vector3 extra = default)
         {
-            onWalkableGround = false; // lo rellena OnControllerColliderHit durante Move
-            return body.Move(velocity * dt);
+            // Lo rellena OnControllerColliderHit durante Move.
+            onWalkableGround = false;
+            steepGround = false;
+            groundSurface = null;
+            return body.Move(velocity * dt + extra);
         }
 
         void OnControllerColliderHit(ControllerColliderHit hit)
         {
-            if (ClimbProbe.IsWalkableSlope(hit.normal, body.slopeLimit)) onWalkableGround = true;
+            bool below = hit.normal.y > 0.1f; // algo bajo los pies, no una pared ni un techo
+            if (!below) return;
+            IClimbSurface surface = hit.collider.GetComponentInParent<IClimbSurface>();
+            if (ClimbProbe.IsWalkableSlope(hit.normal, body.slopeLimit))
+            {
+                onWalkableGround = true;
+                groundSurface = surface; // lo pisable manda sobre lo empinado
+                return;
+            }
+            steepGround = true;
+            steepNormal = hit.normal;
+            if (!onWalkableGround) groundSurface = surface;
+        }
+
+        // ---------------------------------------------------------------------------------------------------------
+        // Base que se mueve (S2-3, issue #50; ADR-008 y ADR-015).
+
+        // Al empezar el frame: cuánto movió la base el punto donde estaba. De pie, se arrastra con ella (en el Move de
+        // este frame) y gira lo que giró sobre la vertical; agarrado, TickClimb ya sale del agarre. La superficie ya
+        // está en su sitio: MovingBody se mueve antes (orden -1000).
+        void FollowBase(float dt)
+        {
+            baseVelocity = Vector3.zero;
+            baseCarry = Vector3.zero;
+            if (!basePoint.IsSet) return;
+
+            Vector3 displacement = basePoint.Displacement();
+            baseVelocity = displacement / dt;
+            if (State is not (ClimberState.Walk or ClimberState.Rest)) return;
+
+            baseCarry = displacement;
+            transform.rotation = basePoint.Turn() * transform.rotation;
+        }
+
+        // Si algo que se mueve se metió en él (la losa o la pared barriendo a quien está de pie en el suelo), sale por el
+        // camino más corto. Solo con el CharacterController activo: agarrado, la pose sale del agarre. Se coloca a mano y
+        // se sincroniza la física para que el Move del frame siguiente parta de ahí.
+        void Depenetrate()
+        {
+            if (!body.enabled) return;
+            Vector3 push = Depenetration.Push(body, overlaps, Physics.DefaultRaycastLayers);
+            if (push.sqrMagnitude < 1e-8f) return;
+            transform.position += push;
+            Physics.SyncTransforms();
+        }
+
+        // Al terminar el frame: la base para el siguiente. De pie, solo si toca suelo y lo que pisa es escalable.
+        void RememberBase()
+        {
+            IClimbSurface surface = null;
+            if (ClimberTransitions.IsAttached(State))
+            {
+                if (anchor.IsValid) surface = anchor.Surface;
+            }
+            else if (State is ClimberState.Walk or ClimberState.Rest && body.isGrounded)
+            {
+                surface = groundSurface;
+            }
+            basePoint = surface.IsUsable() ? BasePoint.On(surface, transform.position) : default;
+        }
+
+        // Dejar la base (saltar, salir de un borde, soltarse) conserva su velocidad: la horizontal se lleva aparte para que
+        // el control en el aire no la frene; la vertical se suma a la propia.
+        void InheritBaseVelocity()
+        {
+            if (!tuning.inheritBaseVelocity) return;
+            airCarry = new Vector3(baseVelocity.x, 0f, baseVelocity.z);
+            velocity.y += baseVelocity.y;
         }
 
         Vector3 Accelerate(Vector3 wish, float speed, float acceleration, float dt)

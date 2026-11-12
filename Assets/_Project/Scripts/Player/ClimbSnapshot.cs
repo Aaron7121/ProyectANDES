@@ -8,7 +8,7 @@ namespace ANDES.Player
     /// Pose del escalador tal como la envía su dueño (S1 · C2, issue #32; ADR-006, decisión 3), con la forma del
     /// <c>FBasedMovementInfo</c> de Unreal: base + pose relativa a la base. La base es la superficie agarrada
     /// (<see cref="NetworkBehaviourReference"/> a un <c>Climbable</c>); vacía, la pose está en espacio de mundo
-    /// (Caminar, Descansar y Caer hasta que el S2 les dé base, ADR-008).
+    /// (al caer, o de pie en un suelo sin Climbable). De pie sobre algo escalable, la base es lo que pisa (S2-3, ADR-008).
     /// </summary>
     public struct ClimbSnapshot : INetworkSerializable, IEquatable<ClimbSnapshot>
     {
