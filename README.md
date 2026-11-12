@@ -94,6 +94,13 @@ agarrarse (ni nada que gaste aliento) hasta que la barra se llene (`exhaustionRe
 cantidad y, agotado, el relleno se estrecha. Es opcional: se apaga con **Visible** del componente `BreathIndicator`
 del prefab `Climber`. También ves la barra de cada compañero junto a él.
 
+Vida (B7, #46; GDD 4.7; ADR-011): barra aparte del aliento, horizontal y con muescas, sobre la cabeza; aparece cuando
+falta vida. Las caídas la restan según la altura, del punto más alto del vuelo a donde aterrizas: nada hasta 5 m y
+100 (toda) a 25 m. Agarrarte en el aire corta la caída. No se cura sola. Con la vida en cero, provisionalmente,
+reapareces con la vida llena en tu punto de aparición. Los números están en `Assets/_Project/Tuning/LifeTuning.asset`.
+Para probar sin caerte: en Play, en el Editor anfitrión, menú contextual (⋮) del componente `ClimberLife` de cualquier
+escalador → **Curar** o **Herir 25**. Activa **Log Damage** para ver cada caída en la consola.
+
 Red: el escalador no lleva `NetworkTransform`. `ClimberSync` envía su pose relativa a la superficie agarrada (o en
 mundo si no escala) y los demás la interpolan en el espacio de esa superficie (ADR-006), así que seguirá pegado a ella
 cuando se mueva.
