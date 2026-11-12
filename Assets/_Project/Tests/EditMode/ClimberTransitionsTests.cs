@@ -6,6 +6,7 @@ namespace ANDES.Tests
     /// <summary>
     /// B4 (issue #30) y B8 (issue #49): máquina de estados explícita Caminar, Escalar, Descansar y Caer. Descansar es
     /// estar de pie y quieto sobre cualquier superficie pisable (ADR-008); soltarse sobre algo pisable pone de pie.
+    /// B9 (issue #44) añade el salto en la pared, que no termina la escalada, y B10 (issue #45) cuándo se corre.
     /// </summary>
     public class ClimberTransitionsTests
     {
@@ -13,6 +14,7 @@ namespace ANDES.Tests
         const ClimberState Fall = ClimberState.Fall;
         const ClimberState Climb = ClimberState.Climb;
         const ClimberState Rest = ClimberState.Rest;
+        const ClimberState WallJump = ClimberState.WallJump;
 
         // Punto de partida de cada caso: de pie en suelo pisable, con un agarre válido y sin pedir nada.
         static ClimberSignals Calm => new()
@@ -297,6 +299,128 @@ namespace ANDES.Tests
             s.GripReachable = true;
             s.HasMoveInput = true;
             Assert.AreEqual(Climb, Next(Rest, s));
+        }
+
+        // Salto en la pared (B9, issue #44)
+
+        [Test]
+        public void Escalar_SueltaLaCargaDeUnSaltoConDireccion_SaltaPorLaPared()
+        {
+            ClimberSignals s = Calm;
+            s.HasMoveInput = true;
+            s.WallJump = true;
+            Assert.AreEqual(WallJump, Next(Climb, s));
+        }
+
+        [Test]
+        public void Escalar_SaltaSinDireccion_SeSueltaComoSiempre()
+        {
+            // Soltarse gana aunque en el mismo frame hubiera un salto en la pared preparado.
+            ClimberSignals s = Calm;
+            s.Jump = true;
+            s.WallJump = true;
+            Assert.AreEqual(Fall, Next(Climb, s));
+        }
+
+        [Test]
+        public void Escalar_SueltaElAgarreAlSaltarPorLaPared_Cae()
+        {
+            ClimberSignals s = Calm;
+            s.WallJump = true;
+            s.GripHeld = false;
+            Assert.AreEqual(Fall, Next(Climb, s));
+        }
+
+        [Test]
+        public void Escalar_AgotadoAlSaltarPorLaPared_Cae()
+        {
+            ClimberSignals s = Calm;
+            s.WallJump = true;
+            s.OutOfBreath = true;
+            Assert.AreEqual(Fall, Next(Climb, s));
+        }
+
+        [Test] public void Salto_EnVuelo_SigueSaltando() => Assert.AreEqual(WallJump, Next(WallJump, Calm));
+
+        [Test]
+        public void Salto_EnVueloSinAgarre_SigueSaltando()
+        {
+            // El agarre solo cuenta al terminar el vuelo (GDD 4.1).
+            ClimberSignals s = Calm;
+            s.GripHeld = false;
+            Assert.AreEqual(WallJump, Next(WallJump, s));
+        }
+
+        [Test]
+        public void Salto_EnVueloPulsaSaltar_NoSeSuelta()
+        {
+            ClimberSignals s = Calm;
+            s.Jump = true;
+            Assert.AreEqual(WallJump, Next(WallJump, s));
+        }
+
+        [Test]
+        public void Salto_TerminaAgarrado_VuelveAEscalar()
+        {
+            ClimberSignals s = Calm;
+            s.WallJumpEnded = true;
+            s.WallJumpLanded = true;
+            Assert.AreEqual(Climb, Next(WallJump, s));
+        }
+
+        [Test]
+        public void Salto_TerminaSinAgarrarse_Cae()
+        {
+            ClimberSignals s = Calm;
+            s.WallJumpEnded = true;
+            Assert.AreEqual(Fall, Next(WallJump, s));
+        }
+
+        [Test]
+        public void Salto_LaSuperficieDesaparece_Cae()
+        {
+            ClimberSignals s = Calm;
+            s.AnchorValid = false;
+            Assert.AreEqual(Fall, Next(WallJump, s));
+
+            s.WallJumpEnded = true;
+            s.WallJumpLanded = true;
+            Assert.AreEqual(Fall, Next(WallJump, s), "Aunque acabara de agarrarse.");
+        }
+
+        [Test]
+        public void SoloEscalarYElSaltoEnLaParedVanSujetosALaSuperficie()
+        {
+            Assert.IsTrue(ClimberTransitions.IsAttached(Climb));
+            Assert.IsTrue(ClimberTransitions.IsAttached(WallJump));
+            Assert.IsFalse(ClimberTransitions.IsAttached(Walk));
+            Assert.IsFalse(ClimberTransitions.IsAttached(Rest));
+            Assert.IsFalse(ClimberTransitions.IsAttached(Fall));
+        }
+
+        // Correr (B10, issue #45)
+
+        static bool Sprinting(ClimberState state = Walk, bool wanted = true, bool moving = true, bool walkable = true,
+                              bool canExert = true) =>
+            ClimberTransitions.IsSprinting(state, wanted, moving, walkable, canExert);
+
+        [Test] public void Correr_CaminandoConEntradaEnSueloPisable_Corre() => Assert.IsTrue(Sprinting());
+
+        [Test] public void Correr_SinPedirlo_NoCorre() => Assert.IsFalse(Sprinting(wanted: false));
+
+        [Test] public void Correr_SinEntradaDeMovimiento_NoCorre() => Assert.IsFalse(Sprinting(moving: false));
+
+        [Test] public void Correr_EnPendienteNoPisable_NoCorre() => Assert.IsFalse(Sprinting(walkable: false));
+
+        [Test] public void Correr_Agotado_NoCorre() => Assert.IsFalse(Sprinting(canExert: false));
+
+        [Test]
+        public void Correr_SoloCaminando()
+        {
+            Assert.IsFalse(Sprinting(Rest));
+            Assert.IsFalse(Sprinting(Fall));
+            Assert.IsFalse(Sprinting(Climb));
+            Assert.IsFalse(Sprinting(WallJump));
         }
     }
 }

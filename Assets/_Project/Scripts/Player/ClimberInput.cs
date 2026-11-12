@@ -5,22 +5,23 @@ using UnityEngine.InputSystem;
 namespace ANDES.Player
 {
     /// <summary>
-    /// Entrada del escalador con Input System (S1 · B2, issue #28): acciones Move, Look, Jump y Grab del mapa Player
-    /// de AndesControls. Solo el dueño activa las acciones; en las copias de los demás jugadores todo lee cero.
-    /// Grab da el estado crudo del botón; el motor lo pasa por <see cref="GripIntent"/> según <see cref="GripMode"/>
-    /// para el agarre (B4, issue #30) y su modo alternar (B6, issue #35).
+    /// Entrada del escalador con Input System (S1 · B2, issue #28): acciones Move, Look, Jump, Grab y Sprint del mapa
+    /// Player de AndesControls. Solo el dueño activa las acciones; en las copias de los demás jugadores todo lee cero.
+    /// Grab, Sprint y Jump dan el estado crudo del botón; el motor lo pasa por <see cref="PressIntent"/> (agarre, B4 y
+    /// B6, issues #30 y #35; correr, B10, issue #45) o por <see cref="WallJumpCharge"/> (carga del salto en la pared,
+    /// B9, issue #44) según el <see cref="PressMode"/> de cada acción en <see cref="ControlPreferences"/>.
     /// </summary>
     public class ClimberInput : NetworkBehaviour
     {
         [SerializeField, Tooltip("Asset AndesControls (Assets/_Project/Input).")]
         InputActionAsset actions;
 
-        [SerializeField, Tooltip("Asset ControlPreferences (Assets/_Project/Tuning) con el modo del agarre. Sin " +
-                                 "asignar, el agarre se mantiene.")]
+        [SerializeField, Tooltip("Asset ControlPreferences (Assets/_Project/Tuning) con el modo mantener o alternar " +
+                                 "del agarre, de correr y de la carga del salto. Sin asignar, todo se mantiene.")]
         ControlPreferences preferences;
 
         InputActionMap playerMap;
-        InputAction move, look, jump, grab;
+        InputAction move, look, jump, grab, sprint;
 
         /// <summary>True solo en la copia del jugador local, con las acciones activas.</summary>
         public bool IsActive => playerMap is { enabled: true };
@@ -40,14 +41,32 @@ namespace ANDES.Player
         /// <summary>True en el frame en que se pulsa saltar.</summary>
         public bool JumpPressedThisFrame => IsActive && jump.WasPressedThisFrame();
 
+        /// <summary>True mientras se mantiene saltar (estado crudo, sin el modo alternar de la carga).</summary>
+        public bool JumpHeld => IsActive && jump.IsPressed();
+
+        /// <summary>
+        /// Modo de la carga del salto en la pared elegido en <see cref="ControlPreferences"/> (B9, issue #44). Se relee
+        /// cada frame.
+        /// </summary>
+        public PressMode JumpChargeMode => preferences != null ? preferences.jumpChargeMode : PressMode.Hold;
+
         /// <summary>Modo del agarre elegido en <see cref="ControlPreferences"/> (B6, issue #35). Se relee cada frame.</summary>
-        public GripMode GripMode => preferences != null ? preferences.gripMode : GripMode.Hold;
+        public PressMode GripMode => preferences != null ? preferences.gripMode : PressMode.Hold;
 
         /// <summary>True mientras se mantiene el botón de agarre (estado crudo, sin el modo alternar).</summary>
         public bool GrabHeld => IsActive && grab.IsPressed();
 
         /// <summary>True en el frame en que se pulsa el agarre.</summary>
         public bool GrabPressedThisFrame => IsActive && grab.WasPressedThisFrame();
+
+        /// <summary>Modo de correr elegido en <see cref="ControlPreferences"/> (B10, issue #45). Se relee cada frame.</summary>
+        public PressMode SprintMode => preferences != null ? preferences.sprintMode : PressMode.Hold;
+
+        /// <summary>True mientras se mantiene el botón de correr (estado crudo, sin el modo alternar).</summary>
+        public bool SprintHeld => IsActive && sprint.IsPressed();
+
+        /// <summary>True en el frame en que se pulsa correr.</summary>
+        public bool SprintPressedThisFrame => IsActive && sprint.WasPressedThisFrame();
 
         public override void OnNetworkSpawn()
         {
@@ -64,6 +83,7 @@ namespace ANDES.Player
             look = playerMap.FindAction("Look", throwIfNotFound: true);
             jump = playerMap.FindAction("Jump", throwIfNotFound: true);
             grab = playerMap.FindAction("Grab", throwIfNotFound: true);
+            sprint = playerMap.FindAction("Sprint", throwIfNotFound: true);
             playerMap.Enable();
         }
 

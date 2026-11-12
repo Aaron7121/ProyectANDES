@@ -70,8 +70,14 @@ Escena `Assets/_Project/Sandbox/Scenes/Sandbox_Bench.unity` para probar todo lo 
    repetirla con el cliente por encima de 30 fps.
 
 El jugador del banco es el escalador (`Assets/_Project/Prefabs/Player/Climber.prefab`): WASD o stick izquierdo para
-caminar, ratón o stick derecho para la cámara, Espacio o A para saltar. Al dar a Play el cursor queda bloqueado en la
-ventana del juego; `Esc` lo suelta.
+caminar, ratón o stick derecho para la cámara, Espacio o A para saltar, Shift izquierdo o LB para correr. Al dar a Play
+el cursor queda bloqueado en la ventana del juego; `Esc` lo suelta.
+
+Correr (B10, #45; GDD 4.1): de pie y moviéndote sobre suelo pisable, mantén Shift izquierdo o LB (provisional). Vas a
+`sprintSpeed` de `MovementTuning` en vez de `walkSpeed`, gastas `sprintCostPerSecond` de `ClimbTuning` y no recuperas
+aliento mientras corres. Agotado no corres hasta que la barra se llene. Si saltas corriendo conservas la velocidad en
+el aire. Modo alternar: `Sprint Mode = Toggle` en `ControlPreferences.asset`; un toque empieza y otro para, y se apaga
+solo al pararte, agarrarte o agotarte.
 
 Agarre: mantén clic izquierdo o gatillo derecho mirando a una superficie con el componente `Climbable` y trepa con
 WASD; Espacio se suelta. Desde B8 (#49, ADR-010) vale cualquier ángulo: pared, voladizo, techo o suelo; de pie sobre un
@@ -86,6 +92,25 @@ Agarre en modo alternar (accesibilidad motora, GDD 4.1 y 8): en `Assets/_Project
 **Grip Mode = Toggle** (se puede cambiar en juego). Un toque agarra y otro suelta; se apaga solo al terminar la escalada
 (soltarse con Espacio o con otro toque, agotarse, o coronar o bajar a algo no escalable), así que cada escalada empieza
 con un toque. Si lo activas lejos de una pared, sigue buscando hasta agarrarse o hasta otro toque.
+
+Salto en la pared (B9, #44; GDD 4.1; ADR-014): agarrado, Espacio **sin dirección** te suelta con un impulso hacia
+atrás, gratis, como siempre. Espacio **con dirección** (WASD o stick) salta por la superficie hacia ahí, también en
+diagonal:
+
+- Un toque: salto corto, 2 m por el 20 % del aliento máximo.
+- Mantener: carga un salto más largo y más caro, en proporción a la carga, que sale al soltar. Al máximo (1 s), 4 m por
+  el 40 %. Mientras cargas te quedas colgado y el stick solo apunta; la parte de arriba de la barra de aliento se
+  estrecha y muestra lo que costará el salto si lo sueltas ya.
+- El aliento se paga de golpe al saltar. Si no alcanza para lo que cargaste, sale el salto que puedes pagar; si no
+  alcanza ni para el corto, no saltas. Pagar con todo lo que queda te deja agotado y no te agarras al llegar.
+- El salto va recto a la distancia a la que colgabas, así que cruza un hueco sin agarre (el de 1,5 m de la pared de
+  práctica). Lo corta lo que encuentre por el camino. Al terminar, si mantienes el agarre y hay superficie escalable
+  delante, te agarras; si no, caes desde ahí. No termina la escalada: en modo alternar el agarre sigue encendido.
+- Modo alternar de la carga: `Jump Charge Mode = Toggle` en `ControlPreferences.asset`. Un toque empieza la carga y
+  otro la suelta; dos toques seguidos dan el salto corto.
+
+Los números están en `ClimbTuning.asset`, sección «Salto en la pared». En red, el salto es el estado `WallJump`: va en
+el espacio local de la superficie de la que salió y se replica igual que la escalada.
 
 Aliento: trepar lo gasta, colgar quieto gasta menos y estar de pie sobre suelo pisable (quieto o caminando) lo
 recupera; en el aire ni se gasta ni se recupera. A cero el escalador se suelta y queda agotado: no puede volver a

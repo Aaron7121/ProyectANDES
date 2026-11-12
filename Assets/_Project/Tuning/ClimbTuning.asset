@@ -15,6 +15,7 @@ MonoBehaviour:
   maxBreath: 100
   climbCostPerSecond: 10
   hangCostPerSecond: 3
+  sprintCostPerSecond: 5
   restRecoveryPerSecond: 30
   exhaustionRecoveryFraction: 1
   grabReach: 0.8
@@ -30,3 +31,10 @@ MonoBehaviour:
   mantleReach: 0.6
   mantleProbeHeight: 1
   climbGroundDistance: 0.2
+  wallJumpDistance: 2
+  wallJumpCost: 0.2
+  wallJumpChargedDistance: 4
+  wallJumpChargedCost: 0.4
+  wallJumpChargeTime: 1
+  wallJumpTapTime: 0.2
+  wallJumpSpeed: 6

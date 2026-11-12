@@ -10,7 +10,9 @@ namespace ANDES.UI
     /// gastar aliento y desaparece al llenarse, como la rueda de estamina de Breath of the Wild, para no cargar la
     /// pantalla. Nada depende solo del color (GDD 8): la cantidad se
     /// lee por la altura del relleno, y agotado se ve porque el relleno se estrecha y una marca indica hasta dónde
-    /// tiene que recuperarse. Greybox: arma su propio Canvas por código; el HUD definitivo llegará con la interfaz.
+    /// tiene que recuperarse. Mientras el jugador local carga un salto en la pared (B9, issue #44), la parte de arriba
+    /// del relleno se estrecha: es lo que costará el salto si lo suelta ahora, y crece con la carga. Greybox: arma su
+    /// propio Canvas por código; el HUD definitivo llegará con la interfaz.
     /// </summary>
     [RequireComponent(typeof(ClimberSync), typeof(CharacterController))]
     public class BreathIndicator : MonoBehaviour
@@ -27,6 +29,7 @@ namespace ANDES.UI
         const float OutlineWidth = 1.5f;
         const float MarkHeight = 3f;
         const float ExhaustedFillWidth = 0.4f; // fracción del ancho interior cuando está agotado
+        const float CostFillWidth = 0.4f;      // fracción del ancho interior de lo que costará el salto que se carga
 
         // Marco oscuro con contorno claro: se lee sobre cielo, roca clara y pared en sombra.
         static readonly Color FrameColor = new(0.05f, 0.05f, 0.05f, 0.8f);
@@ -35,11 +38,12 @@ namespace ANDES.UI
         static readonly Color ExhaustedColor = new(1f, 0.55f, 0.15f, 1f);
 
         ClimberSync sync;
+        ClimberMotor motor;
         CharacterController body;
 
         GameObject root;
         Canvas canvas;
-        RectTransform bar, fill, mark;
+        RectTransform bar, fill, cost, mark;
         Image fillImage;
 
         /// <summary>Muestra u oculta el indicador. Lo usará el menú de opciones.</summary>
@@ -52,6 +56,7 @@ namespace ANDES.UI
         void Awake()
         {
             sync = GetComponent<ClimberSync>();
+            motor = GetComponent<ClimberMotor>();
             body = GetComponent<CharacterController>();
         }
 
@@ -66,9 +71,11 @@ namespace ANDES.UI
             if (!sync.IsSpawned) return;
 
             float amount = sync.BreathNormalized;
+            // Lo que costará el salto en la pared que se está cargando: solo lo sabe el dueño.
+            float pending = sync.IsOwner && motor != null ? Mathf.Min(motor.WallJumpChargeCost, amount) : 0f;
             Camera view = Camera.main;
             Vector3 screen = view != null ? view.WorldToScreenPoint(transform.TransformPoint(body.center)) : default;
-            bool show = visible && view != null && screen.z > 0f && amount < 1f;
+            bool show = visible && view != null && screen.z > 0f && (amount < 1f || pending > 0f);
 
             if (root == null)
             {
@@ -83,9 +90,16 @@ namespace ANDES.UI
 
             bool exhausted = sync.BreathExhausted;
             float margin = exhausted ? (1f - ExhaustedFillWidth) * 0.5f : 0f;
+            float kept = amount - pending; // lo que quedará tras el salto, a todo el ancho
             fill.anchorMin = new Vector2(margin, 0f);
-            fill.anchorMax = new Vector2(1f - margin, amount);
+            fill.anchorMax = new Vector2(1f - margin, kept);
             fillImage.color = exhausted ? ExhaustedColor : FillColor;
+
+            // Lo que se irá con el salto, más estrecho: se distingue por la forma, no por el color (GDD 8).
+            cost.gameObject.SetActive(pending > 0f);
+            float costMargin = (1f - CostFillWidth) * 0.5f;
+            cost.anchorMin = new Vector2(costMargin, kept);
+            cost.anchorMax = new Vector2(1f - costMargin, amount);
 
             mark.gameObject.SetActive(exhausted);
             float recovered = sync.BreathRecoveryFraction;
@@ -120,6 +134,9 @@ namespace ANDES.UI
             fillImage = NewImage("Relleno", inside, FillColor);
             fill = fillImage.rectTransform;
             fill.offsetMin = fill.offsetMax = Vector2.zero;
+
+            cost = NewImage("Costo del salto", inside, FillColor).rectTransform;
+            cost.offsetMin = cost.offsetMax = Vector2.zero;
 
             mark = NewImage("Umbral", inside, FillColor).rectTransform;
             mark.sizeDelta = new Vector2(2f * Border, MarkHeight); // sobresale del marco para verse sobre el relleno

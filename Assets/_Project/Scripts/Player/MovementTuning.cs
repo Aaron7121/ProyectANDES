@@ -4,7 +4,7 @@ namespace ANDES.Player
 {
     /// <summary>
     /// Números de ajuste del escalador en el suelo y en el aire, y de su cámara en tercera persona (S1 · B2, issue #28).
-    /// Los del agarre y el aliento van aparte, en ClimbTuning (B3, issue #29).
+    /// Los del agarre, el aliento y el salto en la pared van aparte, en ClimbTuning (B3, issue #29).
     /// Valores iniciales propuestos en el S1: el GDD 4.6 no fija números de caminar ni de cámara.
     /// </summary>
     [CreateAssetMenu(fileName = "MovementTuning", menuName = "ANDES/Jugador/Movement Tuning")]
@@ -13,6 +13,10 @@ namespace ANDES.Player
         [Header("Caminar")]
         [Tooltip("Velocidad máxima en el suelo, en m/s.")]
         [Min(0f)] public float walkSpeed = 4.5f;
+
+        [Tooltip("Velocidad máxima al correr, en m/s (B10, issue #45). Propuesto: unas 1,5 veces la de caminar. Correr " +
+                 "gasta aliento (sprintCostPerSecond de ClimbTuning) y se mantiene en el aire si se salta corriendo.")]
+        [Min(0f)] public float sprintSpeed = 7f;
 
         [Tooltip("Aceleración en el suelo, en m/s². Alta = respuesta inmediata.")]
         [Min(0f)] public float groundAcceleration = 40f;
