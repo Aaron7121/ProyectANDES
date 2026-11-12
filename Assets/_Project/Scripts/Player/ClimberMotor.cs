@@ -16,7 +16,8 @@ namespace ANDES.Player
     /// escalador se pone de pie al soltar sobre algo pisable. La orientación sobre cada cara sale de
     /// <see cref="ClimbFrame"/>. Correr (B10, issue #45) sube la velocidad al caminar y gasta aliento. El salto en la
     /// pared (B9, issue #44; ADR-014) lanza al escalador por la superficie, en su espacio local: saltar con el stick
-    /// inclinado carga el salto (<see cref="WallJumpCharge"/>) y sale al soltar, sin terminar la escalada. Solo el
+    /// inclinado carga el salto (<see cref="WallJumpCharge"/>) y sale al soltar, sin terminar la escalada. Con el
+    /// stick hacia abajo, en una pared, el salto sale hacia atrás y se separa de ella (<see cref="BackJump"/>). Solo el
     /// dueño se mueve aquí (ADR-002); las demás copias las mueve <see cref="ClimberSync"/> (C2, issue #32).
     /// </summary>
     [RequireComponent(typeof(CharacterController), typeof(ClimberInput))]
@@ -79,6 +80,11 @@ namespace ANDES.Player
         bool dropRequested;  // se pulsó saltar sin dirección: soltarse
         float jumpDistance;  // con qué sale el salto que se acaba de soltar
         float jumpCost;
+        float jumpCharge;    // carga que se paga (0 a 1)
+        bool jumpBack;       // el salto que se acaba de soltar es hacia atrás (stick hacia abajo en una pared)
+
+        // Salto hacia atrás: velocidad horizontal que se conserva en el aire hasta que el jugador dirige la caída.
+        float airLaunchSpeed;
 
         // Salto en la pared: el vuelo. La dirección va relativa al cuerpo, que no gira mientras dura.
         readonly WallJumpFlight flight = new();
@@ -197,7 +203,7 @@ namespace ANDES.Player
 
             ClimberSignals signals = Sense(now);
             ClimberState next = ClimberTransitions.Next(State, signals);
-            if (next != State) ChangeState(next, signals.Jump, now);
+            if (next != State) ChangeState(next, signals.Jump, signals.BackJump, now);
             else if (State == ClimberState.Fall && signals.Jump) Jump(); // salto en el tiempo coyote
 
             // Después del cambio de estado: ChangeState necesita saber si corría en el frame anterior.
@@ -235,6 +241,7 @@ namespace ANDES.Player
             sprint.Cancel();
             sprinting = false;
             airSprint = false;
+            airLaunchSpeed = 0f;
             charge.Cancel();
             flightEnded = false;
             flightLanded = false;
@@ -251,6 +258,7 @@ namespace ANDES.Player
             bool attached = ClimberTransitions.IsAttached(State);
             bool jumpBuffered = now - jumpPressedAt <= tuning.jumpBufferTime;
             bool groundedRecently = now - groundedAt <= tuning.coyoteTime;
+            bool launched = climbing && chargeReleased && TryPrepareWallJump();
 
             return new ClimberSignals
             {
@@ -268,7 +276,8 @@ namespace ANDES.Player
                 // Solo al dejar de agarrarse en Escalar, y si este frame no corona ni baja al suelo.
                 CanStandUp = climbing && climbExit == ClimbExit.None && (!grip.Wanted || breath.Exhausted) &&
                              TryFindStand(),
-                WallJump = climbing && chargeReleased && TryPrepareWallJump(),
+                WallJump = launched && !jumpBack,
+                BackJump = launched && jumpBack,
                 WallJumpEnded = flightEnded,
                 WallJumpLanded = flightLanded,
             };
@@ -314,7 +323,14 @@ namespace ANDES.Player
 
             jumpDistance = rates.DistanceFor(affordable);
             jumpCost = Mathf.Min(rates.CostFor(affordable, max), breath.Current); // que el redondeo no impida pagar
-            return jumpDistance > 0f;
+            jumpCharge = affordable;
+
+            // Hacia abajo en una pared o un voladizo: sale hacia atrás (decidido por Joel el 12 nov 2026). En un suelo
+            // o un techo no hay «atrás»: el stick hacia abajo salta por la superficie, como las demás direcciones.
+            Vector3 normal = anchor.WorldRotation * Vector3.back;
+            jumpBack = ClimbFrame.IsSteep(normal, body.slopeLimit) &&
+                       BackJump.IsAimedBack(aim.x, aim.y, climbTuning.backJumpAimAngle);
+            return jumpBack || jumpDistance > 0f;
         }
 
         // Busca un Climbable si el jugador quiere agarrarse y puede (también: no está agotado). Primero delante del
@@ -353,9 +369,10 @@ namespace ANDES.Player
         // ---------------------------------------------------------------------------------------------------------
         // Efectos de cada cambio de estado.
 
-        void ChangeState(ClimberState next, bool jumped, float now)
+        void ChangeState(ClimberState next, bool jumped, bool jumpedBack, float now)
         {
             ClimberState previous = State;
+            airLaunchSpeed = 0f; // el impulso del salto hacia atrás solo dura su caída
             bool wasAttached = ClimberTransitions.IsAttached(previous);
             bool attached = ClimberTransitions.IsAttached(next);
 
@@ -394,6 +411,7 @@ namespace ANDES.Player
                         // encuentre algo; al soltarse espera regrabDelay para no engancharse en el acto.
                         bool released = previous == ClimberState.Climb;
                         velocity = released && jumped ? wallNormal * climbTuning.releasePushSpeed : Vector3.zero;
+                        if (released && jumpedBack) velocity = LaunchBack(wallNormal);
                         jumpPressedAt = float.NegativeInfinity;
                         if (released) regrabAt = now + climbTuning.regrabDelay;
                         airSprint = false;
@@ -467,7 +485,11 @@ namespace ANDES.Player
         {
             Vector3 wish = WishDirection(input.Move);
             float speed = airSprint ? tuning.sprintSpeed : tuning.walkSpeed;
-            Vector3 horizontal = Accelerate(wish, speed, tuning.airAcceleration, dt);
+            // Tras un salto hacia atrás conserva el impulso: sin entrada no frena, y dirigiendo no se le recorta.
+            bool coasting = airLaunchSpeed > 0f && wish.sqrMagnitude < 1e-4f;
+            Vector3 horizontal = coasting
+                ? new Vector3(velocity.x, 0f, velocity.z)
+                : Accelerate(wish, Mathf.Max(speed, airLaunchSpeed), tuning.airAcceleration, dt);
             float vertical = Mathf.Max(velocity.y - tuning.gravity * dt, -tuning.maxFallSpeed);
             velocity = new Vector3(horizontal.x, vertical, horizontal.z);
             Face(wish, dt);
@@ -599,6 +621,21 @@ namespace ANDES.Player
 
         // ---------------------------------------------------------------------------------------------------------
         // Salto en la pared (B9, issue #44; ADR-014): un tramo recto por la cara, en el espacio local de la superficie.
+
+        // Salto hacia atrás (B9, issue #44; decidido por Joel el 12 nov 2026): paga como el salto en la pared y sale
+        // separándose de la pared, en horizontal, y algo hacia arriba. Más carga, más velocidad. Las velocidades están
+        // en ClimbTuning; con la gravedad de MovementTuning dan unos 2 m (toque) y 4 m (carga máxima) a la altura de
+        // salida.
+        Vector3 LaunchBack(Vector3 wallNormal)
+        {
+            ClimbTuning t = climbTuning;
+            breath.TrySpend(jumpCost);
+
+            Vector3 away = Vector3.ProjectOnPlane(wallNormal, Vector3.up);
+            away = away.sqrMagnitude > 1e-4f ? away.normalized : -transform.forward;
+            airLaunchSpeed = BackJump.AwaySpeedFor(jumpCharge, t.backJumpAwaySpeed, t.backJumpChargedAwaySpeed);
+            return away * airLaunchSpeed + Vector3.up * t.backJumpUpSpeed;
+        }
 
         // Paga el salto y lo lanza por la cara en la dirección del stick, con el mismo «arriba» que usa trepar. La
         // dirección se guarda relativa al cuerpo, que no gira durante el vuelo: así el salto va en el espacio local de

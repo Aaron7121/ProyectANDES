@@ -126,6 +126,10 @@ diagonal:
 - El salto va recto a la distancia a la que colgabas, así que cruza un hueco sin agarre (el de 1,5 m de la pared de
   práctica). Lo corta lo que encuentre por el camino. Al terminar, si mantienes el agarre y hay superficie escalable
   delante, te agarras; si no, caes desde ahí. No termina la escalada: en modo alternar el agarre sigue encendido.
+- **Hacia abajo, en una pared o un voladizo, sale hacia atrás** (decidido el 12 nov 2026): con el stick a menos de
+  30° de abajo (`backJumpAimAngle`) el salto te separa de la pared, en horizontal y algo hacia arriba, y caes con ese
+  impulso: unos 2 m con un toque y 4 m cargado, a la altura de salida. Se carga y cuesta igual que el salto en la pared.
+  Las diagonales hacia abajo siguen saltando por la pared; en un suelo o un techo escalable, abajo también.
 - Modo alternar de la carga: `Jump Charge Mode = Toggle` en `ControlPreferences.asset`. Un toque empieza la carga y
   otro la suelta; dos toques seguidos dan el salto corto.
 

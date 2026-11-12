@@ -92,6 +92,12 @@ namespace ANDES.Player
         /// </summary>
         public bool WallJump;
 
+        /// <summary>
+        /// En Escalar sobre una pared, se soltó la carga de un salto con el stick hacia abajo y el aliento alcanza: sale
+        /// hacia atrás, separándose de la pared (B9, issue #44; decidido por Joel el 12 nov 2026).
+        /// </summary>
+        public bool BackJump;
+
         /// <summary>En el salto en la pared, el vuelo terminó: recorrió su distancia o algo lo cortó.</summary>
         public bool WallJumpEnded;
 
@@ -118,6 +124,7 @@ namespace ANDES.Player
     ///           → Caminar    suelta el agarre o se queda sin aliento con algo pisable bajo el pecho (de pie)
     ///           → Caer       suelta el agarre o se queda sin aliento sin nada donde ponerse de pie
     ///           → Salto      suelta la carga de un salto con dirección y puede pagarlo (B9, issue #44)
+    ///           → Caer       suelta la carga de un salto hacia abajo en una pared: sale hacia atrás
     /// Descansar → Caer       salta, o deja de tocar suelo
     ///           → Escalar    agarre y Climbable al alcance
     ///           → Caminar    se mueve, o el suelo deja de ser pisable
@@ -150,6 +157,7 @@ namespace ANDES.Player
                     if (s.ReachedTop || s.ReachedGround) return ClimberState.Walk;
                     if (!s.GripHeld || s.OutOfBreath) return s.CanStandUp ? ClimberState.Walk : ClimberState.Fall;
                     if (s.WallJump) return ClimberState.WallJump;
+                    if (s.BackJump) return ClimberState.Fall;
                     return ClimberState.Climb;
 
                 case ClimberState.Rest:

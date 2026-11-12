@@ -81,6 +81,34 @@ namespace ANDES.Player
     }
 
     /// <summary>
+    /// Salto hacia atrás (S1 · B9, issue #44; decidido por Joel el 12 nov 2026): en una pared, saltar con el stick hacia
+    /// abajo no baja por la superficie sino que separa al escalador de ella, hacia atrás, con un impulso. Se carga y
+    /// cuesta como el salto en la pared (<see cref="WallJumpRates"/>). Sin Unity, para probarlo en EditMode.
+    /// </summary>
+    public static class BackJump
+    {
+        /// <summary>
+        /// True si el stick (x = derecha, y = arriba) apunta hacia abajo con no más de <paramref name="maxAngle"/>
+        /// grados de desvío. Con 30°, las diagonales hacia abajo (45°) siguen siendo saltos por la pared.
+        /// </summary>
+        public static bool IsAimedBack(float x, float y, float maxAngle)
+        {
+            float length = (float)Math.Sqrt(x * x + y * y);
+            if (length < 1e-4f || y >= 0f) return false;
+            double angle = Math.Acos(Math.Clamp(-y / length, -1f, 1f)) * (180.0 / Math.PI);
+            return angle <= maxAngle;
+        }
+
+        /// <summary>Velocidad con que se separa de la pared con esa carga, entre la del toque y la de carga máxima.</summary>
+        public static float AwaySpeedFor(float charge, float shortSpeed, float chargedSpeed)
+        {
+            shortSpeed = Math.Max(shortSpeed, 0f);
+            chargedSpeed = Math.Max(chargedSpeed, shortSpeed); // cargar nunca lo acorta
+            return shortSpeed + (chargedSpeed - shortSpeed) * Math.Clamp(charge, 0f, 1f);
+        }
+    }
+
+    /// <summary>
     /// Carga del salto en la pared (S1 · B9, issue #44): cuánto tiempo lleva pulsado saltar y cuándo se suelta. En
     /// <see cref="PressMode.Hold"/> carga mientras se mantiene el botón y sale al soltarlo; en
     /// <see cref="PressMode.Toggle"/> un toque empieza la carga y otro la suelta, así que nunca hay que mantener el

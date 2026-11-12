@@ -103,6 +103,22 @@ namespace ANDES.Player
                  "Propuesto: 4 veces la de trepar (GDD 4.1: por metro cuesta más que trepar pero avanza más rápido).")]
         [Min(0.1f)] public float wallJumpSpeed = 6f;
 
+        [Header("Salto hacia atrás (GDD 4.1; B9, issue #44)")]
+        [Tooltip("En una pared o un voladizo, saltar con el stick a no más de estos grados de «abajo» sale hacia atrás, " +
+                 "separándose de la superficie, en vez de bajar por ella (decidido por Joel el 12 nov 2026). Con 30, las " +
+                 "diagonales hacia abajo (45°) siguen saltando por la pared. Se carga y cuesta como el salto en la pared.")]
+        [Range(0f, 89f)] public float backJumpAimAngle = 30f;
+
+        [Tooltip("Velocidad horizontal con que se separa de la pared con un toque, en m/s. Con backJumpUpSpeed 4 y la " +
+                 "gravedad de 20 de MovementTuning, recorre unos 2 m a la altura de salida (propuesto).")]
+        [Min(0f)] public float backJumpAwaySpeed = 5f;
+
+        [Tooltip("Velocidad horizontal con la carga máxima, en m/s: unos 4 m a la altura de salida (propuesto).")]
+        [Min(0f)] public float backJumpChargedAwaySpeed = 10f;
+
+        [Tooltip("Velocidad hacia arriba al salir, en m/s, igual con o sin carga (propuesto).")]
+        [Min(0f)] public float backJumpUpSpeed = 4f;
+
         /// <summary>Los números del aliento como los usa <see cref="Breath"/>.</summary>
         public BreathRates BreathRates =>
             new(maxBreath, climbCostPerSecond, hangCostPerSecond, restRecoveryPerSecond, exhaustionRecoveryFraction,

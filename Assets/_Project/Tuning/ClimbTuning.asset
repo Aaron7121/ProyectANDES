@@ -38,3 +38,7 @@ MonoBehaviour:
   wallJumpChargeTime: 1
   wallJumpTapTime: 0.2
   wallJumpSpeed: 6
+  backJumpAimAngle: 30
+  backJumpAwaySpeed: 5
+  backJumpChargedAwaySpeed: 10
+  backJumpUpSpeed: 4

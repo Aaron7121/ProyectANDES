@@ -317,6 +317,49 @@ namespace ANDES.Tests
             Assert.IsFalse(Idle(charge, PressMode.Hold), "Soltar el botón después no lanza nada.");
         }
 
+        // Salto hacia atrás: el stick hacia abajo (decidido por Joel el 12 nov 2026)
+
+        const float BackAngle = 30f;
+
+        [Test] public void Atras_StickAbajo_EsSaltoHaciaAtras() => Assert.IsTrue(BackJump.IsAimedBack(0f, -1f, BackAngle));
+
+        [Test]
+        public void Atras_AbajoUnPocoTorcido_SigueSiendoHaciaAtras() =>
+            Assert.IsTrue(BackJump.IsAimedBack(0.3f, -1f, BackAngle)); // unos 17°
+
+        [Test]
+        public void Atras_DiagonalHaciaAbajo_EsSaltoPorLaPared()
+        {
+            Assert.IsFalse(BackJump.IsAimedBack(-0.7071f, -0.7071f, BackAngle));
+            Assert.IsFalse(BackJump.IsAimedBack(0.7071f, -0.7071f, BackAngle));
+        }
+
+        [Test]
+        public void Atras_OtrasDirecciones_NoSonHaciaAtras()
+        {
+            Assert.IsFalse(BackJump.IsAimedBack(0f, 1f, BackAngle));
+            Assert.IsFalse(BackJump.IsAimedBack(1f, 0f, BackAngle));
+            Assert.IsFalse(BackJump.IsAimedBack(-1f, 0f, BackAngle));
+            Assert.IsFalse(BackJump.IsAimedBack(0f, 0f, BackAngle), "Sin dirección es soltarse, no saltar.");
+        }
+
+        [Test]
+        public void Atras_SoloCuentaLaDireccionNoLaInclinacion() =>
+            Assert.IsTrue(BackJump.IsAimedBack(0f, -0.3f, BackAngle));
+
+        [Test]
+        public void Atras_LaVelocidadCreceConLaCarga()
+        {
+            Assert.AreEqual(5f, BackJump.AwaySpeedFor(0f, 5f, 10f), Tolerance);
+            Assert.AreEqual(7.5f, BackJump.AwaySpeedFor(0.5f, 5f, 10f), Tolerance);
+            Assert.AreEqual(10f, BackJump.AwaySpeedFor(1f, 5f, 10f), Tolerance);
+            Assert.AreEqual(10f, BackJump.AwaySpeedFor(3f, 5f, 10f), Tolerance);
+        }
+
+        [Test]
+        public void Atras_CargarNuncaLoAcorta() =>
+            Assert.AreEqual(5f, BackJump.AwaySpeedFor(1f, 5f, 2f), Tolerance);
+
         // Vuelo
 
         static float Fly(WallJumpFlight flight, out float first, out float last)

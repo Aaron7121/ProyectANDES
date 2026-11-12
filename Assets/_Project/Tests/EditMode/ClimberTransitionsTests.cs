@@ -340,6 +340,25 @@ namespace ANDES.Tests
             Assert.AreEqual(Fall, Next(Climb, s));
         }
 
+        [Test]
+        public void Escalar_SueltaLaCargaDeUnSaltoHaciaAbajo_SaleHaciaAtrasYCae()
+        {
+            ClimberSignals s = Calm;
+            s.HasMoveInput = true;
+            s.BackJump = true;
+            Assert.AreEqual(Fall, Next(Climb, s));
+        }
+
+        [Test]
+        public void Escalar_SaltoHaciaAtrasConAlgoPisableDebajo_CaeIgual()
+        {
+            // Como soltarse con salto: sale con impulso aunque pudiera ponerse de pie.
+            ClimberSignals s = Calm;
+            s.BackJump = true;
+            s.CanStandUp = true;
+            Assert.AreEqual(Fall, Next(Climb, s));
+        }
+
         [Test] public void Salto_EnVuelo_SigueSaltando() => Assert.AreEqual(WallJump, Next(WallJump, Calm));
 
         [Test]
