@@ -60,14 +60,23 @@ namespace ANDES.Player
         /// <summary>La superficie del agarre sigue existiendo y se puede usar.</summary>
         public bool AnchorValid;
 
-        /// <summary>Trepando hacia arriba se acabó la superficie y hay sitio para ponerse de pie encima.</summary>
+        /// <summary>
+        /// Trepando hacia arriba se acabó la superficie, lo de arriba no es escalable y hay sitio para ponerse de pie
+        /// encima. Si lo de arriba es escalable, el escalador pasa por el borde sin soltarse (B8, issue #49).
+        /// </summary>
         public bool ReachedTop;
 
-        /// <summary>Trepando hacia abajo, los pies llegaron al suelo.</summary>
+        /// <summary>Trepando hacia abajo por una pared, los pies llegaron a un suelo que no es escalable.</summary>
         public bool ReachedGround;
 
         /// <summary>El aliento llegó a cero (<see cref="Breath.Exhausted"/>): el agarre falla (B5, issue #31).</summary>
         public bool OutOfBreath;
+
+        /// <summary>
+        /// Al dejar de agarrarse (suelta o se agota), bajo el pecho hay algo pisable a no más del largo del cuerpo y
+        /// con sitio: se pone de pie en vez de caer (B8, issue #49). Solo se calcula en Escalar.
+        /// </summary>
+        public bool CanStandUp;
     }
 
     /// <summary>
@@ -81,9 +90,10 @@ namespace ANDES.Player
     /// Caer      → Caer       salta en el tiempo coyote (el motor aplica el salto)
     ///           → Escalar    agarre y Climbable al alcance
     ///           → Caminar    toca suelo y no sube
-    /// Escalar   → Caer       la superficie desaparece, salta (soltarse) o suelta el agarre
-    ///           → Caminar    corona algo pisable, o baja hasta el suelo
-    ///           → Caer       se queda sin aliento (si en el mismo movimiento coronó o tocó suelo, gana eso)
+    /// Escalar   → Caer       la superficie desaparece, o salta (soltarse)
+    ///           → Caminar    corona algo pisable no escalable, o baja hasta un suelo no escalable
+    ///           → Caminar    suelta el agarre o se queda sin aliento con algo pisable bajo el pecho (de pie)
+    ///           → Caer       suelta el agarre o se queda sin aliento sin nada donde ponerse de pie
     /// Descansar → Caer       salta, o deja de tocar suelo
     ///           → Escalar    agarre y Climbable al alcance
     ///           → Caminar    se mueve, o el suelo deja de ser pisable
@@ -108,9 +118,9 @@ namespace ANDES.Player
                     return ClimberState.Fall;
 
                 case ClimberState.Climb:
-                    if (!s.AnchorValid || s.Jump || !s.GripHeld) return ClimberState.Fall;
+                    if (!s.AnchorValid || s.Jump) return ClimberState.Fall;
                     if (s.ReachedTop || s.ReachedGround) return ClimberState.Walk;
-                    if (s.OutOfBreath) return ClimberState.Fall;
+                    if (!s.GripHeld || s.OutOfBreath) return s.CanStandUp ? ClimberState.Walk : ClimberState.Fall;
                     return ClimberState.Climb;
 
                 case ClimberState.Rest:

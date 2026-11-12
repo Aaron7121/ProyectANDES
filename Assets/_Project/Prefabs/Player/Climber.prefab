@@ -16,6 +16,8 @@ GameObject:
   - component: {fileID: 5294394253007933025}
   - component: {fileID: 6706263278256923344}
   - component: {fileID: 4749369110783903440}
+  - component: {fileID: 3735229513619276065}
+  - component: {fileID: 6377819574482355766}
   m_Layer: 0
   m_Name: Climber
   m_TagString: Untagged
@@ -107,6 +109,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: ANDES.Player::ANDES.Player.ClimberInput
   ShowTopMostFoldoutHeaderGroup: 1
   actions: {fileID: -944628639613478452, guid: cfb4d6cfc13edb94195b36ce2d7f0aac, type: 3}
+  preferences: {fileID: 11400000, guid: 023435410c911354e8477dc40e6aa075, type: 2}
 --- !u!114 &1844359904132835084
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -166,6 +169,34 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: ANDES.Player::ANDES.Player.ClimberSync
   ShowTopMostFoldoutHeaderGroup: 1
+--- !u!114 &3735229513619276065
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2023663144180931878}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 049458bcd9b90df46a2c0ba799135676, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: ANDES.Player::ANDES.Player.ClimberLife
+  ShowTopMostFoldoutHeaderGroup: 1
+  tuning: {fileID: 11400000, guid: 7c66ed9c7419c944b9bd5616369d669d, type: 2}
+  logDamage: 0
+--- !u!114 &6377819574482355766
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2023663144180931878}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d1ce3b24465d21843b81f53caf4f855b, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: ANDES.UI::ANDES.UI.LifeIndicator
+  visible: 1
 --- !u!1 &3165421211059732048
 GameObject:
   m_ObjectHideFlags: 0

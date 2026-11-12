@@ -7,14 +7,15 @@ using UnityEngine;
 namespace ANDES.Tests
 {
     /// <summary>
-    /// B4 (issue #30): solo se agarra lo marcado como escalable. La geometría se crea lejos del origen para no tocar
-    /// la escena que esté abierta en el editor.
+    /// B4 (issue #30): solo se agarra lo marcado como escalable. B8 (issue #49): con cualquier ángulo, también bajo los
+    /// pies, y doblando esquinas exteriores. La geometría se crea lejos del origen para no tocar la escena que esté
+    /// abierta en el editor.
     /// </summary>
     public class ClimbProbeTests
     {
         const float Radius = 0.2f;
         const float Reach = 0.8f;
-        const float MinClimbAngle = 45f;
+        const float Offset = 0.45f;
         static readonly Vector3 Chest = new(1000f, 1000f, 1000f);
 
         readonly List<GameObject> created = new();
@@ -69,10 +70,72 @@ namespace ANDES.Tests
         }
 
         [Test]
-        public void NoAgarra_UnSueloPlanoAunqueSeaClimbable()
+        public void Agarra_UnSueloPlanoClimbableBajoLosPies()
         {
-            Box("Suelo", Chest + new Vector3(0f, -0.6f, 0f), new Vector3(4f, 0.2f, 4f), Quaternion.identity, true);
-            Assert.IsFalse(Grip(Vector3.down, null, out _));
+            // De pie, el pecho está a 1,2 m del suelo: el rayo hacia abajo llega con su alcance.
+            GameObject floor = Box("Suelo", Chest + new Vector3(0f, -1.3f, 0f), new Vector3(4f, 0.2f, 4f),
+                                   Quaternion.identity, true);
+
+            Assert.IsTrue(ClimbProbe.TryFindGripBelow(Chest, 1.4f, Physics.DefaultRaycastLayers, null,
+                                                      out ClimbContact grip));
+            Assert.AreSame(floor.GetComponent<TestClimbSurface>(), grip.Surface);
+            Assert.That(Vector3.Angle(grip.Normal, Vector3.up), Is.LessThan(1f));
+        }
+
+        [Test]
+        public void NoAgarra_UnSueloBajoLosPiesSinClimbable()
+        {
+            Box("Suelo", Chest + new Vector3(0f, -1.3f, 0f), new Vector3(4f, 0.2f, 4f), Quaternion.identity, false);
+            Assert.IsFalse(ClimbProbe.TryFindGripBelow(Chest, 1.4f, Physics.DefaultRaycastLayers, null, out _));
+        }
+
+        [Test]
+        public void Agarra_UnTechoClimbable()
+        {
+            Box("Techo", Chest + new Vector3(0f, 0.6f, 0f), new Vector3(4f, 0.2f, 4f), Quaternion.identity, true);
+
+            Assert.IsTrue(Grip(Vector3.up, null, out ClimbContact grip));
+            Assert.That(Vector3.Angle(grip.Normal, Vector3.down), Is.LessThan(1f));
+        }
+
+        // Esquinas exteriores (B8). Bloque de 2 × 2 × 2 m con la cara delantera en z = Chest.z + Offset, así que el
+        // pecho cuelga a «Offset» de ella; su borde derecho está en x = Chest.x + 1 y el de arriba en y = Chest.y + 1.
+
+        [Test]
+        public void DoblaEsquinaExterior_HaciaUnCostado()
+        {
+            GameObject block = Block(climbable: true);
+            Vector3 chest = Chest + new Vector3(0.95f, 0f, 0f); // a 5 cm del borde derecho
+
+            Assert.IsTrue(Wrap(chest, Vector3.right, out ClimbContact grip));
+            Assert.AreSame(block.GetComponent<TestClimbSurface>(), grip.Surface);
+            Assert.That(Vector3.Angle(grip.Normal, Vector3.right), Is.LessThan(1f), "Pasa a la cara derecha.");
+            Assert.That(grip.Point.x - Chest.x, Is.EqualTo(1f).Within(1e-3f));
+        }
+
+        [Test]
+        public void DoblaEsquinaExterior_PorEncimaAlTecho()
+        {
+            Block(climbable: true);
+            Vector3 chest = Chest + new Vector3(0f, 0.95f, 0f); // a 5 cm del borde de arriba
+
+            Assert.IsTrue(Wrap(chest, Vector3.up, out ClimbContact grip));
+            Assert.That(Vector3.Angle(grip.Normal, Vector3.up), Is.LessThan(1f), "Pasa a la cara de arriba.");
+            Assert.That(grip.Point.z, Is.GreaterThan(Chest.z + Offset), "El agarre queda encima del bloque.");
+        }
+
+        [Test]
+        public void NoDoblaEsquinaExterior_SiElBloqueNoEsEscalable()
+        {
+            Block(climbable: false);
+            Assert.IsFalse(Wrap(Chest + new Vector3(0.95f, 0f, 0f), Vector3.right, out _));
+        }
+
+        [Test]
+        public void NoDoblaEsquinaExterior_SinNadaPasadoElBorde()
+        {
+            // Sin bloque no hay cara a la que pasar: el escalador se queda en el borde.
+            Assert.IsFalse(Wrap(Chest + new Vector3(0.95f, 0f, 0f), Vector3.right, out _));
         }
 
         [Test]
@@ -140,22 +203,19 @@ namespace ANDES.Tests
             Assert.IsFalse(ClimbProbe.HasRoomToStand(feet, 1.8f, 0.35f, Physics.DefaultRaycastLayers, null));
         }
 
-        [TestCase(0f, false)]
-        [TestCase(44f, false)]
-        [TestCase(45f, true)]
-        [TestCase(90f, true)]
-        [TestCase(150f, true)]
-        public void InclinacionEscalable(float slopeDegrees, bool climbable)
-        {
-            Vector3 normal = Quaternion.Euler(slopeDegrees, 0f, 0f) * Vector3.up;
-            Assert.AreEqual(climbable, ClimbProbe.IsClimbableSlope(normal, MinClimbAngle));
-        }
-
         bool GripForward(out ClimbContact grip) => Grip(Vector3.forward, null, out grip);
 
         static bool Grip(Vector3 direction, Transform self, out ClimbContact grip) =>
-            ClimbProbe.TryFindGrip(Chest, direction, Radius, Reach, MinClimbAngle, Physics.DefaultRaycastLayers, self,
-                                   out grip);
+            ClimbProbe.TryFindGrip(Chest, direction, Radius, Reach, Physics.DefaultRaycastLayers, self, out grip);
+
+        // Un paso de 10 cm desde «chest» que se sale de la cara delantera (normal hacia -Z, hacia el escalador).
+        static bool Wrap(Vector3 chest, Vector3 direction, out ClimbContact grip) =>
+            ClimbProbe.TryWrapOuterCorner(chest, direction, 0.1f, Vector3.back, Offset, Reach,
+                                          Physics.DefaultRaycastLayers, null, out grip);
+
+        GameObject Block(bool climbable) =>
+            Box("Bloque", Chest + new Vector3(0f, 0f, Offset + 1f), new Vector3(2f, 2f, 2f), Quaternion.identity,
+                climbable);
 
         // Pared de 4 × 4 m frente al pecho, con la cara delantera a «frontZ» metros.
         GameObject Wall(float frontZ, bool climbable) =>

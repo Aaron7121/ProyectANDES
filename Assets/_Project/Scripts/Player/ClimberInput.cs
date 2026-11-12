@@ -7,12 +7,17 @@ namespace ANDES.Player
     /// <summary>
     /// Entrada del escalador con Input System (S1 · B2, issue #28): acciones Move, Look, Jump y Grab del mapa Player
     /// de AndesControls. Solo el dueño activa las acciones; en las copias de los demás jugadores todo lee cero.
-    /// Grab queda expuesta para el agarre (B4, issue #30) y su modo alternar (B6, issue #35).
+    /// Grab da el estado crudo del botón; el motor lo pasa por <see cref="GripIntent"/> según <see cref="GripMode"/>
+    /// para el agarre (B4, issue #30) y su modo alternar (B6, issue #35).
     /// </summary>
     public class ClimberInput : NetworkBehaviour
     {
         [SerializeField, Tooltip("Asset AndesControls (Assets/_Project/Input).")]
         InputActionAsset actions;
+
+        [SerializeField, Tooltip("Asset ControlPreferences (Assets/_Project/Tuning) con el modo del agarre. Sin " +
+                                 "asignar, el agarre se mantiene.")]
+        ControlPreferences preferences;
 
         InputActionMap playerMap;
         InputAction move, look, jump, grab;
@@ -35,7 +40,10 @@ namespace ANDES.Player
         /// <summary>True en el frame en que se pulsa saltar.</summary>
         public bool JumpPressedThisFrame => IsActive && jump.WasPressedThisFrame();
 
-        /// <summary>True mientras se mantiene el agarre.</summary>
+        /// <summary>Modo del agarre elegido en <see cref="ControlPreferences"/> (B6, issue #35). Se relee cada frame.</summary>
+        public GripMode GripMode => preferences != null ? preferences.gripMode : GripMode.Hold;
+
+        /// <summary>True mientras se mantiene el botón de agarre (estado crudo, sin el modo alternar).</summary>
         public bool GrabHeld => IsActive && grab.IsPressed();
 
         /// <summary>True en el frame en que se pulsa el agarre.</summary>
