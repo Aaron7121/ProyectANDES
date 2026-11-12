@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
@@ -25,11 +26,18 @@ namespace ANDES.Bench
         public static int NetworkGripLosses(IReadOnlyList<InstanceSummary> instances) =>
             instances.Sum(i => i.ownGripLossesNetwork + i.pairs.Where(p => p.remote).Sum(p => p.gripLossesObserved));
 
-        public static BenchVerdict Evaluate(IReadOnlyList<InstanceSummary> instances, int expectedPlayers)
+        /// <summary>
+        /// Veredicto de una o varias instancias. <paramref name="expectedInstances"/> es cuántos informes se juntan (1 para
+        /// el de una sola instancia); cada una tiene que haber visto al menos a un compañero, y a todos los demás si se
+        /// juntan varias.
+        /// </summary>
+        public static BenchVerdict Evaluate(IReadOnlyList<InstanceSummary> instances, int expectedInstances)
         {
-            if (instances == null || instances.Count < expectedPlayers) return BenchVerdict.Incomplete;
+            if (instances == null || instances.Count == 0 || instances.Count < expectedInstances)
+                return BenchVerdict.Incomplete;
+            int teammates = Math.Max(1, expectedInstances - 1);
             foreach (InstanceSummary i in instances)
-                if (i.pairs.Count(p => p.remote && p.seconds > 0f) < expectedPlayers - 1) return BenchVerdict.Incomplete;
+                if (i.pairs.Count(p => p.remote && p.seconds > 0f) < teammates) return BenchVerdict.Incomplete;
 
             bool jerksOk = instances.SelectMany(i => i.pairs).Where(p => p.remote)
                 .All(p => p.NetworkJerksPerMinute <= BenchCriteria.MaxNetworkJerksPerMinute);
@@ -37,17 +45,17 @@ namespace ANDES.Bench
             return jerksOk && gripsOk ? BenchVerdict.Pass : BenchVerdict.Fail;
         }
 
-        public static string ToMarkdown(IReadOnlyList<InstanceSummary> instances, int expectedPlayers)
+        public static string ToMarkdown(IReadOnlyList<InstanceSummary> instances, int expectedInstances)
         {
             var sb = new StringBuilder();
             var ordered = instances.OrderBy(i => i.clientId).ToList();
             InstanceSummary first = ordered.FirstOrDefault();
-            BenchVerdict verdict = Evaluate(ordered, expectedPlayers);
+            BenchVerdict verdict = Evaluate(ordered, expectedInstances);
             string verdictText = verdict switch
             {
                 BenchVerdict.Pass => "PASA",
                 BenchVerdict.Fail => "NO PASA",
-                _ => "INCOMPLETA (faltan instancias o compañeros; no vale para decidir)",
+                _ => "INCOMPLETA (no se vio a ningún compañero; no vale para decidir)",
             };
 
             sb.AppendLine($"# Banco de medición · {first?.run}");
@@ -56,9 +64,9 @@ namespace ANDES.Bench
                           $"tirón de red por minuto y compañero y {BenchCriteria.MaxNetworkGripLosses} agarres perdidos por red.");
             sb.AppendLine();
             if (first != null)
-                sb.AppendLine($"Latencia añadida {first.latencyMs} ms de RTT · superficie " +
-                              $"{(first.platformMoving ? "en movimiento" : "quieta (control)")} · {ordered.Count} de " +
-                              $"{expectedPlayers} instancias · ventana {F(first.windowSeconds)} s.");
+                sb.AppendLine($"Latencia añadida en esta máquina {first.latencyMs} ms de RTT · superficie " +
+                              $"{(first.platformMoving ? "en movimiento" : "quieta (control)")} · " +
+                              $"{ordered.Count} instancia(s) · ventana {F(first.windowSeconds)} s.");
             sb.AppendLine();
 
             sb.AppendLine("## Por observador y compañero");

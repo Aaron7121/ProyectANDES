@@ -7,7 +7,8 @@
         "ANDES.Player",
         "ANDES.Colossus",
         "Unity.Netcode.Runtime",
-        "Unity.Multiplayer.Tools.NetworkSimulator.Runtime"
+        "Unity.Multiplayer.Tools.NetworkSimulator.Runtime",
+        "Unity.InputSystem"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],

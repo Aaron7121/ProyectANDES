@@ -72,9 +72,6 @@ namespace ANDES.Sandbox
 
         void Start()
         {
-            // Build lanzada por el banco de medición (S2-2, issue #55): la conexión la lleva BenchRunner.
-            if (ANDES.Bench.BenchArgs.FromCommandLine().enabled) return;
-
             nm = NetworkManager.Singleton;
             if (nm == null)
             {

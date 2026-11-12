@@ -55,13 +55,7 @@ namespace ANDES.Colossus
             }
         }
 
-        /// <summary>Ajuste del movimiento. El banco de medición lo cambia en el anfitrión antes de conectar (corrida de
-        /// control con la superficie quieta, issue #55).</summary>
-        public MotionTuning Tuning
-        {
-            get => tuning;
-            set => tuning = value;
-        }
+        public MotionTuning Tuning => tuning;
 
         void Awake()
         {

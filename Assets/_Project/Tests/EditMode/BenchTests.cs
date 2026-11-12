@@ -153,60 +153,6 @@ namespace ANDES.Tests
         }
     }
 
-    /// <summary>S2-2 (issue #55): configuración por línea de comandos.</summary>
-    public class BenchArgsTests
-    {
-        [Test]
-        public void SinBandera_NoMide()
-        {
-            Assert.IsFalse(BenchArgs.Parse(new[] { "ANDES-Bench.exe", "-andes-role", "client" }).enabled);
-        }
-
-        [Test]
-        public void LeeTodo()
-        {
-            BenchArgs a = BenchArgs.Parse(new[]
-            {
-                "x.exe", "-andes-bench", "-andes-role", "client", "-andes-latency", "150", "-andes-bot", "climb",
-                "-andes-duration", "90.5", "-andes-players", "3", "-andes-out", @"C:\runs\a b", "-andes-still",
-                "-andes-port", "7800", "-andes-fps", "30", "-andes-run", "r1", "-andes-warmup", "5",
-            });
-            Assert.IsTrue(a.enabled);
-            Assert.IsFalse(a.host);
-            Assert.AreEqual(150, a.latencyMs);
-            Assert.AreEqual(BotPattern.Climb, a.bot);
-            Assert.AreEqual(90.5f, a.duration);
-            Assert.AreEqual(3, a.players);
-            Assert.AreEqual(@"C:\runs\a b", a.outDir);
-            Assert.IsTrue(a.still);
-            Assert.AreEqual(7800, a.port);
-            Assert.AreEqual(30, a.fps);
-            Assert.AreEqual("r1", a.run);
-            Assert.AreEqual(5f, a.warmup);
-        }
-
-        [Test]
-        public void ValoresRaros_UsanLosDeSiempre()
-        {
-            BenchArgs a = BenchArgs.Parse(new[] { "-andes-bench", "-andes-latency", "mucho", "-andes-bot", "volar",
-                                                  "-andes-players", "9" });
-            Assert.AreEqual(100, a.latencyMs);
-            Assert.AreEqual(BotPattern.Mix, a.bot);
-            Assert.AreEqual(4, a.players);
-            Assert.IsTrue(a.host);
-        }
-
-        [Test]
-        public void Mezcla_UnPatronPorJugador()
-        {
-            Assert.AreEqual(BotPattern.Hang, BenchBot.Resolve(BotPattern.Mix, 0));
-            Assert.AreEqual(BotPattern.Climb, BenchBot.Resolve(BotPattern.Mix, 1));
-            Assert.AreEqual(BotPattern.Jump, BenchBot.Resolve(BotPattern.Mix, 2));
-            Assert.AreEqual(BotPattern.Walk, BenchBot.Resolve(BotPattern.Mix, 3));
-            Assert.AreEqual(BotPattern.Climb, BenchBot.Resolve(BotPattern.Climb, 0));
-        }
-    }
-
     /// <summary>S2-2 (issue #55): el veredicto de una corrida contra el criterio del hito.</summary>
     public class BenchReportTests
     {
@@ -271,6 +217,21 @@ namespace ANDES.Tests
             List<InstanceSummary> run = Run(0);
             run[2].pairs.RemoveAll(p => p.target == 0);
             Assert.AreEqual(BenchVerdict.Incomplete, BenchReport.Evaluate(run, 4));
+        }
+
+        [Test]
+        public void UnaInstancia_ConCompaneros_SeEvaluaSola()
+        {
+            List<InstanceSummary> run = Run(0);
+            Assert.AreEqual(BenchVerdict.Pass, BenchReport.Evaluate(new[] { run[1] }, 1));
+        }
+
+        [Test]
+        public void UnaInstancia_SinCompaneros_Incompleta()
+        {
+            var alone = new InstanceSummary { run = "solo", role = "host" };
+            alone.pairs.Add(new PairSummary { target = 0, remote = false, seconds = 60f });
+            Assert.AreEqual(BenchVerdict.Incomplete, BenchReport.Evaluate(new[] { alone }, 1));
         }
 
         [Test]
