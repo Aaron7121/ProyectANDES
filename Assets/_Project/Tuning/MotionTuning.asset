@@ -1,0 +1,30 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 00c8b0671dac487e979345276ebf553e, type: 3}
+  m_Name: MotionTuning
+  m_EditorClassIdentifier: ANDES.Colossus::ANDES.Colossus.MotionTuning
+  moving: 1
+  axis: {x: 1, y: 0, z: 0}
+  amplitude: 6
+  period: 26
+  yawAmplitude: 45
+  yawPeriod: 20
+  pitchAmplitude: 20
+  pitchPeriod: 30
+  rollAmplitude: 10
+  rollPeriod: 22
+  maxLinearSpeed: 1.5
+  maxLinearAcceleration: 1
+  maxAngularSpeed: 15
+  maxAngularAcceleration: 10
+  maxTilt: 30
+  blendSeconds: 2
