@@ -4,8 +4,8 @@ using NUnit.Framework;
 namespace ANDES.Tests
 {
     /// <summary>
-    /// B4 (issue #30): máquina de estados explícita Caminar, Escalar, Descansar y Caer. Descansar es estar de pie y
-    /// quieto sobre cualquier superficie pisable (ADR-008).
+    /// B4 (issue #30) y B8 (issue #49): máquina de estados explícita Caminar, Escalar, Descansar y Caer. Descansar es
+    /// estar de pie y quieto sobre cualquier superficie pisable (ADR-008); soltarse sobre algo pisable pone de pie.
     /// </summary>
     public class ClimberTransitionsTests
     {
@@ -148,11 +148,51 @@ namespace ANDES.Tests
         }
 
         [Test]
-        public void Escalar_CoronaAlgoPisable_Camina()
+        public void Escalar_CoronaAlgoPisableNoEscalable_Camina()
         {
+            // Si lo de arriba es escalable el motor no marca ReachedTop: pasa por el borde agarrado (B8, #49).
             ClimberSignals s = Calm;
             s.ReachedTop = true;
             Assert.AreEqual(Walk, Next(Climb, s));
+        }
+
+        // Escalar: soltarse sobre algo pisable (B8, issue #49)
+
+        [Test]
+        public void Escalar_SueltaElAgarreConAlgoPisableDebajo_SePoneDePie()
+        {
+            ClimberSignals s = Calm;
+            s.GripHeld = false;
+            s.CanStandUp = true;
+            Assert.AreEqual(Walk, Next(Climb, s));
+        }
+
+        [Test]
+        public void Escalar_SinAlientoConAlgoPisableDebajo_SePoneDePie()
+        {
+            ClimberSignals s = Calm;
+            s.OutOfBreath = true;
+            s.CanStandUp = true;
+            Assert.AreEqual(Walk, Next(Climb, s));
+        }
+
+        [Test]
+        public void Escalar_SaltaConAlgoPisableDebajo_SeSueltaYCae()
+        {
+            // Saltar siempre suelta con impulso, aunque pudiera ponerse de pie.
+            ClimberSignals s = Calm;
+            s.Jump = true;
+            s.CanStandUp = true;
+            Assert.AreEqual(Fall, Next(Climb, s));
+        }
+
+        [Test]
+        public void Escalar_ConAgarre_NoSePoneDePieAunqueHayaSueloDebajo()
+        {
+            // Agarrado sobre un suelo escalable no se levanta solo: hay que soltar.
+            ClimberSignals s = Calm;
+            s.CanStandUp = true;
+            Assert.AreEqual(Climb, Next(Climb, s));
         }
 
         [Test]

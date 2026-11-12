@@ -21,7 +21,6 @@ MonoBehaviour:
   grabProbeRadius: 0.2
   gripHeight: 1.2
   surfaceOffset: 0.45
-  minClimbAngle: 45
   surfaceLayers:
     serializedVersion: 2
     m_Bits: 4294967291

@@ -74,13 +74,18 @@ caminar, ratón o stick derecho para la cámara, Espacio o A para saltar. Al dar
 ventana del juego; `Esc` lo suelta.
 
 Agarre: mantén clic izquierdo o gatillo derecho mirando a una superficie con el componente `Climbable` y trepa con
-WASD; Espacio se suelta. Al coronar algo pisable (por ahora, hasta `walkableSlopeLimit` de `MovementTuning`) el
-escalador queda de pie, y quieto pasa a Descansar.
+WASD; Espacio se suelta. Desde B8 (#49, ADR-010) vale cualquier ángulo: pared, voladizo, techo o suelo; de pie sobre un
+suelo escalable, el agarre se sujeta a él y el escalador queda tumbado. Se mueve en todas direcciones y dobla esquinas
+interiores y exteriores, así que puede rodear un bloque o pasar por encima de una pared a su techo sin soltarse. Al
+soltar el agarre sobre algo pisable (por ahora, hasta `walkableSlopeLimit` de `MovementTuning`) se pone de pie; si no
+hay nada debajo, cae. Solo se pone de pie sin soltar al coronar algo pisable que no es escalable o al bajar trepando
+hasta un suelo que no lo es. Al doblar un borde con el stick inclinado, la dirección se mantiene hasta que lo sueltas:
+si bajas del techo por el otro lado empujando hacia arriba, sigues bajando.
 
 Agarre en modo alternar (accesibilidad motora, GDD 4.1 y 8): en `Assets/_Project/Tuning/ControlPreferences.asset`,
 **Grip Mode = Toggle** (se puede cambiar en juego). Un toque agarra y otro suelta; se apaga solo al terminar la escalada
-(soltarse con Espacio, agotarse, coronar o bajar al suelo), así que cada escalada empieza con un toque. Si lo activas
-lejos de una pared, sigue buscando hasta agarrarse o hasta otro toque.
+(soltarse con Espacio o con otro toque, agotarse, o coronar o bajar a algo no escalable), así que cada escalada empieza
+con un toque. Si lo activas lejos de una pared, sigue buscando hasta agarrarse o hasta otro toque.
 
 Aliento: trepar lo gasta, colgar quieto gasta menos y estar de pie sobre suelo pisable (quieto o caminando) lo
 recupera; en el aire ni se gasta ni se recupera. A cero el escalador se suelta y queda agotado: no puede volver a
@@ -88,6 +93,13 @@ agarrarse (ni nada que gaste aliento) hasta que la barra se llene (`exhaustionRe
 `Assets/_Project/Tuning/ClimbTuning.asset`. La barra junto al personaje aparece al gastar aliento: su altura es la
 cantidad y, agotado, el relleno se estrecha. Es opcional: se apaga con **Visible** del componente `BreathIndicator`
 del prefab `Climber`. También ves la barra de cada compañero junto a él.
+
+Vida (B7, #46; GDD 4.7; ADR-011): barra aparte del aliento, horizontal y con muescas, sobre la cabeza; aparece cuando
+falta vida. Las caídas la restan según la altura, del punto más alto del vuelo a donde aterrizas: nada hasta 5 m y
+100 (toda) a 25 m. Agarrarte en el aire corta la caída. No se cura sola. Con la vida en cero, provisionalmente,
+reapareces con la vida llena en tu punto de aparición. Los números están en `Assets/_Project/Tuning/LifeTuning.asset`.
+Para probar sin caerte: en Play, en el Editor anfitrión, menú contextual (⋮) del componente `ClimberLife` de cualquier
+escalador → **Curar** o **Herir 25**. Activa **Log Damage** para ver cada caída en la consola.
 
 Red: el escalador no lleva `NetworkTransform`. `ClimberSync` envía su pose relativa a la superficie agarrada (o en
 mundo si no escala) y los demás la interpolan en el espacio de esa superficie (ADR-006), así que seguirá pegado a ella

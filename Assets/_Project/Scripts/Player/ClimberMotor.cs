@@ -11,8 +11,11 @@ namespace ANDES.Player
     /// (<see cref="ClimbAnchor"/>) y se reconstruye cada frame, así que el escalador acompaña a la superficie si se
     /// mueve. Las transiciones están en <see cref="ClimberTransitions"/>. También lleva el aliento (B5, issue #31): la
     /// lógica está en <see cref="Breath"/> y aquí solo se le dice qué hizo el escalador cada frame. El agarre se lee de
-    /// <see cref="GripIntent"/>, que aplica el modo mantener o alternar (B6, issue #35). Solo el dueño se mueve aquí
-    /// (ADR-002); las demás copias las mueve <see cref="ClimberSync"/> (C2, issue #32).
+    /// <see cref="GripIntent"/>, que aplica el modo mantener o alternar (B6, issue #35). Desde B8 (issue #49, ADR-010)
+    /// el agarre vale con cualquier ángulo, dobla esquinas exteriores y pasa por los bordes sin ponerse de pie: el
+    /// escalador se pone de pie al soltar sobre algo pisable. La orientación sobre cada cara sale de
+    /// <see cref="ClimbFrame"/>. Solo el dueño se mueve aquí (ADR-002); las demás copias las mueve
+    /// <see cref="ClimberSync"/> (C2, issue #32).
     /// </summary>
     [RequireComponent(typeof(CharacterController), typeof(ClimberInput))]
     public class ClimberMotor : NetworkBehaviour
@@ -33,7 +36,9 @@ namespace ANDES.Player
         // Por debajo de esto no hay entrada (el Input System ya aplica la zona muerta del stick).
         const float MoveEpsilonSqr = 1e-4f;
 
-        enum ClimbExit { None, Top, Ground }
+        // Top: corona algo pisable que no es escalable. Ground: baja trepando a un suelo que no es escalable.
+        // Stand: suelta el agarre (o se agota) con algo pisable bajo el pecho y se pone de pie.
+        enum ClimbExit { None, Top, Ground, Stand }
 
         CharacterController body;
         ClimberInput input;
@@ -48,6 +53,12 @@ namespace ANDES.Player
         ClimbContact gripCandidate;
         float regrabAt = float.NegativeInfinity;
         bool gripNeedsRelease;
+
+        // Escalar: giro, alrededor de la normal, entre el «arriba» del cuerpo y el «arriba» del stick. Es cero salvo
+        // justo después de doblar un borde con el stick inclinado: así la dirección no se invierte al pasar, por ejemplo,
+        // del lomo a un costado (el cuerpo se endereza, el stick sigue llevándolo hacia abajo). Se anula al soltar el
+        // stick (ADR-010).
+        float moveTwist;
 
         // Escalar: salida que el movimiento de este frame deja para la decisión del siguiente.
         ClimbExit climbExit;
@@ -116,8 +127,15 @@ namespace ANDES.Player
                 breath.Refill();
             }
 
-            Teleport(transform.position + Vector3.right * (spawnSpacing * OwnerClientId));
+            SpawnPoint = transform.position + Vector3.right * (spawnSpacing * OwnerClientId);
+            Teleport(SpawnPoint);
         }
+
+        /// <summary>
+        /// Donde apareció el escalador. Con la vida en cero reaparece aquí (provisional hasta decidir el desplomado y
+        /// rescate, GDD 4.7; B7, issue #46). Solo tiene sentido en el dueño.
+        /// </summary>
+        public Vector3 SpawnPoint { get; private set; }
 
         void Update()
         {
@@ -160,6 +178,7 @@ namespace ANDES.Player
             anchor = default;
             climbExit = ClimbExit.None;
             onWalkableGround = false;
+            moveTwist = 0f;
             grip.EndClimb();
             SetState(ClimberState.Fall);
             TeleportCount = (byte)(TeleportCount == byte.MaxValue ? 1 : TeleportCount + 1);
@@ -187,18 +206,43 @@ namespace ANDES.Player
                 ReachedTop = climbExit == ClimbExit.Top,
                 ReachedGround = climbExit == ClimbExit.Ground,
                 OutOfBreath = breath.Exhausted,
+                // Solo al dejar de agarrarse en Escalar, y si este frame no corona ni baja al suelo.
+                CanStandUp = climbing && climbExit == ClimbExit.None && (!grip.Wanted || breath.Exhausted) &&
+                             TryFindStand(),
             };
         }
 
-        // Busca un Climbable delante del pecho si el jugador quiere agarrarse y puede (también: no está agotado).
+        // Busca un Climbable si el jugador quiere agarrarse y puede (también: no está agotado). Primero delante del
+        // pecho (una pared); si no, bajo los pies (un suelo escalable, con cualquier ángulo desde B8, issue #49).
         bool TryFindGrip(float now)
         {
             if (!grip.Wanted || gripNeedsRelease || now < regrabAt || !breath.CanExert) return false;
 
-            Vector3 chest = transform.position + transform.up * climbTuning.gripHeight;
-            return ClimbProbe.TryFindGrip(chest, transform.forward, climbTuning.grabProbeRadius, climbTuning.grabReach,
-                                          climbTuning.minClimbAngle, climbTuning.surfaceLayers, transform,
-                                          out gripCandidate);
+            ClimbTuning t = climbTuning;
+            Vector3 chest = transform.position + transform.up * t.gripHeight;
+            if (ClimbProbe.TryFindGrip(chest, transform.forward, t.grabProbeRadius, t.grabReach, t.surfaceLayers,
+                                       transform, out gripCandidate)) return true;
+            return ClimbProbe.TryFindGripBelow(chest, t.gripHeight + t.grabProbeRadius, t.surfaceLayers, transform,
+                                               out gripCandidate);
+        }
+
+        // Al soltar el agarre o agotarse: se pone de pie si bajo el pecho, a no más del largo del cuerpo, hay algo
+        // pisable con sitio. Así se levanta de un suelo escalable o se suelta con los pies ya en el suelo (ADR-010).
+        bool TryFindStand()
+        {
+            ClimbTuning t = climbTuning;
+            Vector3 up = transform.up;
+            Vector3 chest = transform.position + up * t.gripHeight;
+            float reach = t.gripHeight + t.climbGroundDistance;
+            if (!ClimbProbe.TryRaycast(chest, Vector3.down, reach, t.surfaceLayers, transform, out RaycastHit hit))
+                return false;
+            if (!ClimbProbe.IsWalkableSlope(hit.normal, body.slopeLimit)) return false;
+            if (!ClimbProbe.HasRoomToStand(hit.point, body.height, body.radius, t.surfaceLayers, transform)) return false;
+
+            // De pie mirando a la pared, o hacia donde iba la cabeza si estaba tumbado en un suelo o bajo un techo.
+            Vector3 normal = transform.rotation * Vector3.back;
+            SetClimbExit(ClimbExit.Stand, hit.point, ClimbFrame.IsSteep(normal, body.slopeLimit) ? -normal : up);
+            return true;
         }
 
         // ---------------------------------------------------------------------------------------------------------
@@ -230,8 +274,11 @@ namespace ANDES.Player
                         // metería la cabeza en la pared.
                         Vector3 wallNormal = -transform.forward;
                         Vector3 chest = transform.position + transform.up * climbTuning.gripHeight;
-                        transform.SetPositionAndRotation(chest - Vector3.up * climbTuning.gripHeight,
-                                                         Upright(transform.forward));
+                        Vector3 feet = chest - Vector3.up * climbTuning.gripHeight;
+                        // Tumbado sobre un suelo escalable, los pies no pueden quedar dentro de lo que hay bajo el pecho.
+                        if (ClimbProbe.TryRaycast(chest, Vector3.down, climbTuning.gripHeight, climbTuning.surfaceLayers,
+                                                  transform, out RaycastHit below)) feet = below.point;
+                        transform.SetPositionAndRotation(feet, Upright(transform.forward));
                         velocity = jumped ? wallNormal * climbTuning.releasePushSpeed : Vector3.zero;
                         jumpPressedAt = float.NegativeInfinity;
                         regrabAt = now + climbTuning.regrabDelay;
@@ -247,7 +294,9 @@ namespace ANDES.Player
                     break;
 
                 case ClimberState.Climb:
-                    GripAt(gripCandidate);
+                    // Al agarrarse se orienta con lo que mira: en una pared, cabeza arriba; en un suelo, hacia delante.
+                    GripAt(gripCandidate, transform.forward);
+                    moveTwist = 0f;
                     velocity = Vector3.zero;
                     jumpPressedAt = float.NegativeInfinity;
                     break;
@@ -345,7 +394,8 @@ namespace ANDES.Player
         }
 
         // ---------------------------------------------------------------------------------------------------------
-        // Escalar (B4): la pose sale del agarre en espacio local.
+        // Escalar (B4, B8): la pose sale del agarre en espacio local; el movimiento recorre la superficie en todas
+        // direcciones (ADR-010).
 
         void TickClimb(float dt)
         {
@@ -356,82 +406,103 @@ namespace ANDES.Player
             velocity = Vector3.zero;
 
             Vector2 move = input.Move;
-            if (move.sqrMagnitude <= MoveEpsilonSqr) return; // colgar quieto
+            if (move.sqrMagnitude <= MoveEpsilonSqr)
+            {
+                moveTwist = 0f; // stick suelto: «arriba» vuelve a ser el del cuerpo
+                return;         // colgar quieto
+            }
 
             ClimbTuning t = climbTuning;
-            Vector3 up = rotation * Vector3.up;
-            Vector3 right = rotation * Vector3.right;
             Vector3 normal = rotation * Vector3.back; // la cara agarrada mira hacia el escalador
-            Vector3 chest = position + up * t.gripHeight;
-            Vector3 step = (right * move.x + up * move.y) * (t.climbSpeed * dt);
+            Vector3 bodyUp = rotation * Vector3.up;
+            Vector3 moveUp = Quaternion.AngleAxis(moveTwist, normal) * bodyUp;
+            Vector3 moveRight = ClimbFrame.Right(normal, moveUp);
+            bool steep = ClimbFrame.IsSteep(normal, body.slopeLimit);
+            Vector3 chest = position + bodyUp * t.gripHeight;
+            Vector3 step = (moveRight * move.x + moveUp * move.y) * (t.climbSpeed * dt);
             float stepLength = step.magnitude;
             if (stepLength < 1e-6f) return;
+            Vector3 stepDirection = step / stepLength;
 
-            // 1. Bajando: si los pies llegan al suelo, se suelta y camina.
-            if (step.y < 0f && TryFindGroundBelow(position + step, out Vector3 ground))
+            // 1. Bajando por una pared hasta que los pies tocan suelo pisable: si no es escalable, se suelta y camina;
+            //    si lo es, se queda con los pies apoyados (para ponerse de pie, se suelta). En un suelo o un techo no
+            //    cuenta: ahí los pies no van por debajo.
+            if (steep && step.y < 0f && TryFindGroundBelow(position + step, out RaycastHit ground))
             {
-                SetClimbExit(ClimbExit.Ground, ground, -normal);
+                if (!ClimbProbe.TryAsGrip(ground, out _)) SetClimbExit(ClimbExit.Ground, ground.point, -normal);
                 return;
             }
 
-            // 2. Algo en el camino del pecho: si es escalable (esquina interior, voladizo) pasa a esa cara; si no,
-            //    se queda donde está.
-            if (ClimbProbe.TrySphereCast(chest, step / stepLength, t.grabProbeRadius, stepLength, t.surfaceLayers,
+            // 2. Algo en el camino del pecho: si es escalable (esquina interior, voladizo, techo, suelo) pasa a esa
+            //    cara; si no, se queda donde está.
+            if (ClimbProbe.TrySphereCast(chest, stepDirection, t.grabProbeRadius, stepLength, t.surfaceLayers,
                                          transform, out RaycastHit block))
             {
-                if (ClimbProbe.TryAsGrip(block, t.minClimbAngle, out ClimbContact corner))
+                if (ClimbProbe.TryAsGrip(block, out ClimbContact corner))
                 {
-                    GripAt(corner);
+                    MoveGripTo(corner, normal, bodyUp, moveUp);
                     velocity = step / dt;
                 }
                 return;
             }
 
             // 3. Sigue la superficie: desde el pecho desplazado, hacia ella.
-            if (ClimbProbe.TryFollowSurface(chest + step, -normal, t.grabReach, t.minClimbAngle, t.surfaceLayers,
-                                            transform, out ClimbContact next))
+            if (ClimbProbe.TryFollowSurface(chest + step, -normal, t.grabReach, t.surfaceLayers, transform,
+                                            out ClimbContact next))
             {
-                GripAt(next);
+                MoveGripTo(next, normal, bodyUp, moveUp);
                 velocity = step / dt;
                 return;
             }
 
-            // 4. Se acabó la superficie: subiendo, intenta ponerse de pie encima; si no, se queda en el borde.
-            if (move.y > 0f && TryFindTop(chest, normal, out Vector3 feet))
+            // 4. Se acabó la cara: dobla la esquina exterior hacia la cara siguiente sin soltarse (rodear un costado,
+            //    pasar por encima al lomo, bajar por el otro lado).
+            if (ClimbProbe.TryWrapOuterCorner(chest, stepDirection, stepLength, normal, t.surfaceOffset, t.grabReach,
+                                              t.surfaceLayers, transform, out ClimbContact around))
+            {
+                MoveGripTo(around, normal, bodyUp, moveUp);
+                velocity = step / dt;
+                return;
+            }
+
+            // 5. La cara siguiente no es escalable: subiendo, se pone de pie encima si es pisable; si no, se queda en el
+            //    borde.
+            if (step.y > 0f && TryFindTop(chest, normal, out Vector3 feet))
                 SetClimbExit(ClimbExit.Top, feet, -normal);
         }
 
-        // Cuelga el cuerpo de un punto de la superficie y guarda el agarre en su espacio local.
-        void GripAt(in ClimbContact contact)
+        // Cuelga el cuerpo de un punto de la superficie y guarda el agarre en su espacio local. «carriedUp» es la
+        // orientación con que se llega; en una pared manda la vertical (ClimbFrame.BodyUp).
+        void GripAt(in ClimbContact contact, Vector3 carriedUp)
         {
-            Vector3 up = ClimbUp(contact.Normal);
-            Quaternion rotation = Quaternion.LookRotation(-contact.Normal, up);
-            Vector3 position = contact.Point + contact.Normal * climbTuning.surfaceOffset - up * climbTuning.gripHeight;
+            Vector3 normal = contact.Normal;
+            Vector3 up = ClimbFrame.BodyUp(normal, carriedUp, transform.forward, body.slopeLimit);
+            Quaternion rotation = Quaternion.LookRotation(-normal, up);
+            Vector3 position = contact.Point + normal * climbTuning.surfaceOffset - up * climbTuning.gripHeight;
             transform.SetPositionAndRotation(position, rotation);
             anchor = ClimbAnchor.FromWorld(contact.Surface, position, rotation);
         }
 
-        // «Arriba» sobre la superficie: la vertical proyectada en ella; en un techo, la del propio cuerpo.
-        Vector3 ClimbUp(Vector3 normal)
+        // Pasa el agarre a otro punto o a otra cara trasladando por el borde la orientación del cuerpo y la del stick,
+        // para que mantener la misma dirección siga llevando al mismo sitio (ADR-010).
+        void MoveGripTo(in ClimbContact contact, Vector3 fromNormal, Vector3 bodyUp, Vector3 moveUp)
         {
-            Vector3 up = Vector3.ProjectOnPlane(Vector3.up, normal);
-            if (up.sqrMagnitude < 0.01f) up = Vector3.ProjectOnPlane(transform.up, normal);
-            if (up.sqrMagnitude < 0.01f) up = Vector3.ProjectOnPlane(transform.forward, normal);
-            return up.normalized;
+            GripAt(contact, ClimbFrame.Transport(bodyUp, fromNormal, contact.Normal));
+
+            Vector3 carriedMove = ClimbFrame.Transport(moveUp, fromNormal, contact.Normal);
+            moveTwist = carriedMove == Vector3.zero ? 0f : Vector3.SignedAngle(transform.up, carriedMove, contact.Normal);
         }
 
-        bool TryFindGroundBelow(Vector3 feet, out Vector3 point)
+        bool TryFindGroundBelow(Vector3 feet, out RaycastHit hit)
         {
-            point = default;
             float reach = climbTuning.climbGroundDistance;
             if (!ClimbProbe.TryRaycast(feet + Vector3.up * reach, Vector3.down, 2f * reach, climbTuning.surfaceLayers,
-                                       transform, out RaycastHit hit)) return false;
-            if (!ClimbProbe.IsWalkableSlope(hit.normal, body.slopeLimit)) return false;
-            point = hit.point;
-            return true;
+                                       transform, out hit)) return false;
+            return ClimbProbe.IsWalkableSlope(hit.normal, body.slopeLimit);
         }
 
-        // Al acabarse la superficie por arriba: busca suelo pisable al otro lado del borde con sitio para estar de pie.
+        // Al acabarse la superficie por arriba sin cara escalable siguiente: busca suelo pisable al otro lado del borde
+        // con sitio para estar de pie.
         bool TryFindTop(Vector3 chest, Vector3 normal, out Vector3 feet)
         {
             feet = default;
