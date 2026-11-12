@@ -45,7 +45,7 @@ el compilador lo impide si no.
 | Rope | Core, Player, Net |
 | Signal | Core, Player, Net |
 | UI | todos |
-| Bench | Core, Net, Player, Colossus (herramienta de medición, no se usa desde el juego) |
+| Bench | Core, Net, Player, Colossus (medición del riesgo n.º 1; el juego no lo usa) |
 
 ## Banco de red
 
@@ -205,30 +205,22 @@ sin hacer nada.
 11 GB libres antes de dar a Play. Sin archivo de paginación en Windows, las instancias fallan con `System out of memory!`
 aunque quede RAM física libre.
 
-### Banco de medición con bots (S2-2, #55)
+### Medición del riesgo n.º 1 (S2-2, #55)
 
-Mide el riesgo n.º 1 sin cuatro personas ni Multiplayer Play Mode: 4 builds de desarrollo (o el Editor y 3 builds), cada
-una con un bot, sobre `Sandbox_Moving`. Cada instancia mide lo que ve de cada escalador y el anfitrión escribe el
-veredicto contra el criterio del hito del S2.
+En cualquier escena con superficie móvil (hoy `Sandbox_Moving`), cada instancia mide sola lo que ve mientras juegas a
+mano. Funciona en el Editor, en cada instancia de Multiplayer Play Mode y en una build con otro PC. No hay bots ni
+corridas automáticas: 4 jugadores en un solo PC agotan la memoria (decidido por Joel el 12 nov 2026).
 
-1. Una vez por cambio de código: **ANDES › Banco de red › Build del banco (desarrollo)** deja
-   `Builds/Bench/ANDES-Bench.exe`. Tiene que ser de desarrollo: solo así `UnityTransport` incluye el Network Simulator.
-2. En PowerShell, desde la raíz del repositorio:
-
-   ```powershell
-   .\Tools\bench.ps1                 # 4 jugadores, 100 ms, superficie en movimiento, 2 min
-   .\Tools\bench.ps1 -Latency 150
-   .\Tools\bench.ps1 -Still          # control: superficie quieta
-   .\Tools\bench.ps1 -Suite          # batería del hito: 3 × 100 ms, 3 × 150 ms y 1 de control (unos 20 min)
-   .\Tools\bench.ps1 -EditorHost     # el Editor hace de anfitrión: pulsa Play en Sandbox_Moving cuando lo pida
-   ```
-
-   Otras opciones: `-Bot Hang|Climb|Jump|Walk|None` (por defecto `Mix`: anfitrión colgado, J1 trepa, J2 salta, J3
-   camina), `-HostBot None` para jugar tú en el Editor, `-Headless 2` para que 2 clientes vayan sin ventana, `-Fps 20`
-   para simular un dueño que publica a pocos fps, `-Duration` y `-Warmup` en segundos.
-3. El resultado queda en `BenchRuns/<corrida>/` (no se versiona): `report.md` con el veredicto y una tabla por
-   observador y compañero, `verdict.txt`, un CSV por instancia con una fila por escalador y frame, y los `.log`.
-   **ANDES › Banco de red › Abrir carpeta de corridas** la abre. Adjunta `report.md` al issue.
+1. Play con al menos 2 jugadores conectados. Arriba a la izquierda sale el recuadro **Banco de medición (S2-2)**:
+   «Empieza a medir en 5 s» y luego «Midiendo». Desde ahí muestra, por compañero, los tirones de red por minuto, su
+   causa y los agarres perdidos. **F8** lo oculta y lo vuelve a mostrar (en la ventana con foco).
+2. Juega: cuélgate, trepa, salta y camina sobre la plataforma mientras se mueve. Para la corrida de control, desmarca
+   `Moving` en `Assets/_Project/Tuning/MotionTuning.asset` **antes** de dar Play.
+3. Para la latencia de 150 ms, cambia el retardo del `NetworkSimulator` del `NetworkManager` a 75 ms antes de dar Play.
+   El de 100 ms es el preset del banco.
+4. Al parar Play (o al desconectarse), cada instancia escribe en `BenchRuns/<fecha>-<host|clientN>/`, en la raíz del
+   proyecto (no se versiona): `report.md` con el veredicto de lo que vio esa instancia, `summary-*.json` y un CSV con una
+   fila por escalador y frame. Cada 15 s guarda lo medido hasta entonces. Adjunta los `report.md` al issue.
 
 Qué mide la sonda (`BenchProbe`), con el criterio aceptado el 12 nov 2026 (`BenchCriteria`):
 
@@ -240,8 +232,8 @@ Qué mide la sonda (`BenchProbe`), con el criterio aceptado el 12 nov 2026 (`Ben
   normal); *propio* para el escalador local.
 - **Agarre perdido por red:** el dueño pasa de agarrado a Caer sin soltar, agotarse ni saltar, con la superficie
   recién saltada; o un compañero agarrado cuya superficie no se encuentra en esta máquina durante más de 0,2 s.
-- **Pasa** con ≤ 1 tirón de red por minuto en cada par observador → compañero y 0 agarres perdidos por red. Si falta
-  una instancia o un compañero, la corrida sale *incompleta* y no vale para decidir.
+- **Pasa** con ≤ 1 tirón de red por minuto en cada compañero y 0 agarres perdidos por red. Si la instancia no vio a
+  ningún compañero, sale *incompleta*. El hito se da por pasado cuando pasan los informes de todas las instancias.
 
 ## Convenciones
 

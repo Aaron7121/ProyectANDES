@@ -16,7 +16,8 @@ namespace ANDES.Bench
     /// del hito con <see cref="JerkMeter"/>: separa los tirones de red de los que ya venían en los datos del dueño y de
     /// los atascos de esta máquina. Cuenta también los agarres perdidos (dueño y observador), los saltos de la superficie,
     /// los fps y el RTT. Durante la ventana de medición escribe un CSV con una fila por copia y frame.
-    /// <para>Se ejecuta al final del frame, después de que <c>ClimberSync</c> coloque a los compañeros.</para>
+    /// <para>La crea <see cref="BenchSession"/> en las pruebas a mano. Se ejecuta al final del frame, después de que
+    /// <c>ClimberSync</c> coloque a los compañeros.</para>
     /// </summary>
     [DefaultExecutionOrder(10000)]
     public class BenchProbe : MonoBehaviour
@@ -74,10 +75,13 @@ namespace ANDES.Bench
         /// <summary>Está dentro de la ventana de medición.</summary>
         public bool Measuring { get; private set; }
 
-        /// <summary>Texto de estado que muestra en pantalla (lo escribe el que dirige la corrida).</summary>
+        /// <summary>Texto de estado que muestra en pantalla (lo escribe <see cref="BenchSession"/>).</summary>
         public string Status { get; set; } = "";
 
-        /// <summary>Escalador propio (para el bot y para contar sus agarres perdidos).</summary>
+        /// <summary>Muestra el recuadro en pantalla (F8 lo oculta).</summary>
+        public bool ShowOverlay { get; set; } = true;
+
+        /// <summary>Escalador propio (para contar sus agarres perdidos).</summary>
         public ClimberSync Own { get; private set; }
 
         /// <summary>Escaladores con copia en esta máquina ahora mismo.</summary>
@@ -120,25 +124,37 @@ namespace ANDES.Bench
         /// <summary>Termina la ventana, cierra el CSV y devuelve el resumen (también lo escribe en la carpeta).</summary>
         public InstanceSummary EndWindow()
         {
+            InstanceSummary result = Save();
             Measuring = false;
-            csv?.Flush();
             csv?.Dispose();
             csv = null;
+            return result;
+        }
 
+        /// <summary>
+        /// Escribe el resumen de lo medido hasta ahora sin cerrar la ventana: si Unity se cierra de golpe, queda lo último
+        /// guardado.
+        /// </summary>
+        public InstanceSummary Save()
+        {
+            csv?.Flush();
             float window = Time.unscaledTime - windowStart;
             summary.windowSeconds = window;
             summary.frames = frameTimes.Count;
             summary.fpsMean = window > 0f ? frameTimes.Count / window : 0f;
-            float p99 = BenchStats.Percentile(frameTimes, 0.99f);
+            float p99 = BenchStats.Percentile(new List<float>(frameTimes), 0.99f); // copia: Percentile ordena
             summary.fpsLow1 = p99 > 0f ? 1f / p99 : 0f;
             summary.rttMeanMs = BenchStats.Mean(rttSamples);
-            summary.rttP95Ms = BenchStats.Percentile(rttSamples, 0.95f);
+            summary.rttP95Ms = BenchStats.Percentile(new List<float>(rttSamples), 0.95f);
             summary.surfaceJumps = surface != null ? surface.JumpCount - surfaceJumpsAtStart : 0;
             summary.pairs = new List<PairSummary>(pairs.Values);
             summary.pairs.Sort((a, b) => a.target.CompareTo(b.target));
 
             if (!string.IsNullOrEmpty(OutDir))
+            {
                 File.WriteAllText(Path.Combine(OutDir, summary.FileName), JsonUtility.ToJson(summary, true));
+                File.WriteAllText(Path.Combine(OutDir, "report.md"), BenchReport.ToMarkdown(new[] { summary }, 1));
+            }
             return summary;
         }
 
@@ -356,7 +372,7 @@ namespace ANDES.Bench
 
         void OnGUI()
         {
-            if (Application.isBatchMode) return;
+            if (Application.isBatchMode || !ShowOverlay) return;
             labelStyle ??= new GUIStyle(GUI.skin.label) { wordWrap = true };
             line.Clear();
             line.Append(Status);
@@ -375,7 +391,7 @@ namespace ANDES.Bench
             const float Width = 520f;
             string body = line.ToString();
             float height = labelStyle.CalcHeight(new GUIContent(body), Width) + 4f;
-            GUI.Box(new Rect(6f, 36f, Width + 8f, height + 22f), "Banco de medición (S2-2)");
+            GUI.Box(new Rect(6f, 36f, Width + 8f, height + 22f), "Banco de medición (S2-2) · F8 oculta");
             GUI.Label(new Rect(10f, 56f, Width, height), body, labelStyle);
         }
     }
