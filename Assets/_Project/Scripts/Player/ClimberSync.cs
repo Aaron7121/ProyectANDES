@@ -29,17 +29,31 @@ namespace ANDES.Player
         ClimberMotor motor;
         CharacterController body;
 
-        // Observador: lo último aplicado y el búfer de poses de su base (S2-4, issue #56).
+        // Observador: lo último recibido y el búfer de poses, cada una con su base y su estado (S2-4, issue #56).
         readonly PoseBuffer buffer = new();
         readonly PlaybackClock clock = new();
         readonly LagEstimator lag = new();
         ClimbSnapshot applied;
-        Transform appliedFrame; // base de «applied»; con appliedOnWorld, sin uso
+        Transform appliedFrame; // base de «applied» (lo más nuevo); con appliedOnWorld, sin uso
         bool appliedOnWorld = true;
         bool waitingForBase;    // la base aún no existe aquí, o desapareció
 
-        /// <summary>Estado del escalador: el del motor en el dueño, el último recibido en los demás.</summary>
-        public ClimberState State => IsOwner ? motor.State : applied.State;
+        // Lo que se muestra este frame: base y estado de la pose que se ve, no de la última recibida.
+        Transform shownFrame;
+        bool shownOnWorld = true;
+        ClimberState shownState;
+
+        /// <summary>
+        /// Estado del escalador: el del motor en el dueño; en los demás, el de la pose que se ve (llega con ella, unos
+        /// 100 ms después del mensaje).
+        /// </summary>
+        public ClimberState State => IsOwner ? motor.State : shownState;
+
+        /// <summary>
+        /// Solo en las copias: este frame se muestra el paso de una base a otra (el tramo entre la última pose en la base
+        /// anterior y la primera en la nueva, un envío). Ahí no hay un espacio común en que medir.
+        /// </summary>
+        public bool ChangingBase { get; private set; }
 
         /// <summary>Aliento entre 0 y 1, en cualquier copia (solo lectura para los compañeros).</summary>
         public float BreathNormalized => IsOwner ? motor.Breath.Normalized : breath.Value.Normalized;
@@ -55,14 +69,14 @@ namespace ANDES.Player
         // Solo lectura, para el banco de medición del S2 (issue #55): en qué espacio medir esta copia y qué le llega.
 
         /// <summary>
-        /// Base en cuyo espacio va la pose de esta copia: la superficie agarrada (en el dueño) o la del último snapshot
-        /// aplicado (en los demás). Null = mundo.
+        /// Base en cuyo espacio va la pose de esta copia: la superficie agarrada (en el dueño) o la de la pose que se ve
+        /// (en los demás). Null = mundo.
         /// </summary>
         public Transform BaseFrame
         {
             get
             {
-                if (!IsOwner) return appliedOnWorld ? null : appliedFrame;
+                if (!IsOwner) return shownOnWorld ? null : shownFrame;
                 return OwnerBase(out _) is IClimbSurface surface ? surface.Frame : null;
             }
         }
@@ -167,8 +181,6 @@ namespace ANDES.Player
             SnapshotReceived?.Invoke(next);
 
             if (live) lag.Observe(NetworkManager.ServerTime.Time - next.Time, tuning.lagSmoothing);
-            // Como el dueño: escalando o en un salto en la pared no lleva CharacterController.
-            body.enabled = !ClimberTransitions.IsAttached(next.State);
 
             if (!TryResolveFrame(next.Base, out Transform frame, out bool onWorld))
             {
@@ -183,25 +195,19 @@ namespace ANDES.Player
             if (waitingForBase) change = SnapshotChange.Teleport;
             waitingForBase = false;
 
-            switch (change)
+            // Un cambio de base no toca lo que ya está en el búfer: cada pose lleva la suya y la copia cambia de base
+            // cuando llega a la primera pose en la nueva.
+            if (change == SnapshotChange.Teleport)
             {
-                case SnapshotChange.Teleport:
-                    buffer.Clear();
-                    clock.Reset(Math.Min(next.Time, Target())); // antes de la muestra se ve la muestra: sin espera
-                    break;
-
-                case SnapshotChange.Rebase:
-                    // Lo que queda por mostrar, de la base anterior a la nueva: se sigue sin salto. Si la anterior ya no
-                    // está, se parte de lo que se ve ahora.
-                    RebaseBuffer(onWorld ? null : frame);
-                    break;
+                buffer.Clear();
+                clock.Reset(Math.Min(next.Time, Target())); // antes de la muestra se ve la muestra: sin espera
             }
-            AddSample(next);
+            AddSample(next, frame, onWorld);
 
             applied = next;
             appliedFrame = frame;
             appliedOnWorld = onWorld;
-            if (change == SnapshotChange.Teleport) Place(next.Position, next.Rotation);
+            if (change == SnapshotChange.Teleport) Show(buffer[buffer.Count - 1]);
         }
 
         void Follow()
@@ -215,9 +221,9 @@ namespace ANDES.Player
                 if (!TryResolveFrame(applied.Base, out appliedFrame, out appliedOnWorld)) return;
                 waitingForBase = false;
                 buffer.Clear();
-                AddSample(applied);
+                AddSample(applied, appliedFrame, appliedOnWorld);
                 clock.Reset(Math.Min(applied.Time, Target()));
-                Place(applied.Position, applied.Rotation);
+                Show(buffer[0]);
                 return;
             }
 
@@ -228,45 +234,75 @@ namespace ANDES.Player
             double renderTime = clock.Advance(Time.deltaTime, target, buffer.NewestTime, tuning.Rates);
             RenderTimeNow = renderTime;
 
-            buffer.Sample(renderTime, out Vector3 localPosition, out Quaternion localRotation);
+            buffer.Segment(renderTime, out PoseSample from, out PoseSample to, out float t);
             buffer.DropBefore(renderTime);
-            Place(localPosition, localRotation);
+
+            // Una base que ya no existe (despawn): de la anterior se pasa a la nueva; si es la nueva, a esperar.
+            if (!Alive(to))
+            {
+                waitingForBase = true;
+                return;
+            }
+            if (!Alive(from))
+            {
+                from = to;
+                t = 0f;
+            }
+
+            if (PoseSample.SameBase(from, to))
+            {
+                ChangingBase = false;
+                ShowBase(to, from.State); // el estado de la pose de la que viene; en la siguiente, el suyo
+                Place(Vector3.LerpUnclamped(from.Position, to.Position, t),
+                      Quaternion.SlerpUnclamped(from.Rotation, to.Rotation, t));
+                return;
+            }
+
+            // Paso de una base a otra (agarrarse, caer sobre la losa): las dos poses a mundo, cada una con su base tal
+            // como está ahora, y se interpola ahí. Ya cuenta como la base nueva; el estado cambia al llegar.
+            ChangingBase = true;
+            ClimbSpace.ToWorld(Frame(from), from.Position, from.Rotation, out Vector3 a, out Quaternion aRotation);
+            ClimbSpace.ToWorld(Frame(to), to.Position, to.Rotation, out Vector3 b, out Quaternion bRotation);
+            ShowBase(to, from.State);
+            transform.SetPositionAndRotation(Vector3.LerpUnclamped(a, b, t),
+                                             Quaternion.SlerpUnclamped(aRotation, bRotation, t));
         }
 
         // Lo que se debería mostrar ahora: la hora del servidor menos el retraso medido y el margen del búfer.
         double Target() => NetworkManager.ServerTime.Time - Math.Max(lag.Seconds, 0.0) - tuning.interpolationMargin;
 
-        void AddSample(in ClimbSnapshot snapshot)
+        void AddSample(in ClimbSnapshot snapshot, Transform frame, bool onWorld)
         {
             double sendInterval = 1.0 / NetworkManager.NetworkConfig.TickRate;
-            buffer.Add(new PoseSample(snapshot.Time, snapshot.Position, snapshot.Rotation), sendInterval,
-                       sendInterval * tuning.idleGapSends);
+            buffer.Add(new PoseSample(snapshot.Time, snapshot.Position, snapshot.Rotation, frame, onWorld, snapshot.State),
+                       sendInterval, sendInterval * tuning.idleGapSends);
         }
 
-        // Cambio de base: cada pose pendiente pasa de la base anterior (con su pose de ahora) a la nueva.
-        void RebaseBuffer(Transform newFrame)
+        static bool Alive(in PoseSample sample) => sample.OnWorld || sample.Frame != null;
+
+        static Transform Frame(in PoseSample sample) => sample.OnWorld ? null : sample.Frame;
+
+        // Muestra una pose tal cual (teletransporte, base recién encontrada).
+        void Show(in PoseSample sample)
         {
-            Transform oldFrame = appliedOnWorld ? null : appliedFrame;
-            if (!appliedOnWorld && oldFrame == null)
-            {
-                // La base anterior ya no está: se parte de lo que se ve.
-                ClimbSpace.ToLocal(newFrame, transform.position, transform.rotation, out Vector3 p, out Quaternion r);
-                buffer.Clear();
-                buffer.Add(new PoseSample(clock.Time, p, r), 0.0, double.PositiveInfinity);
-                return;
-            }
-            buffer.Convert(sample =>
-            {
-                ClimbSpace.ToWorld(oldFrame, sample.Position, sample.Rotation, out Vector3 world, out Quaternion worldRotation);
-                ClimbSpace.ToLocal(newFrame, world, worldRotation, out Vector3 local, out Quaternion localRotation);
-                return new PoseSample(sample.Time, local, localRotation);
-            });
+            ChangingBase = false;
+            ShowBase(sample, sample.State);
+            Place(sample.Position, sample.Rotation);
         }
 
-        // Pose local de la base actual → mundo.
+        void ShowBase(in PoseSample sample, ClimberState state)
+        {
+            shownFrame = Frame(sample);
+            shownOnWorld = sample.OnWorld;
+            shownState = state;
+            // Como el dueño: escalando o en un salto en la pared no lleva CharacterController.
+            body.enabled = !ClimberTransitions.IsAttached(state);
+        }
+
+        // Pose local de la base que se muestra → mundo.
         void Place(Vector3 localPosition, Quaternion localRotation)
         {
-            ClimbSpace.ToWorld(appliedOnWorld ? null : appliedFrame, localPosition, localRotation,
+            ClimbSpace.ToWorld(shownOnWorld ? null : shownFrame, localPosition, localRotation,
                                out Vector3 position, out Quaternion rotation);
             transform.SetPositionAndRotation(position, rotation);
         }

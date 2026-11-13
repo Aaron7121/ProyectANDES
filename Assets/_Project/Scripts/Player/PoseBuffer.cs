@@ -4,24 +4,45 @@ using UnityEngine;
 
 namespace ANDES.Player
 {
-    /// <summary>Una pose del dueño en el espacio de su base, con la hora del servidor en que la produjo.</summary>
+    /// <summary>
+    /// Una pose del dueño en el espacio de su base, con la hora del servidor en que la produjo. La base y el estado viajan
+    /// con la pose: la copia cambia de base y de estado cuando su pose llega ahí, no cuando llega el mensaje (si no, iría
+    /// unos 100 ms por delante de lo que se ve; corrida del 12 nov 2026, comentario en #56).
+    /// </summary>
     public struct PoseSample
     {
         public double Time;
         public Vector3 Position;
         public Quaternion Rotation;
 
+        /// <summary>Base de la pose: la superficie, o mundo con <see cref="OnWorld"/>.</summary>
+        public Transform Frame;
+        public bool OnWorld;
+        public ClimberState State;
+
+        /// <summary>Pose en mundo, sin estado (pruebas y casos sin base).</summary>
         public PoseSample(double time, Vector3 position, Quaternion rotation)
+            : this(time, position, rotation, null, true, default) { }
+
+        public PoseSample(double time, Vector3 position, Quaternion rotation, Transform frame, bool onWorld,
+                          ClimberState state)
         {
             Time = time;
             Position = position;
             Rotation = rotation;
+            Frame = onWorld ? null : frame;
+            OnWorld = onWorld;
+            State = state;
         }
+
+        /// <summary>Misma base (mundo o la misma superficie).</summary>
+        public static bool SameBase(in PoseSample a, in PoseSample b) =>
+            a.OnWorld == b.OnWorld && (a.OnWorld || ReferenceEquals(a.Frame, b.Frame));
     }
 
     /// <summary>
     /// Búfer de interpolación de un compañero (S2-4, issue #56): las poses que envió su dueño, ordenadas por la hora en que
-    /// las produjo (no por la de llegada), en el espacio de una sola base. Sustituye a los interpoladores de NGO, que con
+    /// las produjo (no por la de llegada), cada una en el espacio de su base. Sustituye a los interpoladores de NGO, que con
     /// el búfer vacío congelaban la copia y luego la hacían saltar (línea base del 12 nov 2026, comentario en #56).
     /// Precedente: la <i>snapshot interpolation</i> de Glenn Fiedler y el <c>cl_interp</c> de Source.
     /// </summary>
@@ -62,40 +83,59 @@ namespace ANDES.Player
                 if (sample.Time <= last.Time) return false;
                 double holdAt = sample.Time - sendInterval;
                 if (sample.Time - last.Time > idleGap && holdAt > last.Time)
-                    samples.Add(new PoseSample(holdAt, last.Position, last.Rotation));
+                {
+                    PoseSample hold = last; // la misma pose, base y estado
+                    hold.Time = holdAt;
+                    samples.Add(hold);
+                }
             }
             samples.Add(sample);
             while (samples.Count > capacity) samples.RemoveAt(0);
             return true;
         }
 
-        /// <summary>Pose en <paramref name="time"/>: interpolada entre las dos muestras que la rodean; antes de la primera,
-        /// la primera; después de la última, la última (se espera, no se inventa).</summary>
-        public void Sample(double time, out Vector3 position, out Quaternion rotation)
+        /// <summary>
+        /// Las dos muestras que rodean <paramref name="time"/> y la fracción entre ellas. Antes de la primera, la primera
+        /// dos veces; después de la última, la última dos veces (se espera, no se inventa). False si está vacío.
+        /// </summary>
+        public bool Segment(double time, out PoseSample from, out PoseSample to, out float t)
         {
+            t = 0f;
             if (samples.Count == 0)
             {
-                position = Vector3.zero;
-                rotation = Quaternion.identity;
-                return;
+                from = to = default;
+                return false;
             }
             if (time <= samples[0].Time)
             {
-                position = samples[0].Position;
-                rotation = samples[0].Rotation;
-                return;
+                from = to = samples[0];
+                return true;
             }
             for (int i = 0; i < samples.Count - 1; i++)
             {
                 PoseSample a = samples[i], b = samples[i + 1];
                 if (time >= b.Time) continue;
-                float t = (float)((time - a.Time) / (b.Time - a.Time));
-                position = Vector3.LerpUnclamped(a.Position, b.Position, t);
-                rotation = Quaternion.SlerpUnclamped(a.Rotation, b.Rotation, t);
+                from = a;
+                to = b;
+                t = (float)((time - a.Time) / (b.Time - a.Time));
+                return true;
+            }
+            from = to = samples[^1];
+            return true;
+        }
+
+        /// <summary>Pose en <paramref name="time"/>, interpolada en el espacio de las muestras (que tengan la misma base).
+        /// </summary>
+        public void Sample(double time, out Vector3 position, out Quaternion rotation)
+        {
+            if (!Segment(time, out PoseSample a, out PoseSample b, out float t))
+            {
+                position = Vector3.zero;
+                rotation = Quaternion.identity;
                 return;
             }
-            position = samples[^1].Position;
-            rotation = samples[^1].Rotation;
+            position = Vector3.LerpUnclamped(a.Position, b.Position, t);
+            rotation = Quaternion.SlerpUnclamped(a.Rotation, b.Rotation, t);
         }
 
         /// <summary>
@@ -121,13 +161,9 @@ namespace ANDES.Player
             while (samples.Count > 2 && samples[1].Time <= time) samples.RemoveAt(0);
         }
 
-        /// <summary>Pasa todas las muestras a otro espacio (cambio de base: de la anterior a la nueva).</summary>
-        public void Convert(Func<PoseSample, PoseSample> convert)
-        {
-            for (int i = 0; i < samples.Count; i++) samples[i] = convert(samples[i]);
-        }
-
+        // Quieto de verdad: misma base y misma pose en ella (un cambio de base nunca es un tramo quieto).
         static bool SamePose(in PoseSample a, in PoseSample b) =>
+            PoseSample.SameBase(a, b) &&
             (a.Position - b.Position).sqrMagnitude < SamePositionSqr &&
             Quaternion.Angle(a.Rotation, b.Rotation) < SameRotationDegrees;
     }

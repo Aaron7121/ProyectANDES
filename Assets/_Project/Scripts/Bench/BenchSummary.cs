@@ -25,7 +25,8 @@ namespace ANDES.Bench
         /// <see cref="BenchCriteria.UnresolvedBaseSeconds"/>.</summary>
         public int gripLossesObserved;
 
-        /// <summary>Peor frame: desplazamiento dividido por el umbral de tirón (más de 1 = tirón).</summary>
+        /// <summary>Peor frame que se puede achacar a la red: desplazamiento dividido por el umbral de tirón (más de 1 =
+        /// tirón), sin los frames de causa Dueño u Otra.</summary>
         public float worstRatio;
 
         public float Minutes => seconds / 60f;

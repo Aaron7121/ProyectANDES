@@ -94,15 +94,74 @@ namespace ANDES.Tests
             Assert.AreEqual(5.5f, p.x, 1e-4f);
         }
 
+        // Una pose en una base que no es el mundo (la referencia basta: el búfer no la usa para convertir).
+        static PoseSample OnBase(double time, float x, Transform frame, ClimberState state) =>
+            new(time, new Vector3(x, 0f, 0f), Quaternion.identity, frame, onWorld: false, state);
+
         [Test]
-        public void CambioDeBase_ConvierteTodo()
+        public void EstadoYBase_LleganConLaPose()
         {
-            var buffer = new PoseBuffer();
-            buffer.Add(At(1.0, 1f), Send, IdleGap);
-            buffer.Add(At(1.03, 2f), Send, IdleGap);
-            buffer.Convert(s => new PoseSample(s.Time, s.Position + Vector3.up * 10f, s.Rotation));
-            buffer.Sample(1.0, out Vector3 p, out _);
-            Assert.AreEqual(new Vector3(1f, 10f, 0f), p);
+            // Cae en mundo y a 1,03 ya está de pie sobre la losa: hasta llegar ahí, la copia sigue cayendo en mundo.
+            var losa = new GameObject("Losa").transform;
+            try
+            {
+                var buffer = new PoseBuffer();
+                buffer.Add(new PoseSample(1.0, Vector3.zero, Quaternion.identity, null, true, ClimberState.Fall), Send,
+                           IdleGap);
+                buffer.Add(OnBase(1.03, 1f, losa, ClimberState.Rest), Send, IdleGap);
+
+                Assert.IsTrue(buffer.Segment(1.01, out PoseSample from, out PoseSample to, out float t));
+                Assert.AreEqual(ClimberState.Fall, from.State);
+                Assert.IsTrue(from.OnWorld);
+                Assert.AreSame(losa, to.Frame);
+                Assert.IsFalse(PoseSample.SameBase(from, to), "el tramo cruza de una base a otra");
+                Assert.AreEqual(1f / 3f, t, 1e-4f);
+
+                buffer.Segment(1.05, out from, out to, out _);
+                Assert.AreEqual(ClimberState.Rest, from.State, "al llegar, ya de pie");
+                Assert.AreSame(losa, from.Frame);
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(losa.gameObject);
+            }
+        }
+
+        [Test]
+        public void MismaPoseEnOtraBase_NoEsUnTramoQuieto()
+        {
+            var losa = new GameObject("Losa").transform;
+            try
+            {
+                var buffer = new PoseBuffer();
+                buffer.Add(At(1.0, 0f), Send, IdleGap);
+                buffer.Add(OnBase(1.03, 0f, losa, ClimberState.Rest), Send, IdleGap);
+                Assert.AreEqual(1.01, buffer.SkipStill(1.01, 10.0), 1e-9, "el paso de base no se salta");
+                Assert.IsFalse(PoseSample.SameBase(buffer[0], buffer[1]));
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(losa.gameObject);
+            }
+        }
+
+        [Test]
+        public void TrasUnRatoQuieto_LaEsperaConservaBaseYEstado()
+        {
+            var pared = new GameObject("Pared").transform;
+            try
+            {
+                var buffer = new PoseBuffer();
+                buffer.Add(OnBase(1.0, 0f, pared, ClimberState.Climb), Send, IdleGap);
+                buffer.Add(OnBase(4.0, 0.05f, pared, ClimberState.Climb), Send, IdleGap);
+                Assert.AreEqual(3, buffer.Count);
+                Assert.AreSame(pared, buffer[1].Frame);
+                Assert.AreEqual(ClimberState.Climb, buffer[1].State);
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(pared.gameObject);
+            }
         }
 
         [Test]
