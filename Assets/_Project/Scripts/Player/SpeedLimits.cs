@@ -25,7 +25,9 @@ namespace ANDES.Player
             float ground = new Vector2(run, movement.groundSnapSpeed).magnitude;
             float air = Mathf.Max(run, climb.backJumpChargedAwaySpeed, climb.releasePushSpeed);
             float fall = new Vector2(air, Mathf.Max(movement.maxFallSpeed, climb.backJumpUpSpeed)).magnitude;
-            return new SpeedLimits(climb.climbSpeed, climb.wallJumpSpeed, ground, fall);
+            // wallJumpSpeed es la media: el salto sale al doble y frena hasta parar (WallJumpFlight). Con la media, el
+            // arranque de cada salto contaba como tirón (corrida por Relay del 14 nov 2026, issue #57).
+            return new SpeedLimits(climb.climbSpeed, 2f * climb.wallJumpSpeed, ground, fall);
         }
 
         public float For(ClimberState state) => state switch

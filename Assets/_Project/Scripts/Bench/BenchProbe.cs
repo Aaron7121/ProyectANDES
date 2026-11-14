@@ -37,6 +37,7 @@ namespace ANDES.Bench
             public byte Teleport;
             public ClimberState State;
             public double RenderTime;
+            public bool ChangingBase;
 
             // Épocas de los datos del dueño: cambian con la base o con un teletransporte.
             public int Epoch;
@@ -244,8 +245,10 @@ namespace ANDES.Bench
             }
 
             // El paso de una base a otra (un envío, al agarrarse o caer sobre la losa) no tiene un espacio común en que
-            // medir: se excluye, como el cambio de base en el propio frame.
-            bool changingBase = remote && sync.ChangingBase;
+            // medir: se excluye, como el cambio de base en el propio frame. También el primer frame después: parte de la
+            // pose a medio paso y recorre lo que le quedaba (los 13 «tirones de red» del anfitrión en la corrida por
+            // Relay del 14 nov 2026, issue #57, eran todos ese frame).
+            bool changingBase = remote && (sync.ChangingBase || t.ChangingBase);
             bool continuous = t.HasSample && resolved && frame == t.Frame && teleport == t.Teleport && hasLimits &&
                               !changingBase;
             if (stats != null && resolved) stats.seconds += dt;
@@ -295,6 +298,7 @@ namespace ANDES.Bench
             t.Teleport = teleport;
             t.State = state;
             t.RenderTime = sync.RenderTimeNow;
+            t.ChangingBase = remote && sync.ChangingBase;
         }
 
         PairSummary Stats(Track t)
