@@ -243,7 +243,11 @@ namespace ANDES.Bench
                 }
             }
 
-            bool continuous = t.HasSample && resolved && frame == t.Frame && teleport == t.Teleport && hasLimits;
+            // El paso de una base a otra (un envío, al agarrarse o caer sobre la losa) no tiene un espacio común en que
+            // medir: se excluye, como el cambio de base en el propio frame.
+            bool changingBase = remote && sync.ChangingBase;
+            bool continuous = t.HasSample && resolved && frame == t.Frame && teleport == t.Teleport && hasLimits &&
+                              !changingBase;
             if (stats != null && resolved) stats.seconds += dt;
 
             if (continuous)
@@ -265,7 +269,9 @@ namespace ANDES.Bench
                 if (stats != null)
                 {
                     stats.frames++;
-                    if (ratio > stats.worstRatio) stats.worstRatio = ratio;
+                    // Peor frame que se puede achacar a la red: ni los saltos del dueño ni los atascos de esta máquina.
+                    if ((cause is JerkCause.None or JerkCause.Network) && ratio > stats.worstRatio)
+                        stats.worstRatio = ratio;
                     switch (cause)
                     {
                         case JerkCause.Network: stats.jerksNetwork++; break;
@@ -279,7 +285,8 @@ namespace ANDES.Bench
             else if (stats != null)
             {
                 stats.excludedFrames++;
-                WriteRow(t, remote, dt, state, frame, local, default, 0f, resolved ? "excluded" : "unresolved");
+                WriteRow(t, remote, dt, state, frame, local, default, 0f,
+                         !resolved ? "unresolved" : changingBase ? "rebase" : "excluded");
             }
 
             t.HasSample = resolved;
@@ -350,7 +357,8 @@ namespace ANDES.Bench
             t.HasSnapshot = true;
             t.LastBase = snapshot.Base;
             t.LastTeleport = snapshot.TeleportCount;
-            t.Source.Add(snapshot.Time, snapshot.Position, t.Epoch);
+            // Con el mismo hueco que el búfer de la copia: tras un rato quieto, el salto cabe en el último envío.
+            t.Source.Add(snapshot.Time, snapshot.Position, t.Epoch, t.Sync.SendInterval, t.Sync.IdleGapSeconds);
         }
 
         float MeasureRtt()

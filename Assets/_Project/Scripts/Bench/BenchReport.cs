@@ -84,7 +84,8 @@ namespace ANDES.Bench
             sb.AppendLine();
             sb.AppendLine("Red: el dueño se movió suave y la copia saltó. Dueño: el salto ya venía en sus datos (agarrarse, " +
                           "doblar una esquina; lo suaviza la capa visual). Otra: esta máquina se atascó ese frame. " +
-                          "Peor frame: desplazamiento entre el umbral de tirón.");
+                          "Peor frame: desplazamiento entre el umbral de tirón, sin contar los saltos del dueño ni los " +
+                          "atascos. No se mide el paso de una base a otra (un envío al agarrarse o caer sobre la losa).");
             sb.AppendLine();
 
             sb.AppendLine("## Por instancia");
