@@ -90,6 +90,12 @@ namespace ANDES.Player
         /// <summary>Hora del servidor que se mostró en el último frame (solo en las copias de los demás).</summary>
         public double RenderTimeNow { get; private set; }
 
+        /// <summary>Segundos entre envíos del dueño (un tick de red).</summary>
+        public double SendInterval => 1.0 / NetworkManager.NetworkConfig.TickRate;
+
+        /// <summary>Hueco entre dos poses a partir del cual el dueño estuvo quieto (no envía si no cambia).</summary>
+        public double IdleGapSeconds => SendInterval * tuning.idleGapSends;
+
         /// <summary>Cada snapshot del dueño que llega a esta copia (no en el dueño).</summary>
         public event Action<ClimbSnapshot> SnapshotReceived;
 
@@ -273,9 +279,8 @@ namespace ANDES.Player
 
         void AddSample(in ClimbSnapshot snapshot, Transform frame, bool onWorld)
         {
-            double sendInterval = 1.0 / NetworkManager.NetworkConfig.TickRate;
             buffer.Add(new PoseSample(snapshot.Time, snapshot.Position, snapshot.Rotation, frame, onWorld, snapshot.State),
-                       sendInterval, sendInterval * tuning.idleGapSends);
+                       SendInterval, IdleGapSeconds);
         }
 
         static bool Alive(in PoseSample sample) => sample.OnWorld || sample.Frame != null;

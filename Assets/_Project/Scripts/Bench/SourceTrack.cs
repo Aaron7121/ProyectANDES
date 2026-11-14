@@ -27,10 +27,24 @@ namespace ANDES.Bench
 
         public void Clear() => count = 0;
 
-        /// <summary>Añade una pose. Las que no son más nuevas que la última se ignoran.</summary>
-        public void Add(double time, Vector3 position, int epoch)
+        /// <summary>
+        /// Añade una pose. Las que no son más nuevas que la última se ignoran. El dueño no envía mientras está quieto: si
+        /// en la misma época pasa más de <paramref name="idleGap"/> desde la anterior, antes se añade la pose anterior un
+        /// <paramref name="sendInterval"/> antes de la nueva (como el búfer de la copia). Si no, un salto al coronar tras
+        /// colgar quieto en el borde se repartiría entre todo el rato quieto y no contaría como del dueño (corrida del
+        /// 13 nov 2026).
+        /// </summary>
+        public void Add(double time, Vector3 position, int epoch, double sendInterval = 0.0,
+                        double idleGap = double.PositiveInfinity)
         {
             if (count > 0 && time <= times[head]) return;
+            if (count > 0 && epochs[head] == epoch && time - times[head] > idleGap && time - sendInterval > times[head])
+                Push(time - sendInterval, positions[head], epoch);
+            Push(time, position, epoch);
+        }
+
+        void Push(double time, Vector3 position, int epoch)
+        {
             head = count == 0 ? 0 : (head + 1) % times.Length;
             times[head] = time;
             positions[head] = position;

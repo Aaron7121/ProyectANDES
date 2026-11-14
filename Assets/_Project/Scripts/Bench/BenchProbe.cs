@@ -357,7 +357,8 @@ namespace ANDES.Bench
             t.HasSnapshot = true;
             t.LastBase = snapshot.Base;
             t.LastTeleport = snapshot.TeleportCount;
-            t.Source.Add(snapshot.Time, snapshot.Position, t.Epoch);
+            // Con el mismo hueco que el búfer de la copia: tras un rato quieto, el salto cabe en el último envío.
+            t.Source.Add(snapshot.Time, snapshot.Position, t.Epoch, t.Sync.SendInterval, t.Sync.IdleGapSeconds);
         }
 
         float MeasureRtt()

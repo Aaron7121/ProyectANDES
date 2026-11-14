@@ -151,6 +151,27 @@ namespace ANDES.Tests
         {
             Assert.AreEqual(0f, new SourceTrack().MaxSpeed(0.0, 10.0));
         }
+
+        [Test]
+        public void TrasUnRatoQuieto_ElSaltoCabeEnUnEnvio()
+        {
+            // Cuelga quieto en el borde (no envía) y a los 1,5 s corona: 1,35 m de golpe (corrida del 13 nov 2026).
+            const double send = 1.0 / 30.0;
+            var track = new SourceTrack();
+            track.Add(1.0, Vector3.zero, 1, send, 2 * send);
+            track.Add(2.5, new Vector3(1.35f, 0f, 0f), 1, send, 2 * send);
+            Assert.AreEqual(1.35f / send, track.MaxSpeed(2.4, 2.5), 0.01f, "del dueño, no de la red");
+        }
+
+        [Test]
+        public void EnviosSeguidos_NoMetenEspera()
+        {
+            const double send = 1.0 / 30.0;
+            var track = new SourceTrack();
+            track.Add(1.0, Vector3.zero, 1, send, 2 * send);
+            track.Add(1.05, new Vector3(0.05f, 0f, 0f), 1, send, 2 * send);
+            Assert.AreEqual(2, track.Count);
+        }
     }
 
     /// <summary>S2-2 (issue #55): el veredicto de una corrida contra el criterio del hito.</summary>
