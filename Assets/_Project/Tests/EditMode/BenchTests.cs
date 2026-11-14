@@ -82,7 +82,8 @@ namespace ANDES.Tests
             {
                 SpeedLimits limits = SpeedLimits.From(movement, climb);
                 Assert.AreEqual(climb.climbSpeed, limits.For(ClimberState.Climb));
-                Assert.AreEqual(climb.wallJumpSpeed, limits.For(ClimberState.WallJump));
+                // El salto en la pared sale al doble de su media (WallJumpFlight).
+                Assert.AreEqual(2f * climb.wallJumpSpeed, limits.For(ClimberState.WallJump));
                 Assert.GreaterOrEqual(limits.For(ClimberState.Walk), movement.sprintSpeed);
                 Assert.AreEqual(limits.For(ClimberState.Walk), limits.For(ClimberState.Rest));
                 Assert.GreaterOrEqual(limits.For(ClimberState.Fall), movement.maxFallSpeed);

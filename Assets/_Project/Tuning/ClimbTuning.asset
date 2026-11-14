@@ -24,7 +24,7 @@ MonoBehaviour:
   surfaceOffset: 0.45
   surfaceLayers:
     serializedVersion: 2
-    m_Bits: 4294967291
+    m_Bits: 51
   regrabDelay: 0.3
   releasePushSpeed: 2
   climbSpeed: 1.5

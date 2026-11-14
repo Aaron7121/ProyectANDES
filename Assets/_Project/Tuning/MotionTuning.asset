@@ -18,7 +18,7 @@ MonoBehaviour:
   period: 26
   yawAmplitude: 90
   yawPeriod: 12
-  pitchAmplitude: 20
+  pitchAmplitude: 50
   pitchPeriod: 10
   rollAmplitude: 10
   rollPeriod: 8
@@ -26,5 +26,5 @@ MonoBehaviour:
   maxLinearAcceleration: 1
   maxAngularSpeed: 50
   maxAngularAcceleration: 30
-  maxTilt: 30
+  maxTilt: 60
   blendSeconds: 2

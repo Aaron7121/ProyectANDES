@@ -22,12 +22,13 @@ MonoBehaviour:
   gravity: 20
   maxFallSpeed: 30
   airAcceleration: 12
+  inheritBaseVelocity: 1
   coyoteTime: 0.12
   jumpBufferTime: 0.12
-  cameraDistance: 5
+  cameraDistance: 5.58
   cameraTargetHeight: 1.5
   cameraPositionDamping: {x: 0.1, y: 0.3, z: 0.1}
-  fieldOfView: 60
+  fieldOfView: 67
   pitchRange: {x: -20, y: 70}
   mouseSensitivity: 0.12
   stickSensitivity: 180
