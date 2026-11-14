@@ -25,6 +25,8 @@ namespace ANDES.Sandbox
         const string PrefabListPath = "Assets/DefaultNetworkPrefabs.asset";
         const string ManualMenu = "ANDES/Banco de red/Conexión manual (2 PCs)";
         const string BuildPath = "Builds/Banco/ANDES-Banco.exe"; // Builds/ está en .gitignore
+        const string MovingScenePath = "Assets/_Project/Sandbox/Scenes/Sandbox_Moving.unity";
+        const string MovingBuildPath = "Builds/BancoMovil/ANDES-BancoMovil.exe";
 
         // Valor inicial del preset; el que manda es el del asset. El simulador retrasa lo que el cliente envía y lo que
         // recibe (ApplyMode.AllPackets de UTP), así que 50 ms por paquete dan unos 100 ms de RTT.
@@ -102,19 +104,26 @@ namespace ANDES.Sandbox
         // Build de desarrollo solo con la escena del banco, tal como está guardada en disco, sin cambiar la lista de
         // escenas del proyecto. En una build el banco siempre arranca con la conexión manual.
         [MenuItem("ANDES/Banco de red/Compilar build para 2 PCs (Windows)")]
-        static void BuildBench()
+        static void BuildBench() => Build(ScenePath, BuildPath);
+
+        // La del hito del S2 (issue #57): la plataforma móvil, donde la sonda de S2-2 mide sola. Cada PC escribe sus
+        // informes en BenchRuns/, junto al .exe.
+        [MenuItem("ANDES/Banco de red/Compilar build de plataforma móvil para 2 PCs (Windows)")]
+        static void BuildMoving() => Build(MovingScenePath, MovingBuildPath);
+
+        static void Build(string scenePath, string buildPath)
         {
-            if (!File.Exists(ScenePath))
+            if (!File.Exists(scenePath))
             {
-                EditorUtility.DisplayDialog("Banco de red", $"No existe {ScenePath}. Créala primero.", "Vale");
+                EditorUtility.DisplayDialog("Banco de red", $"No existe {scenePath}. Créala primero.", "Vale");
                 return;
             }
             if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
 
             var options = new BuildPlayerOptions
             {
-                scenes = new[] { ScenePath },
-                locationPathName = BuildPath,
+                scenes = new[] { scenePath },
+                locationPathName = buildPath,
                 target = BuildTarget.StandaloneWindows64,
                 options = BuildOptions.Development,
             };
@@ -125,8 +134,8 @@ namespace ANDES.Sandbox
                 return;
             }
 
-            Debug.Log($"[Banco] Build lista en {BuildPath}. Copia la carpeta entera al otro PC.");
-            EditorUtility.RevealInFinder(BuildPath);
+            Debug.Log($"[Banco] Build lista en {buildPath}. Copia la carpeta entera al otro PC.");
+            EditorUtility.RevealInFinder(buildPath);
         }
 
         static NetworkSimulatorPresetAsset LoadOrCreatePreset()

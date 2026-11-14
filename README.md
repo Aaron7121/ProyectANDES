@@ -75,6 +75,9 @@ simulada:
 
 1. En tu PC, con la escena del banco guardada (con la pared dentro): **ANDES › Banco de red › Compilar build para 2 PCs
    (Windows)**. Sale en `Builds/Banco/` (ignorada por Git). Copia la carpeta entera al otro PC.
+   Para el hito del S2 (#57), **Compilar build de plataforma móvil para 2 PCs (Windows)**: compila `Sandbox_Moving`
+   en `Builds/BancoMovil/`. La sonda de S2-2 mide sola en cada PC y deja los informes en `BenchRuns/`, junto al `.exe`.
+   La build se hace con los `.asset` de `Tuning/` tal como están en disco.
 2. Abre `ANDES-Banco.exe` en los dos. Uno crea la partida y el otro se une:
    - **Red local** (misma red o cable): el anfitrión pulsa *Crear partida* y le dice al otro una de «Mis direcciones»;
      el otro la escribe y pulsa *Unirse*. Windows pedirá permiso de cortafuegos al anfitrión la primera vez: acéptalo
