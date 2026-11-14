@@ -108,7 +108,13 @@ namespace ANDES.Player
 
         public override void OnNetworkSpawn()
         {
-            if (IsOwner) return;
+            if (IsOwner)
+            {
+                // El escalador propio de un cliente aparece tras el ajuste inicial de la hora (ConnectionApproved): desde
+                // aquí la hora del servidor no salta por un mensaje tardío (issue #57). Vale para todo lo que la usa.
+                if (!IsServer) tuning.ApplyClock(NetworkManager.NetworkTimeSystem);
+                return;
+            }
             pose.OnValueChanged += OnPoseChanged;
             Receive(pose.Value, live: false); // puede ser antiguo (el dueño estaba quieto): no mide retraso
         }

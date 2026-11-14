@@ -1,3 +1,4 @@
+using Unity.Netcode;
 using UnityEngine;
 
 namespace ANDES.Player
@@ -41,6 +42,16 @@ namespace ANDES.Player
         [Tooltip("Segundos en que la capa visual absorbe un salto de pose (agarrarse, doblar una esquina). Solo cosmético.")]
         [Min(0.01f)] public float visualSmoothingSeconds = 0.1f;
 
+        [Header("Hora del servidor en el cliente (issue #57)")]
+        [Tooltip("Un desfase del reloj mayor que esto, en segundos, se corrige de golpe; uno menor, poco a poco. NGO trae " +
+                 "0,2 s: por Relay, cada mensaje de hora que llegaba más de 0,2 s tarde hacía saltar el reloj, y con él el " +
+                 "coloso y los compañeros (47 saltos en 4 min el 14 nov 2026). El mayor pico medido fue 1,05 s.")]
+        [Min(0.2f)] public float clockHardResetSeconds = 2f;
+
+        [Tooltip("Cuánto más rápido o más lento corre el reloj mientras corrige un desfase menor (0,01 = 1 %, 10 ms por " +
+                 "segundo; el de NGO). Más alto corrige antes, pero un mensaje suelto tardío mueve más el reloj.")]
+        [Range(0.001f, 0.1f)] public float clockAdjustmentRatio = 0.01f;
+
         public PlaybackRates Rates => new()
         {
             MaxRate = maxCatchUpRate,
@@ -48,5 +59,18 @@ namespace ANDES.Player
             CatchUpSeconds = catchUpSeconds,
             MaxBehindSeconds = maxBehindSeconds,
         };
+
+        /// <summary>
+        /// Ajusta la hora del servidor de un cliente para que un mensaje de hora suelto que llega tarde no la haga saltar.
+        /// De ella salen el coloso (animación determinista a partir de la hora, ADR-002) y el búfer de los compañeros.
+        /// Se aplica después del ajuste inicial de la conexión, que sigue siendo de golpe. No en el anfitrión: su hora no
+        /// se corrige.
+        /// </summary>
+        public void ApplyClock(NetworkTimeSystem time)
+        {
+            if (time == null) return;
+            time.HardResetThresholdSec = clockHardResetSeconds;
+            time.AdjustmentRatio = clockAdjustmentRatio;
+        }
     }
 }
