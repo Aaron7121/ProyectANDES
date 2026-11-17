@@ -4,8 +4,8 @@ using Unity.Netcode;
 namespace ANDES.Colossus
 {
     /// <summary>
-    /// Fases del coloso. En B1 (issue #67) solo hay reposo y pose de prueba; la máquina de estados del B3 (issue #69)
-    /// añade Calma, Despertar, Caos y Resolución. Los valores no se reordenan: viajan por la red.
+    /// Fases del coloso: reposo y pose de prueba (B1, issue #67) y caminata (B2, issue #68). La máquina de estados del B3
+    /// (issue #69) añade Calma, Despertar, Caos y Resolución. Los valores no se reordenan: viajan por la red.
     /// </summary>
     public enum ColossusPhase : byte
     {
@@ -14,6 +14,9 @@ namespace ANDES.Colossus
 
         /// <summary>Pose de prueba del B1: pasos en el sitio para escalar una pata que se mueve.</summary>
         TestPose = 1,
+
+        /// <summary>Caminata en circuito con pausas de reposo (B2, issue #68).</summary>
+        Walk = 2,
     }
 
     /// <summary>

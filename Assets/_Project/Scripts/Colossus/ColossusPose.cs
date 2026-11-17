@@ -33,6 +33,13 @@ namespace ANDES.Colossus
     public struct ColossusLevers
     {
         public float Hip, Knee, Neck, Head;
+
+        /// <summary>
+        /// Distancia horizontal del centro del coloso (origen de la raíz) al punto más lejano de cada grupo de huesos:
+        /// tronco (pelvis, columna y pecho, con las repisas), patas, y cuello con cabeza. Al girar en el circuito, cada
+        /// punto va más rápido cuanto más lejos está del centro (S3 · B2, issue #68).
+        /// </summary>
+        public float TrunkReach, LegReach, HeadReach;
     }
 
     /// <summary>
@@ -60,22 +67,59 @@ namespace ANDES.Colossus
             for (int i = 0; i < ColossusSkeleton.Count; i++) offsets[i] = Quaternion.identity;
             if (!p.Moving) return;
 
-            for (int leg = 0; leg < ColossusSkeleton.LegCount; leg++)
-            {
-                double phase = Phase(elapsed, p.StepPeriod, legPhase[leg]);
-                float s = (float)Math.Sin(phase), c = (float)Math.Cos(phase);
-                // Un giro positivo sobre X lleva hacia atrás el pie de una pata que cuelga. La pata avanza mientras el
-                // ángulo del muslo baja (cos > 0), y entonces la rodilla está más doblada: así el pie no arrastra.
-                float hip = -p.HipSwing * s;
-                float knee = p.KneeBend * 0.5f * (1f + c);
-                offsets[(int)ColossusSkeleton.Upper((ColossusLeg)leg)] = Quaternion.Euler(hip, 0f, 0f);
-                offsets[(int)ColossusSkeleton.Lower((ColossusLeg)leg)] = Quaternion.Euler(knee, 0f, 0f);
-            }
-
+            double cycles = p.StepPeriod > 0f ? elapsed / p.StepPeriod : 0.0;
+            SetLegs(offsets, cycles, p.HipSwing, p.KneeBend, 1f);
             offsets[(int)ColossusBone.Neck] =
                 Quaternion.Euler(p.NeckNod * (float)Math.Sin(Phase(elapsed, p.NeckPeriod, 0.0)), 0f, 0f);
             offsets[(int)ColossusBone.Head] =
                 Quaternion.Euler(p.HeadNod * (float)Math.Sin(Phase(elapsed, p.HeadPeriod, 0.25)), 0f, 0f);
+        }
+
+        /// <summary>
+        /// Caminata en circuito (S3 · B2, issue #68): dónde está el centro del coloso en el circuito, hacia dónde mira y
+        /// el giro de cada hueso, <paramref name="elapsed"/> segundos después del inicio del estado. Las patas siguen un
+        /// ciclo de paso ligado a la distancia recorrida (la «rueda de zancada»): si se detiene, el ciclo se detiene, y en
+        /// la pausa se apoyan en la pose de reposo mientras cuello y cabeza bajan. Posición y rumbo, en el espacio de la
+        /// raíz.
+        /// </summary>
+        public static ColossusWalkSample EvaluateWalk(in ColossusWalkParams p, ColossusCircuit circuit, double elapsed,
+            Quaternion[] offsets, out Vector3 position, out float yawDegrees)
+        {
+            if (offsets == null || offsets.Length < ColossusSkeleton.Count)
+                throw new ArgumentException($"Hacen falta {ColossusSkeleton.Count} giros.", nameof(offsets));
+            if (circuit == null) throw new ArgumentNullException(nameof(circuit));
+
+            ColossusWalkSample walk = ColossusWalk.Sample(p, circuit.Length, elapsed);
+            circuit.Sample(walk.Distance, out position, out yawDegrees);
+
+            for (int i = 0; i < ColossusSkeleton.Count; i++) offsets[i] = Quaternion.identity;
+            double cycles = p.StrideLength > 0f ? walk.Distance / p.StrideLength : 0.0;
+            SetLegs(offsets, cycles, p.HipSwing, p.KneeBend, 1f - walk.Rest);
+
+            // Cuello y cabeza: quietos al caminar; en la pausa bajan y respiran.
+            float neck = walk.Rest * (p.NeckLower + p.NeckNod * (float)Math.Sin(Phase(elapsed, p.NeckPeriod, 0.0)));
+            float head = walk.Rest * (p.HeadLower + p.HeadNod * (float)Math.Sin(Phase(elapsed, p.HeadPeriod, 0.25)));
+            offsets[(int)ColossusBone.Neck] = Quaternion.Euler(neck, 0f, 0f);
+            offsets[(int)ColossusBone.Head] = Quaternion.Euler(head, 0f, 0f);
+            return walk;
+        }
+
+        // Patas en paso lateral, a <paramref name="cycles"/> ciclos de paso del inicio, con la amplitud escalada por
+        // <paramref name="amount"/> (0, pose de reposo; 1, paso completo).
+        static void SetLegs(Quaternion[] offsets, double cycles, float hipSwing, float kneeBend, float amount)
+        {
+            for (int leg = 0; leg < ColossusSkeleton.LegCount; leg++)
+            {
+                double c0 = cycles + legPhase[leg];
+                double phase = TwoPi * (c0 - Math.Floor(c0));
+                float s = (float)Math.Sin(phase), c = (float)Math.Cos(phase);
+                // Un giro positivo sobre X lleva hacia atrás el pie de una pata que cuelga. La pata avanza mientras el
+                // ángulo del muslo baja (cos > 0), y entonces la rodilla está más doblada: así el pie no arrastra.
+                float hip = -hipSwing * s * amount;
+                float knee = kneeBend * 0.5f * (1f + c) * amount;
+                offsets[(int)ColossusSkeleton.Upper((ColossusLeg)leg)] = Quaternion.Euler(hip, 0f, 0f);
+                offsets[(int)ColossusSkeleton.Lower((ColossusLeg)leg)] = Quaternion.Euler(knee, 0f, 0f);
+            }
         }
 
         /// <summary>
