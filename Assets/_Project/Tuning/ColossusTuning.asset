@@ -1,0 +1,26 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a95ecc13f3c03ed419395d9089f6b396, type: 3}
+  m_Name: ColossusTuning
+  m_EditorClassIdentifier: ANDES.Colossus::ANDES.Colossus.ColossusTuning
+  testPose: 1
+  stepPeriod: 12
+  hipSwing: 15
+  kneeBend: 20
+  neckNod: 5
+  neckPeriod: 9
+  headNod: 6
+  headPeriod: 7
+  maxLinearSpeed: 1.5
+  maxLinearAcceleration: 1
+  maxAngularSpeed: 15
+  maxAngularAcceleration: 10
