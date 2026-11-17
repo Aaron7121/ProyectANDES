@@ -123,6 +123,27 @@ namespace ANDES.Colossus
         }
 
         /// <summary>
+        /// Primera hora (segundos desde el inicio del estado), desde <paramref name="elapsed"/>, en que la caminata no está
+        /// apoyando las patas ni levantando la cabeza: va andando, o está quieta en plena pausa. La Resolución (B3, issue
+        /// #69) solo empieza ahí: una transición pedida a mitad de una mezcla espera a que acabe.
+        /// </summary>
+        public static double SteadyFrom(in ColossusWalkParams p, double lapLength, double elapsed)
+        {
+            Segment(p, lapLength, out double length, out double ramp, out double cruise);
+            double settle = Math.Max(0f, p.SettleSeconds), hold = Math.Max(0f, p.HoldSeconds);
+            double pause = 2.0 * settle + hold;
+            double segment = pause + 2.0 * ramp + cruise;
+            double t = Math.Max(0.0, elapsed);
+            if (p.CruiseSpeed <= 0f || length <= 0.0 || segment <= 0.0) return t; // siempre en reposo
+
+            double start = Math.Floor(t / segment) * segment;
+            double tau = t - start;
+            if (tau > 0.0 && tau < settle) return start + settle; // apoyando: espera a la pausa quieta
+            if (tau > settle + hold && tau < pause) return start + pause; // levantando la cabeza: espera a que acabe
+            return t;
+        }
+
+        /// <summary>
         /// Aplica los topes del ADR-006 a la caminata: baja la velocidad de crucero y alarga arranque, frenada y apoyo
         /// hasta que el punto más lejano de cada grupo de huesos cumpla velocidad y aceleración, lineales y angulares. Las
         /// cotas suman lo que aporta cada movimiento (avance, giro del circuito, paso), así que son por lo alto.
@@ -225,7 +246,7 @@ namespace ANDES.Colossus
             cruise = (length - v * ramp) / v;
         }
 
-        static float SmoothStep(double x)
+        internal static float SmoothStep(double x)
         {
             x = Math.Min(1.0, Math.Max(0.0, x));
             return (float)(x * x * (3.0 - 2.0 * x));

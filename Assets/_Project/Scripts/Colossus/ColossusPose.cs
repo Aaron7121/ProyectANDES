@@ -40,6 +40,12 @@ namespace ANDES.Colossus
         /// punto va más rápido cuanto más lejos está del centro (S3 · B2, issue #68).
         /// </summary>
         public float TrunkReach, LegReach, HeadReach;
+
+        /// <summary>
+        /// Patas, para doblarlas al tumbarse (S3 · B3, issue #69): largo del muslo (de la cadera a la rodilla) y de la
+        /// pierna (de la rodilla a la planta de la pezuña), en la media de las cuatro.
+        /// </summary>
+        public float UpperLeg, LowerLeg;
     }
 
     /// <summary>
@@ -90,19 +96,38 @@ namespace ANDES.Colossus
             if (circuit == null) throw new ArgumentNullException(nameof(circuit));
 
             ColossusWalkSample walk = ColossusWalk.Sample(p, circuit.Length, elapsed);
-            circuit.Sample(walk.Distance, out position, out yawDegrees);
-
-            for (int i = 0; i < ColossusSkeleton.Count; i++) offsets[i] = Quaternion.identity;
-            double cycles = p.StrideLength > 0f ? walk.Distance / p.StrideLength : 0.0;
-            SetLegs(offsets, cycles, p.HipSwing, p.KneeBend, 1f - walk.Rest);
-
-            // Cuello y cabeza: quietos al caminar; en la pausa bajan y respiran.
-            float neck = walk.Rest * (p.NeckLower + p.NeckNod * (float)Math.Sin(Phase(elapsed, p.NeckPeriod, 0.0)));
-            float head = walk.Rest * (p.HeadLower + p.HeadNod * (float)Math.Sin(Phase(elapsed, p.HeadPeriod, 0.25)));
-            offsets[(int)ColossusBone.Neck] = Quaternion.Euler(neck, 0f, 0f);
-            offsets[(int)ColossusBone.Head] = Quaternion.Euler(head, 0f, 0f);
+            WalkPose(p, circuit, walk.Distance, walk.Rest, elapsed, offsets, out position, out yawDegrees);
             return walk;
         }
+
+        /// <summary>
+        /// Pose de la caminata con la distancia y el reposo dados, sin pasar por el horario: la usa la Resolución (B3) para
+        /// frenar y apoyar las patas desde donde iba. <paramref name="elapsed"/> lleva la respiración.
+        /// </summary>
+        internal static void WalkPose(in ColossusWalkParams p, ColossusCircuit circuit, double distance, float rest,
+            double elapsed, Quaternion[] offsets, out Vector3 position, out float yawDegrees)
+        {
+            circuit.Sample(distance, out position, out yawDegrees);
+
+            for (int i = 0; i < ColossusSkeleton.Count; i++) offsets[i] = Quaternion.identity;
+            double cycles = p.StrideLength > 0f ? distance / p.StrideLength : 0.0;
+            SetLegs(offsets, cycles, p.HipSwing, p.KneeBend, 1f - rest);
+
+            // Cuello y cabeza: quietos al caminar; en la pausa bajan y respiran.
+            float neck = rest * (p.NeckLower + NeckBreath(p, elapsed));
+            float head = rest * (p.HeadLower + HeadBreath(p, elapsed));
+            offsets[(int)ColossusBone.Neck] = Quaternion.Euler(neck, 0f, 0f);
+            offsets[(int)ColossusBone.Head] = Quaternion.Euler(head, 0f, 0f);
+        }
+
+        /// <summary>Cabeceo de la respiración del cuello, en grados, <paramref name="elapsed"/> segundos después del
+        /// inicio del estado (pausas del B2, Calma y transiciones del B3).</summary>
+        internal static float NeckBreath(in ColossusWalkParams p, double elapsed) =>
+            p.NeckNod * (float)Math.Sin(Phase(elapsed, p.NeckPeriod, 0.0));
+
+        /// <summary>Cabeceo de la respiración de la cabeza, un cuarto de ciclo por detrás del cuello.</summary>
+        internal static float HeadBreath(in ColossusWalkParams p, double elapsed) =>
+            p.HeadNod * (float)Math.Sin(Phase(elapsed, p.HeadPeriod, 0.25));
 
         // Patas en paso lateral, a <paramref name="cycles"/> ciclos de paso del inicio, con la amplitud escalada por
         // <paramref name="amount"/> (0, pose de reposo; 1, paso completo).
