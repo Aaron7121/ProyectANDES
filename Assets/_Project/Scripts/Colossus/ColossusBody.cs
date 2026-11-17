@@ -20,7 +20,7 @@ namespace ANDES.Colossus
     /// </summary>
     [DefaultExecutionOrder(-1000)]
     [DisallowMultipleComponent]
-    public class ColossusBody : NetworkBehaviour
+    public class ColossusBody : NetworkBehaviour, IMovingBase
     {
         [SerializeField, Tooltip("Ajustes de la pose, la caminata y los topes. Mismo asset en todas las máquinas; se lee " +
                                  "al arrancar, así que para probar otros valores hay que salir del Play y volver a entrar.")]
@@ -82,6 +82,16 @@ namespace ANDES.Colossus
         }
 
         public ColossusTuning Tuning => tuning;
+
+        public Transform Root => transform;
+
+        public bool IsMoving => State.Phase != ColossusPhase.Rest;
+
+        /// <summary>
+        /// El mismo tope para cualquier punto del coloso: <see cref="ColossusWalk.Limit"/> y <see cref="ColossusPose.Limit"/>
+        /// ya ajustan la caminata y la pose de prueba para que el punto más lejano de cada hueso lo cumpla.
+        /// </summary>
+        public float PointSpeedCap(Vector3 worldPoint) => tuning != null ? tuning.maxLinearSpeed : 0f;
 
         /// <summary>Transform del hueso.</summary>
         public Transform Bone(ColossusBone bone) => bones[(int)bone];

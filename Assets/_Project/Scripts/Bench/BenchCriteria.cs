@@ -48,5 +48,17 @@ namespace ANDES.Bench
         /// tramo antes de lo que se mostró: un tick a 30 Hz, lo que tarda el interpolador en reflejar un cambio.
         /// </summary>
         public const double OwnerSnapMarginSeconds = 1.0 / 30.0;
+
+        /// <summary>
+        /// Margen absoluto por frame, en metros, para no contar como salto de la superficie el ruido de una pieza que va
+        /// justo en su tope (S3 · C1, issue #64; el mismo centímetro que usaba MovingBody en el S2).
+        /// </summary>
+        public const float SurfaceJumpToleranceMeters = 0.01f;
+
+        /// <summary>
+        /// Margen absoluto por frame, en segundos, para no contar como salto de la hora el redondeo del reloj (S3 · C1,
+        /// issue #64).
+        /// </summary>
+        public const double ClockToleranceSeconds = 0.001;
     }
 }

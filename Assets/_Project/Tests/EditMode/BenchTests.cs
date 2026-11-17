@@ -266,6 +266,27 @@ namespace ANDES.Tests
         }
 
         [Test]
+        public void Informe_TraeCadaPiezaYLosSaltosDeLaHora()
+        {
+            // S3 · C1 (issue #64): el cliente vio saltar la hora y una pata por encima de su tope.
+            List<InstanceSummary> run = Run(0);
+            InstanceSummary client = run[1];
+            client.surfaceJumps = 2;
+            client.clockJumps = 3;
+            client.clockJumpMaxMs = 150f;
+            client.parts.Add(new SurfacePartSummary { part = "Colossus/Pelvis", cap = 1.5f, peakSpeed = 0.6f });
+            client.parts.Add(new SurfacePartSummary { part = "Colossus/LegFL", cap = 1.5f, peakSpeed = 1.8f, jumps = 2 });
+
+            string md = BenchReport.ToMarkdown(new[] { client }, 1);
+
+            StringAssert.Contains("| 2 | 3 (150) |", md);
+            StringAssert.Contains("| J1 | Colossus/LegFL | 1.5 | **1.8** | 2 |", md);
+            StringAssert.Contains("| J1 | Colossus/Pelvis | 1.5 | 0.6 | 0 |", md);
+            Assert.AreEqual(BenchVerdict.Pass, BenchReport.Evaluate(new[] { client }, 1),
+                            "los saltos de la superficie y de la hora se informan aparte: no cambian el criterio del hito");
+        }
+
+        [Test]
         public void Percentil_RangoMasCercano()
         {
             var values = new List<float> { 5f, 1f, 4f, 2f, 3f };

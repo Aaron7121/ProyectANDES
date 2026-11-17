@@ -64,7 +64,7 @@ namespace ANDES.Bench
                           $"tirón de red por minuto y compañero y {BenchCriteria.MaxNetworkGripLosses} agarres perdidos por red.");
             sb.AppendLine();
             if (first != null)
-                sb.AppendLine($"Latencia añadida en esta máquina {first.latencyMs} ms de RTT · superficie " +
+                sb.AppendLine($"Latencia añadida en esta máquina {first.latencyMs} ms de RTT · base móvil " +
                               $"{(first.platformMoving ? "en movimiento" : "quieta (control)")} · " +
                               $"{ordered.Count} instancia(s) · ventana {F(first.windowSeconds)} s.");
             sb.AppendLine();
@@ -90,16 +90,39 @@ namespace ANDES.Bench
 
             sb.AppendLine("## Por instancia");
             sb.AppendLine();
-            sb.AppendLine("| Instancia | FPS medio | FPS 1 % bajo | RTT medio ms | RTT p95 ms | Saltos de la superficie | Agarres perdidos propios (red) | Tirones propios |");
-            sb.AppendLine("| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |");
+            sb.AppendLine("| Instancia | FPS medio | FPS 1 % bajo | RTT medio ms | RTT p95 ms | Saltos de la superficie | Saltos de la hora (mayor ms) | Agarres perdidos propios (red) | Tirones propios |");
+            sb.AppendLine("| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |");
             foreach (InstanceSummary i in ordered)
             {
                 int own = i.pairs.Where(p => !p.remote).Sum(p => p.jerksOwn);
                 sb.AppendLine($"| {Name(i.clientId)} | {F(i.fpsMean)} | {F(i.fpsLow1)} | {F(i.rttMeanMs)} | {F(i.rttP95Ms)} | " +
-                              $"{i.surfaceJumps} | {i.ownGripLosses} ({i.ownGripLossesNetwork}) | {own} |");
+                              $"{i.surfaceJumps} | {i.clockJumps} ({F(i.clockJumpMaxMs)}) | " +
+                              $"{i.ownGripLosses} ({i.ownGripLossesNetwork}) | {own} |");
             }
             sb.AppendLine();
             sb.AppendLine($"Agarres perdidos por red en total: {NetworkGripLosses(ordered)}.");
+            sb.AppendLine();
+            sb.AppendLine("Saltos de la superficie: frames en que alguna pieza de una base móvil se movió más del doble de " +
+                          "su tope (si saltan varias a la vez, cuenta uno). Saltos de la hora: frames en que la hora del " +
+                          "servidor avanzó más del doble de lo que pasó en esta máquina, o retrocedió; el anfitrión no " +
+                          "corrige su hora. Cada salto queda en events-*.csv.");
+
+            if (ordered.Any(i => i.parts.Count > 0))
+            {
+                sb.AppendLine();
+                sb.AppendLine("## Superficie por pieza");
+                sb.AppendLine();
+                sb.AppendLine("| Instancia | Pieza | Tope m/s | Pico m/s | Saltos |");
+                sb.AppendLine("| --- | --- | ---: | ---: | ---: |");
+                foreach (InstanceSummary i in ordered)
+                foreach (SurfacePartSummary p in i.parts.OrderBy(p => p.part, StringComparer.Ordinal))
+                    sb.AppendLine($"| {Name(i.clientId)} | {p.part} | {F(p.cap)} | " +
+                                  $"{(p.peakSpeed > p.cap ? $"**{F(p.peakSpeed)}**" : F(p.peakSpeed))} | {p.jumps} |");
+                sb.AppendLine();
+                sb.AppendLine("Tope: lo más rápido que los topes de la base (ADR-006) dejan ir a la esquina más rápida de la " +
+                              "pieza. Pico: su mayor velocidad en un frame, sin los frames de salto; en negrita si pasa " +
+                              "del tope. Saltos: frames en que se movió más del doble del tope, más 1 cm.");
+            }
             return sb.ToString();
         }
 

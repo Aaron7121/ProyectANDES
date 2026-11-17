@@ -353,8 +353,9 @@ namespace ANDES.Tests
             return box.transform.TransformPoint(box.center + local);
         }
 
-        // Instancia el prefab en una escena de vista previa (no toca la escena abierta), con un ColossusTuning nuevo.
-        static void WithColossus(Action<ColossusBody, BoxCollider[]> test)
+        // Instancia el prefab en una escena de vista previa (no toca la escena abierta), con un ColossusTuning nuevo. Lo
+        // usan también las pruebas de la sonda (SurfaceMeterTests).
+        internal static void WithColossus(Action<ColossusBody, BoxCollider[]> test)
         {
             var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(PrefabPath);
             Assert.IsNotNull(prefab, PrefabPath);

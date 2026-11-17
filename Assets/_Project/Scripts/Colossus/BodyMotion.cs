@@ -102,6 +102,14 @@ namespace ANDES.Colossus
 
         static float Amp(bool moving, float amplitude) => moving ? Mathf.Abs(amplitude) : 0f;
 
+        /// <summary>
+        /// Lo más rápido que puede ir un punto a <paramref name="reach"/> metros del origen de la superficie con los topes
+        /// <paramref name="l"/>: la traslación más los tres giros a la vez (guiñada, cabeceo y alabeo), cada uno a su
+        /// velocidad angular máxima. Lo usa la sonda del banco para medir los saltos (S3 · C1, issue #64).
+        /// </summary>
+        public static float PointSpeedCap(in MotionLimits l, float reach) =>
+            l.MaxLinearSpeed + 3f * l.MaxAngularSpeed * Mathf.Deg2Rad * Mathf.Abs(reach);
+
         /// <summary>Velocidad máxima de un seno, en unidades de amplitud por segundo.</summary>
         public static float PeakSpeed(float amplitude, float period) =>
             period > 0f ? (float)(TwoPi * amplitude / period) : 0f;
