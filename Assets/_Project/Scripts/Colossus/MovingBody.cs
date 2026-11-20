@@ -11,10 +11,12 @@ namespace ANDES.Colossus
     /// lo sigue porque guarda su agarre en el espacio local de la superficie (ADR-006).
     /// <para>Se mueve antes que nadie en el frame (orden -1000) y sincroniza la física en el acto, para que el motor del
     /// escalador y ClimberSync vean ya la pose de este frame (hallazgo del spike C3).</para>
+    /// <para>Los saltos de la superficie (moverse en un frame más del doble de los topes) los mide la sonda del banco en
+    /// cualquier base móvil, este objeto y el coloso (S3 · C1, issue #64); antes los contaba este componente.</para>
     /// </summary>
     [DefaultExecutionOrder(-1000)]
     [DisallowMultipleComponent]
-    public class MovingBody : NetworkBehaviour
+    public class MovingBody : NetworkBehaviour, IMovingBase
     {
         [SerializeField, Tooltip("Ajustes del movimiento. Editables en el anfitrión durante el Play.")]
         MotionTuning tuning;
@@ -23,21 +25,11 @@ namespace ANDES.Colossus
                                  "vean la pose nueva.")]
         bool syncPhysics = true;
 
-        [SerializeField, Tooltip("Avisa en la consola si la superficie salta en un frame (más del doble de su velocidad " +
-                                 "máxima): comprueba que la hora del servidor del cliente no da saltos.")]
-        bool logJumps = true;
-
         readonly NetworkVariable<MotionState> state = new(
             default, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
 
         Vector3 originPosition;
         Quaternion originRotation;
-        Vector3 lastPosition;
-        Quaternion lastRotation;
-        bool hasLast;
-
-        /// <summary>Saltos detectados desde que se conectó (ver <see cref="logJumps"/>).</summary>
-        public int JumpCount { get; private set; }
 
         /// <summary>Hora del servidor con la que se colocó este frame (0 sin conexión).</summary>
         public double SampleTime { get; private set; }
@@ -45,15 +37,13 @@ namespace ANDES.Colossus
         /// <summary>Estado publicado (en el anfitrión, el último que escribió).</summary>
         public MotionState State => IsSpawned ? state.Value : default;
 
-        /// <summary>Velocidad lineal máxima de la traslación, en m/s; la sonda la usa para separar saltos de la superficie.</summary>
-        public float PeakLinearSpeed
-        {
-            get
-            {
-                MotionParams p = State.To;
-                return p.Moving ? BodyMotion.PeakSpeed(p.Amplitude, p.Period) : 0f;
-            }
-        }
+        public Transform Root => transform;
+
+        public bool IsMoving => IsSpawned && (state.Value.To.Moving || state.Value.From.Moving);
+
+        /// <summary>La traslación más los tres giros alrededor del origen de la superficie, cada uno en su tope.</summary>
+        public float PointSpeedCap(Vector3 worldPoint) =>
+            tuning != null ? BodyMotion.PointSpeedCap(tuning.Limits, Vector3.Distance(worldPoint, transform.position)) : 0f;
 
         public MotionTuning Tuning => tuning;
 
@@ -76,7 +66,6 @@ namespace ANDES.Colossus
             if (IsServer && IsSpawned) PublishTuningChanges(SampleTime);
 
             GetPoseAt(SampleTime, out Vector3 position, out Quaternion rotation);
-            if (logJumps) CheckJump(position, rotation);
             transform.SetPositionAndRotation(position, rotation);
             if (syncPhysics) Physics.SyncTransforms();
         }
@@ -107,32 +96,6 @@ namespace ANDES.Colossus
             Vector3 local = Quaternion.Inverse(r1) * (worldPoint - p1);
             Vector3 before = p0 + r0 * local;
             return (worldPoint - before) / dt;
-        }
-
-        // Un salto es moverse en un frame más del doble de lo que permiten los topes (más 1 cm y 0,5° de margen).
-        void CheckJump(Vector3 position, Quaternion rotation)
-        {
-            if (!IsSpawned || tuning == null)
-            {
-                hasLast = false;
-                return;
-            }
-            if (hasLast && Time.deltaTime > 0f)
-            {
-                float maxStep = 2f * tuning.maxLinearSpeed * Time.deltaTime + 0.01f;
-                float maxTurn = 2f * 3f * tuning.maxAngularSpeed * Time.deltaTime + 0.5f; // tres giros a la vez
-                float step = Vector3.Distance(position, lastPosition);
-                float turn = Quaternion.Angle(rotation, lastRotation);
-                if (step > maxStep || turn > maxTurn)
-                {
-                    JumpCount++;
-                    Debug.LogWarning($"[Superficie] {name} saltó {step / Time.deltaTime:F2} m/s y {turn / Time.deltaTime:F1} °/s " +
-                                     $"en un frame (hora {SampleTime:F3}, saltos {JumpCount}).", this);
-                }
-            }
-            lastPosition = position;
-            lastRotation = rotation;
-            hasLast = true;
         }
 
         // Anfitrión: si el ajuste cambió, lo publica como mezcla desde el movimiento actual. Un cambio que llega durante
