@@ -1,3 +1,4 @@
+using ANDES.Colossus;
 using ANDES.Player;
 using Unity.Netcode;
 using UnityEngine;
@@ -12,12 +13,39 @@ namespace ANDES.Climb
     /// descansar no hace falta marca: basta cualquier superficie pisable (ADR-008).
     /// <para>Debe estar dentro de un NetworkObject spawneado: C2 (issue #32) la identifica en red con
     /// <see cref="NetworkBehaviourReference"/>, y sin spawnear no se puede agarrar.</para>
+    /// <para>En un hueso del coloso pasa al escalador la Sacudida de este frame (S3 · B4, issue #70; ADR-020), que
+    /// calcula <see cref="ColossusBody"/> en cada máquina a partir del estado replicado.</para>
     /// </summary>
     [DisallowMultipleComponent]
     public class Climbable : NetworkBehaviour, IClimbSurface
     {
+        ColossusBody colossus;
+        bool searched;
+
         public Transform Frame => transform;
         public bool IsGrippable => isActiveAndEnabled && IsSpawned;
+
+        public SurfaceShake Shake
+        {
+            get
+            {
+                // Se busca la primera vez que hace falta (en Awake no basta: las pruebas en el Editor no lo llaman).
+                if (!searched)
+                {
+                    colossus = GetComponentInParent<ColossusBody>(true);
+                    searched = true;
+                }
+                return colossus != null ? ToSurface(colossus.CurrentShake.Stage) : SurfaceShake.None;
+            }
+        }
+
+        /// <summary>Lo que ve el escalador de cada etapa: el aviso y la Sacudida; al enderezarse ya no hay regla.</summary>
+        public static SurfaceShake ToSurface(ColossusShakeStage stage) => stage switch
+        {
+            ColossusShakeStage.Telegraph => SurfaceShake.Warning,
+            ColossusShakeStage.Shake => SurfaceShake.Shaking,
+            _ => SurfaceShake.None,
+        };
 
 #if UNITY_EDITOR
         void OnValidate()

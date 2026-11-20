@@ -10,8 +10,10 @@ namespace ANDES.Tests
     public class TestClimbSurface : MonoBehaviour, IClimbSurface
     {
         public bool Grippable = true;
+        public SurfaceShake Shaking = SurfaceShake.None;
 
         public Transform Frame => transform;
         public bool IsGrippable => Grippable;
+        public SurfaceShake Shake => Shaking;
     }
 }

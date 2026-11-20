@@ -106,6 +106,18 @@ namespace ANDES.Player
         /// superficie escalable al alcance.
         /// </summary>
         public bool WallJumpLanded;
+
+        /// <summary>
+        /// De pie (Caminar o Descansar) sobre algo en plena Sacudida (S3 · B4, issue #70; ADR-020): sale lanzado, salvo
+        /// que se agarre en ese mismo frame.
+        /// </summary>
+        public bool Shaken;
+
+        /// <summary>
+        /// En Escalar, agarrado a algo en plena Sacudida: aguanta. No puede trepar ni saltar (ni soltarse con un salto,
+        /// ni saltar en la pared) y gasta aliento más rápido; sin aliento, o soltando el agarre, se suelta.
+        /// </summary>
+        public bool Bracing;
     }
 
     /// <summary>
@@ -115,24 +127,27 @@ namespace ANDES.Player
     /// <code>
     /// Caminar   → Caer       salta, o deja de tocar suelo
     ///           → Escalar    agarre y Climbable al alcance
+    ///           → Caer       lo que pisa está en plena Sacudida: sale lanzado (S3 · B4)
     ///           → Descansar  quieto sobre suelo pisable
     /// Caer      → Caer       salta en el tiempo coyote (el motor aplica el salto)
     ///           → Escalar    agarre y Climbable al alcance
     ///           → Caminar    toca suelo y no sube
-    /// Escalar   → Caer       la superficie desaparece, o salta sin dirección (soltarse)
+    /// Escalar   → Caer       la superficie desaparece, o salta sin dirección (soltarse; no aferrándose)
     ///           → Caminar    corona algo pisable no escalable, o baja hasta un suelo no escalable
     ///           → Caminar    suelta el agarre o se queda sin aliento con algo pisable bajo el pecho (de pie)
     ///           → Caer       suelta el agarre o se queda sin aliento sin nada donde ponerse de pie
-    ///           → Salto      suelta la carga de un salto con dirección y puede pagarlo (B9, issue #44)
-    ///           → Caer       suelta la carga de un salto hacia abajo en una pared: sale hacia atrás
+    ///           → Salto      suelta la carga de un salto con dirección y puede pagarlo (B9, issue #44; no aferrándose)
+    ///           → Caer       suelta la carga de un salto hacia abajo en una pared: sale hacia atrás (no aferrándose)
     /// Descansar → Caer       salta, o deja de tocar suelo
     ///           → Escalar    agarre y Climbable al alcance
+    ///           → Caer       lo que pisa está en plena Sacudida: sale lanzado (S3 · B4)
     ///           → Caminar    se mueve, o el suelo deja de ser pisable
     /// Salto     → Caer       la superficie desaparece
     ///           → Escalar    termina el vuelo agarrado
     ///           → Caer       termina el vuelo sin agarrarse (sin agarre, agotado o sin superficie al alcance)
     /// </code>
-    /// «Salto» es el salto en la pared (<see cref="ClimberState.WallJump"/>).
+    /// «Salto» es el salto en la pared (<see cref="ClimberState.WallJump"/>). «Aferrándose» es estar agarrado a algo en
+    /// plena Sacudida (<see cref="ClimberSignals.Bracing"/>; S3 · B4, issue #70): ahí saltar no hace nada.
     /// </summary>
     public static class ClimberTransitions
     {
@@ -143,6 +158,7 @@ namespace ANDES.Player
                 case ClimberState.Walk:
                     if (s.Jump || !s.Grounded) return ClimberState.Fall;
                     if (s.GripReachable) return ClimberState.Climb;
+                    if (s.Shaken) return ClimberState.Fall;
                     if (s.OnWalkableGround && !s.HasMoveInput) return ClimberState.Rest;
                     return ClimberState.Walk;
 
@@ -153,16 +169,18 @@ namespace ANDES.Player
                     return ClimberState.Fall;
 
                 case ClimberState.Climb:
-                    if (!s.AnchorValid || s.Jump) return ClimberState.Fall;
+                    bool canJump = !s.Bracing; // aferrándose durante la Sacudida, saltar no hace nada
+                    if (!s.AnchorValid || (s.Jump && canJump)) return ClimberState.Fall;
                     if (s.ReachedTop || s.ReachedGround) return ClimberState.Walk;
                     if (!s.GripHeld || s.OutOfBreath) return s.CanStandUp ? ClimberState.Walk : ClimberState.Fall;
-                    if (s.WallJump) return ClimberState.WallJump;
-                    if (s.BackJump) return ClimberState.Fall;
+                    if (s.WallJump && canJump) return ClimberState.WallJump;
+                    if (s.BackJump && canJump) return ClimberState.Fall;
                     return ClimberState.Climb;
 
                 case ClimberState.Rest:
                     if (s.Jump || !s.Grounded) return ClimberState.Fall;
                     if (s.GripReachable) return ClimberState.Climb;
+                    if (s.Shaken) return ClimberState.Fall;
                     if (s.HasMoveInput || !s.OnWalkableGround) return ClimberState.Walk;
                     return ClimberState.Rest;
 

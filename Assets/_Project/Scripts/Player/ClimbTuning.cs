@@ -4,7 +4,8 @@ namespace ANDES.Player
 {
     /// <summary>
     /// Números de ajuste del agarre, del aliento y del salto en la pared (S1 · B3, issue #29; los usan el agarre de B4,
-    /// issue #30, el aliento de B5, issue #31, correr de B10, issue #45, y el salto en la pared de B9, issue #44). Los
+    /// issue #30, el aliento de B5, issue #31, correr de B10, issue #45, el salto en la pared de B9, issue #44, y la
+    /// Sacudida del coloso del S3 · B4, issue #70). Los
     /// del aliento y los del salto son los valores iniciales del GDD 4.6; los del agarre, y la velocidad y el toque del
     /// salto, los propone el S1 porque el GDD no los fija. Se validan en el playtest del S1 (issue #37).
     /// </summary>
@@ -119,10 +120,24 @@ namespace ANDES.Player
         [Tooltip("Velocidad hacia arriba al salir, en m/s, igual con o sin carga (propuesto).")]
         [Min(0f)] public float backJumpUpSpeed = 4f;
 
+        [Header("Sacudida del coloso (S3 · B4, issue #70; GDD 4.6)")]
+        [Tooltip("Aliento por segundo que gasta aferrarse (agarrado, con el agarre mantenido o en modo alternar) " +
+                 "mientras el coloso se sacude, se mueva o no; en vez del de trepar o colgar. Propuesto: 25, que agota la " +
+                 "barra llena en 4 s. Sin aliento, se suelta.")]
+        [Min(0f)] public float shakeGripCostPerSecond = 25f;
+
+        [Tooltip("Quien está de pie sobre el coloso en plena Sacudida sale lanzado hacia el costado por el que está: " +
+                 "velocidad horizontal en m/s. Con la de subida y la gravedad de MovementTuning, desde el lomo (unos " +
+                 "12 m) cae a unos 8 m, fuera del coloso (propuesto). Sin entrada no frena en el aire.")]
+        [Min(0f)] public float shakeLaunchAwaySpeed = 6f;
+
+        [Tooltip("Velocidad hacia arriba con que sale lanzado, en m/s (propuesto).")]
+        [Min(0f)] public float shakeLaunchUpSpeed = 4f;
+
         /// <summary>Los números del aliento como los usa <see cref="Breath"/>.</summary>
         public BreathRates BreathRates =>
             new(maxBreath, climbCostPerSecond, hangCostPerSecond, restRecoveryPerSecond, exhaustionRecoveryFraction,
-                sprintCostPerSecond);
+                sprintCostPerSecond, shakeGripCostPerSecond);
 
         /// <summary>Los números del salto en la pared como los usan <see cref="WallJumpCharge"/> y el motor.</summary>
         public WallJumpRates WallJumpRates =>

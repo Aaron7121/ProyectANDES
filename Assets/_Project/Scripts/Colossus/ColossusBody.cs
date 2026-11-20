@@ -17,6 +17,9 @@ namespace ANDES.Colossus
     /// <para>Máquina de estados (B3): el anfitrión cambia de fase con <see cref="RequestAwaken"/> y
     /// <see cref="RequestResolution"/> (en el B3, las teclas de depuración de <c>ColossusDebugKeys</c>; en el S4, el
     /// disparador del encuentro y la victoria) y pasa solo del Despertar a Caos.</para>
+    /// <para>Sacudida (B4, issue #70; ADR-020): en Caos, a las horas que salen de la semilla, se agacha, tiembla y se
+    /// balancea sin dejar de andar (<see cref="ColossusShake"/>). <see cref="CurrentShake"/> dice en qué etapa está este
+    /// frame; con eso cada dueño aplica la regla a su escalador (el <c>Climbable</c> de cada hueso se lo pasa).</para>
     /// <para>Se mueve antes que nadie en el frame (orden -1000, como <see cref="MovingBody"/>) y sincroniza la física en el
     /// acto, para que el motor del escalador y ClimberSync vean ya la pose de este frame.</para>
     /// <para>Los hijos con <c>Climbable</c> deben estar activos al spawnear: NGO no registra los NetworkBehaviour de un
@@ -48,10 +51,26 @@ namespace ANDES.Colossus
         ColossusWalkParams walk;
         ColossusPoseParams testPose;
         ColossusStates states;
+        ColossusShakeSample shakeNow = ColossusShake.None;
+        double shakeSampledAt;
         bool initialized;
+
+        // Pose en función del avance (de 0 a 1) de una transición, para medir en el prefab cuánto recorre cada esquina.
+        delegate void PoseAt(float s, Quaternion[] pose, out float drop);
 
         /// <summary>Estado publicado por el anfitrión (por defecto, reposo).</summary>
         public ColossusState State => IsSpawned ? state.Value : default;
+
+        /// <summary>
+        /// Sacudida de la pose de este frame (B4, issue #70), a la hora con que se colocó (<see cref="ApplyPose"/>):
+        /// etapa, cuándo empezó su aviso y cuándo empieza la siguiente. Sin Sacudida, <see cref="ColossusShakeStage.None"/>.
+        /// </summary>
+        public ColossusShakeSample CurrentShake => shakeNow;
+
+        /// <summary>Cuánto está agachado este frame por la Sacudida, de 0 a 1: el retumbo lo usa de volumen.</summary>
+        public float ShakeEnvelope => shakeNow.Stage != ColossusShakeStage.None && states != null
+            ? ColossusShake.Envelope(states.Shake, shakeSampledAt - shakeNow.Start)
+            : 0f;
 
         /// <summary>Hora del servidor con la que se colocó este frame (0 sin conexión).</summary>
         public double SampleTime { get; private set; }
@@ -107,9 +126,17 @@ namespace ANDES.Colossus
 
         /// <summary>
         /// El mismo tope para cualquier punto del coloso: <see cref="ColossusWalk.Limit"/> y <see cref="ColossusPose.Limit"/>
-        /// ya ajustan la caminata y la pose de prueba para que el punto más lejano de cada hueso lo cumpla.
+        /// ya ajustan la caminata y la pose de prueba para que el punto más lejano de cada hueso lo cumpla. Desde el aviso
+        /// de una Sacudida hasta que se endereza, el tope propio de la Sacudida (<see cref="ColossusShake.Limit"/>,
+        /// ADR-020).
         /// </summary>
-        public float PointSpeedCap(Vector3 worldPoint) => tuning != null ? tuning.maxLinearSpeed : 0f;
+        public float PointSpeedCap(Vector3 worldPoint)
+        {
+            if (tuning == null) return 0f;
+            return shakeNow.Stage != ColossusShakeStage.None && states != null
+                ? states.Shake.Limits.MaxLinearSpeed
+                : tuning.maxLinearSpeed;
+        }
 
         /// <summary>Transform del hueso.</summary>
         public Transform Bone(ColossusBone bone) => bones[(int)bone];
@@ -146,10 +173,21 @@ namespace ANDES.Colossus
             ColossusLieParams lie = ColossusStates.Limit(tuning.LieParams, levers);
             var draft = new ColossusStates(walk, circuit, lie);
             lie = ColossusStates.LimitSeconds(lie, walk, levers, tuning.Limits,
-                MeasureReach(draft, ColossusTransition.Telegraph), MeasureReach(draft, ColossusTransition.Rise),
-                MeasureReach(draft, ColossusTransition.Lie));
-            states = new ColossusStates(walk, circuit, lie);
+                MeasureReach(Transition(draft, ColossusTransition.Telegraph)),
+                MeasureReach(Transition(draft, ColossusTransition.Rise)),
+                MeasureReach(Transition(draft, ColossusTransition.Lie)));
+
+            // Sacudida (B4): cuánto recorre cada esquina al agacharse, medido en el prefab, y amplitudes recortadas hasta
+            // caber en sus topes con la caminata debajo.
+            ColossusShakeParams prepared = ColossusShake.Prepare(tuning.ShakeParams, levers);
+            ColossusShakeParams shake = ColossusShake.Limit(prepared, tuning.Limits,
+                ColossusWalk.LegTurn(walk, circuit.MaxCurvature), MeasureReach((float s, Quaternion[] pose, out float drop) =>
+                    ColossusShake.CrouchPose(prepared, s, pose, out drop)));
+            states = new ColossusStates(walk, circuit, lie, shake);
         }
+
+        static PoseAt Transition(ColossusStates draft, ColossusTransition transition) =>
+            (float s, Quaternion[] pose, out float drop) => draft.TransitionPose(transition, s, pose, out drop);
 
         public override void OnNetworkSpawn()
         {
@@ -200,6 +238,19 @@ namespace ANDES.Colossus
             return true;
         }
 
+        /// <summary>
+        /// Solo el anfitrión, para depurar (B4, la tecla F7 de <c>ColossusDebugKeys</c>): lanza una Sacudida ya, con su
+        /// aviso; la serie de la semilla sigue desde ella. Devuelve false fuera de Caos o si hay una en curso o a punto de
+        /// empezar.
+        /// </summary>
+        public bool RequestShake()
+        {
+            if (!IsServer || States == null) return false;
+            if (!states.TryShake(state.Value, ServerClock.Now(), out ColossusState next)) return false;
+            state.Value = next;
+            return true;
+        }
+
         // El anfitrión pasa solo del Despertar a Caos al acabar, y empieza la Resolución pendiente en cuanto puede.
         void StepHost(double now)
         {
@@ -213,28 +264,33 @@ namespace ANDES.Colossus
         }
 
         /// <summary>
-        /// Coloca los huesos como los vería cualquier máquina con ese estado a esa hora del servidor. Lo usa Update; es
-        /// público para las pruebas EditMode.
+        /// Coloca los huesos como los vería cualquier máquina con ese estado a esa hora del servidor, y deja en
+        /// <see cref="CurrentShake"/> la Sacudida de esa hora. Lo usa Update; es público para las pruebas EditMode.
         /// </summary>
         public void ApplyPose(in ColossusState s, double time)
         {
             EnsureInitialized();
-            GetPoseAt(s, time, offsets, out Vector3 bodyPosition, out float bodyYaw);
-            SetBones(offsets, bodyPosition, bodyYaw);
+            shakeNow = states != null ? states.ShakeAt(s, time) : ColossusShake.None;
+            shakeSampledAt = time;
+            GetPoseAt(s, time, offsets, out Vector3 bodyPosition, out float bodyYaw, out float bodyRoll);
+            SetBones(offsets, bodyPosition, bodyYaw, bodyRoll);
         }
 
-        void SetBones(Quaternion[] pose, Vector3 bodyPosition, float bodyYaw)
+        void SetBones(Quaternion[] pose, Vector3 bodyPosition, float bodyYaw, float bodyRoll = 0f)
         {
             Quaternion yaw = Quaternion.Euler(0f, bodyYaw, 0f);
+            // Vaivén de la Sacudida (B4): alrededor de un eje a ras de suelo, bajo el centro y a lo largo del cuerpo.
+            Quaternion roll = bodyRoll != 0f ? Quaternion.AngleAxis(bodyRoll, yaw * Vector3.forward) : Quaternion.identity;
+            var pivot = new Vector3(bodyPosition.x, 0f, bodyPosition.z);
             for (int i = 0; i < ColossusSkeleton.Count; i++)
             {
                 if (bones[i] == null) continue;
                 if (ColossusSkeleton.Parent((ColossusBone)i) < 0)
                 {
-                    // La pelvis lleva el avance, el giro del circuito y lo que baja al tumbarse; el resto del esqueleto
-                    // cuelga de ella.
-                    bones[i].localPosition = bodyPosition + yaw * restPositions[i];
-                    bones[i].localRotation = yaw * rest[i] * pose[i];
+                    // La pelvis lleva el avance, el giro del circuito, lo que baja al tumbarse o agacharse y el vaivén; el
+                    // resto del esqueleto cuelga de ella.
+                    bones[i].localPosition = pivot + roll * (bodyPosition + yaw * restPositions[i] - pivot);
+                    bones[i].localRotation = roll * yaw * rest[i] * pose[i];
                 }
                 else
                 {
@@ -244,19 +300,21 @@ namespace ANDES.Colossus
         }
 
         /// <summary>
-        /// Pose a una hora del servidor: giro de cada hueso respecto de su reposo, y posición y rumbo del centro del coloso
-        /// en el espacio de la raíz. En el reposo y la pose de prueba, el centro se queda en el origen.
+        /// Pose a una hora del servidor: giro de cada hueso respecto de su reposo, y posición, rumbo y alabeo (el vaivén de
+        /// la Sacudida) del centro del coloso en el espacio de la raíz. En el reposo y la pose de prueba, el centro se queda
+        /// en el origen.
         /// </summary>
         public void GetPoseAt(in ColossusState s, double time, Quaternion[] result, out Vector3 bodyPosition,
-            out float bodyYaw)
+            out float bodyYaw, out float bodyRoll)
         {
             EnsureInitialized();
             bodyPosition = Vector3.zero;
             bodyYaw = 0f;
+            bodyRoll = 0f;
             ColossusPhase phase = ColossusStates.PhaseAt(s, time);
             if (states != null && ColossusStates.Handles(phase))
             {
-                states.Evaluate(s, time, result, out bodyPosition, out bodyYaw);
+                states.Evaluate(s, time, result, out bodyPosition, out bodyYaw, out bodyRoll);
                 return;
             }
             double elapsed = time - s.StartTime;
@@ -299,6 +357,7 @@ namespace ANDES.Colossus
 
                     Vector3 local = transform.InverseTransformPoint(p);
                     float horizontal = new Vector2(local.x, local.z).magnitude;
+                    result.RollReach = Mathf.Max(result.RollReach, new Vector2(local.x, local.y).magnitude);
                     if (IsLeg(bone, out _)) result.LegReach = Mathf.Max(result.LegReach, horizontal);
                     else if (bone == (int)ColossusBone.Neck || bone == (int)ColossusBone.Head)
                         result.HeadReach = Mathf.Max(result.HeadReach, horizontal);
@@ -333,10 +392,11 @@ namespace ANDES.Colossus
             return result;
         }
 
-        // Cuánto recorren las esquinas de las cajas por unidad de avance de una transición del B3, en el espacio de la
-        // raíz: recorre la transición en pasos pequeños y toma la primera y la segunda diferencia de cada esquina. Deja el
-        // esqueleto en reposo. Solo depende del prefab y del asset, así que da lo mismo en todas las máquinas.
-        ColossusReach MeasureReach(ColossusStates draft, ColossusTransition transition)
+        // Cuánto recorren las esquinas de las cajas por unidad de avance de una transición (las del B3 y agacharse en la
+        // Sacudida del B4), en el espacio de la raíz: recorre la transición en pasos pequeños y toma la primera y la segunda
+        // diferencia de cada esquina. Deja el esqueleto en reposo. Solo depende del prefab y del asset, así que da lo mismo
+        // en todas las máquinas.
+        ColossusReach MeasureReach(PoseAt poseAt)
         {
             const int steps = 100;
             Dictionary<Transform, int> owner = BoneOwners();
@@ -357,7 +417,7 @@ namespace ANDES.Colossus
             var reach = new ColossusReach();
             for (int i = 0; i <= steps; i++)
             {
-                draft.TransitionPose(transition, i / (float)steps, pose, out float drop);
+                poseAt(i / (float)steps, pose, out float drop);
                 SetBones(pose, new Vector3(0f, -drop, 0f), 0f);
                 for (int b = 0; b < boxes.Count; b++)
                 {

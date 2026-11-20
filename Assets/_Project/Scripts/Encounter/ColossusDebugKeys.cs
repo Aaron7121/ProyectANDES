@@ -6,9 +6,10 @@ namespace ANDES.Encounter
 {
     /// <summary>
     /// Teclas de depuración de la máquina de estados del coloso (S3 · B3, issue #69): en el anfitrión, F5 lo despierta y
-    /// F6 lo resuelve. Sustituyen al disparador del encuentro y a la victoria, que llegan en el S4. En todas las máquinas
-    /// muestra un rótulo con la fase y los segundos que lleva, para comparar ventanas: el estado se lee en texto, no solo
-    /// en la pose (GDD 8).
+    /// F6 lo resuelve. Sustituyen al disparador del encuentro y a la victoria, que llegan en el S4. F7 lanza una Sacudida
+    /// en Caos (B4, issue #70) sin esperar a la de la semilla. En todas las máquinas muestra un rótulo con la fase, los
+    /// segundos que lleva y la Sacudida, para comparar ventanas: el estado se lee en texto, no solo en la pose ni en el
+    /// sonido (GDD 8).
     /// </summary>
     [RequireComponent(typeof(ColossusBody))]
     [DisallowMultipleComponent]
@@ -28,6 +29,9 @@ namespace ANDES.Encounter
             if (keyboard == null || !body.IsSpawned || !body.IsServer) return;
             if (keyboard.f5Key.wasPressedThisFrame) body.RequestAwaken();
             if (keyboard.f6Key.wasPressedThisFrame) body.RequestResolution();
+            if (keyboard.f7Key.wasPressedThisFrame && !body.RequestShake())
+                Debug.Log($"[{nameof(ColossusDebugKeys)}] F7: solo en Caos y sin otra Sacudida en curso o a punto de " +
+                          "empezar.", this);
         }
 
         void OnGUI()
@@ -41,17 +45,36 @@ namespace ANDES.Encounter
             double start = phase == s.Phase ? s.StartTime : s.FromStartTime;
             string text = $"Coloso: {Name(phase)} · {System.Math.Max(0.0, time - start):0} s";
             if (phase != s.Phase) text += $"\n{Name(s.Phase)} en {s.StartTime - time:0.0} s";
+            text += Shake(body.CurrentShake, time);
             if (body.IsServer)
             {
                 if (body.ResolutionPending) text += "\nResolución pedida: espera a que acabe el Despertar";
                 if (s.Phase == ColossusPhase.Calm) text += "\nF5: Despertar";
-                else if (s.Phase is ColossusPhase.Awaken or ColossusPhase.Chaos or ColossusPhase.Walk)
-                    text += "\nF6: Resolución";
+                else if (s.Phase is ColossusPhase.Awaken or ColossusPhase.Walk) text += "\nF6: Resolución";
+                else if (s.Phase == ColossusPhase.Chaos) text += "\nF6: Resolución · F7: Sacudida ya";
             }
 
             const float width = 300f;
             GUI.Box(new Rect(Screen.width - width - 10f, 10f, width, style.CalcHeight(new GUIContent(text), width)),
                 text, style);
+        }
+
+        // La Sacudida en texto: el aviso y la Sacudida en mayúsculas, para que se lean de un vistazo.
+        string Shake(in ColossusShakeSample shake, double time)
+        {
+            ColossusShakeParams p = body.States != null ? body.States.Shake : default;
+            double tau = time - shake.Start;
+            switch (shake.Stage)
+            {
+                case ColossusShakeStage.Telegraph:
+                    return $"\n¡AVISO DE SACUDIDA! Agárrate · {p.TelegraphSeconds - tau:0.0} s";
+                case ColossusShakeStage.Shake:
+                    return $"\n¡SACUDIDA! · {p.TelegraphSeconds + p.ShakeSeconds - tau:0.0} s";
+                case ColossusShakeStage.Recovery:
+                    return "\nSacudida: se endereza";
+                default:
+                    return double.IsInfinity(shake.Next) ? "" : $"\nPróxima Sacudida en {shake.Next - time:0} s";
+            }
         }
 
         static string Name(ColossusPhase phase) => phase switch
