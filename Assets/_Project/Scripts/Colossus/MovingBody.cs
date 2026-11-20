@@ -67,12 +67,12 @@ namespace ANDES.Colossus
         {
             if (!IsServer) return;
             MotionParams p = tuning != null ? tuning.ToParams() : MotionParams.Still;
-            state.Value = new MotionState { From = p, To = p, ChangeTime = ServerTime(), BlendSeconds = 0f };
+            state.Value = new MotionState { From = p, To = p, ChangeTime = ServerClock.Now(), BlendSeconds = 0f };
         }
 
         void Update()
         {
-            SampleTime = ServerTime();
+            SampleTime = ServerClock.Now();
             if (IsServer && IsSpawned) PublishTuningChanges(SampleTime);
 
             GetPoseAt(SampleTime, out Vector3 position, out Quaternion rotation);
@@ -151,14 +151,6 @@ namespace ANDES.Colossus
                 ChangeTime = now,
                 BlendSeconds = BodyMotion.SafeBlendSeconds(current.To, next, tuning.Limits, tuning.blendSeconds),
             };
-        }
-
-        static double ServerTime()
-        {
-            NetworkManager nm = NetworkManager.Singleton;
-            if (nm == null || !nm.IsListening) return 0.0;
-            if (!nm.IsServer && !nm.IsConnectedClient) return 0.0; // el cliente aún no tiene hora del servidor
-            return nm.ServerTime.Time;
         }
     }
 }

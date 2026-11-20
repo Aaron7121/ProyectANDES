@@ -110,7 +110,10 @@ namespace ANDES.Colossus
         public static float PeakAcceleration(float amplitude, float period) =>
             period > 0f ? (float)(TwoPi * TwoPi * amplitude / (period * period)) : 0f;
 
-        static float SafePeriod(float amplitude, float period, float maxSpeed, float maxAcceleration)
+        /// <summary>Periodo mínimo (sin bajar de <paramref name="period"/> ni de 1 s) para que un seno de amplitud
+        /// <paramref name="amplitude"/> no pase de la velocidad ni de la aceleración máximas. Lo usa también la pose del
+        /// coloso (<see cref="ColossusPose.Limit"/>).</summary>
+        public static float SafePeriod(float amplitude, float period, float maxSpeed, float maxAcceleration)
         {
             if (amplitude <= 0f) return Mathf.Max(period, 1f);
             float minBySpeed = maxSpeed > 0f ? (float)(TwoPi * amplitude / maxSpeed) : 0f;
