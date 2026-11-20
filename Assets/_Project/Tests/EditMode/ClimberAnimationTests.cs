@@ -1,0 +1,375 @@
+using ANDES.Player;
+using NUnit.Framework;
+using UnityEngine;
+
+namespace ANDES.Tests
+{
+    /// <summary>
+    /// AR1.2 (TDD 7.1): lo que <see cref="ClimberAnimator"/> le pasa al Animator del escalador. La velocidad se suaviza
+    /// y la vertical no; el ritmo solo sube por encima del clip; una caída larga pasa a la pose de caída y una que hace
+    /// daño aterriza duro; coronar se reconoce por la subida de golpe al dejar de escalar; escalando, el modelo se
+    /// acerca a la pared y el clip de trepar va hacia atrás al bajar. Los números son los de los assets, pasados a mano.
+    /// </summary>
+    public class ClimberAnimationTests
+    {
+        const float Smoothing = 0.1f;
+        const float RunClip = 3.49f;
+        const float ClimbClip = 0.52f;
+        const float MaxRate = 3f;
+        const float Gravity = 20f;
+        const float FallingDrop = 1.5f;
+        const float SafeFall = 5f;
+        const float SurfaceOffset = 0.45f;
+        const float ClipWall = 0.3f;
+        const float OffsetSeconds = 0.15f;
+        const float MantleRise = 0.5f;
+        const float MantleSignal = 0.2f;
+        const float Dt = 1f / 60f;
+        const float Tolerance = 1e-3f;
+
+        static readonly ClimberAnimationSettings Settings = new()
+        {
+            SmoothingSeconds = Smoothing,
+            RunClipSpeed = RunClip,
+            ClimbClipSpeed = ClimbClip,
+            MaxPlayRate = MaxRate,
+            FallingSpeed = ClimberAnimationSettings.SpeedAfterDrop(Gravity, FallingDrop),
+            HardLandingSpeed = ClimberAnimationSettings.SpeedAfterDrop(Gravity, SafeFall),
+            ClimbModelForward = SurfaceOffset - ClipWall,
+            ModelOffsetSeconds = OffsetSeconds,
+            MantleMinRise = MantleRise,
+            MantleSignalSeconds = MantleSignal,
+        };
+
+        static ClimberAnimationSignals Step(ClimberAnimationSignals previous, ClimberState state, Vector3 velocity,
+                                            float dt = Dt, bool measured = true) =>
+            ClimberAnimationRules.Step(previous, state, velocity * dt, dt, Settings, measured);
+
+        // Avanza a 60 fps con la misma velocidad.
+        static ClimberAnimationSignals Run(ClimberAnimationSignals signals, ClimberState state, Vector3 velocity,
+                                           float seconds)
+        {
+            int frames = Mathf.RoundToInt(seconds / Dt);
+            for (int i = 0; i < frames; i++) signals = Step(signals, state, velocity);
+            return signals;
+        }
+
+        static ClimberAnimationSignals Run(ClimberState state, Vector3 velocity, float seconds) =>
+            Run(ClimberAnimationSignals.Idle, state, velocity, seconds);
+
+        // Cae desde quieto los metros pedidos con la gravedad de los ajustes, a 60 fps, y aterriza.
+        static ClimberAnimationSignals FallAndLand(float height)
+        {
+            ClimberAnimationSignals signals = Step(ClimberAnimationSignals.Idle, ClimberState.Fall, Vector3.zero);
+            float fallen = 0f, speed = 0f;
+            while (fallen < height)
+            {
+                speed += Gravity * Dt;
+                fallen += speed * Dt;
+                signals = Step(signals, ClimberState.Fall, Vector3.down * speed);
+            }
+            return Step(signals, ClimberState.Walk, Vector3.zero);
+        }
+
+        // Estados
+
+        [TestCase(ClimberState.Walk, true, false)]
+        [TestCase(ClimberState.Rest, true, false)]
+        [TestCase(ClimberState.Climb, false, true)]
+        [TestCase(ClimberState.Fall, false, false)]
+        [TestCase(ClimberState.WallJump, false, false)]
+        public void DePieYEscalando_SegunElEstado(ClimberState state, bool grounded, bool climbing)
+        {
+            ClimberAnimationSignals signals = Step(ClimberAnimationSignals.Idle, state, Vector3.zero);
+            Assert.AreEqual(grounded, signals.Grounded);
+            Assert.AreEqual(climbing, signals.Climbing);
+        }
+
+        [Test]
+        public void EmpiezaQuietoYDePie()
+        {
+            ClimberAnimationSignals idle = ClimberAnimationSignals.Idle;
+            Assert.AreEqual(0f, idle.Speed);
+            Assert.IsTrue(idle.Grounded);
+            Assert.IsFalse(idle.Climbing || idle.Falling || idle.HardLanding || idle.Mantling);
+            Assert.AreEqual(1f, idle.PlayRate);
+        }
+
+        // Velocidad
+
+        [Test]
+        public void Velocidad_LlegaALaDelPlano()
+        {
+            Assert.AreEqual(5f, Run(ClimberState.Walk, new Vector3(3f, 0f, 4f), 2f).Speed, Tolerance);
+        }
+
+        [Test]
+        public void Velocidad_EnElAireNoCuentaLoVertical()
+        {
+            Assert.AreEqual(2f, Run(ClimberState.Fall, new Vector3(0f, -9f, 2f), 2f).Speed, Tolerance);
+        }
+
+        [Test]
+        public void Velocidad_EscalandoCuentaTodoElMovimiento()
+        {
+            Assert.AreEqual(1.5f, Run(ClimberState.Climb, new Vector3(0.9f, 1.2f, 0f), 2f).Speed, Tolerance);
+        }
+
+        [Test]
+        public void Velocidad_SeSuavizaConSuConstante()
+        {
+            ClimberAnimationSignals signals = Step(ClimberAnimationSignals.Idle, ClimberState.Walk,
+                                                   new Vector3(5f, 0f, 0f), Smoothing);
+            Assert.AreEqual(5f * (1f - Mathf.Exp(-1f)), signals.Speed, Tolerance);
+        }
+
+        [Test]
+        public void Velocidad_BajaAlParar()
+        {
+            ClimberAnimationSignals moving = Run(ClimberState.Walk, new Vector3(4.5f, 0f, 0f), 1f);
+            ClimberAnimationSignals stopped = Step(moving, ClimberState.Walk, Vector3.zero);
+            Assert.Less(stopped.Speed, moving.Speed);
+            Assert.Greater(stopped.Speed, 0f, "Un frame no basta para pararse del todo: el suavizado evita el salto.");
+        }
+
+        [Test]
+        public void SaltoDePose_NoCambiaLaVelocidad()
+        {
+            ClimberAnimationSignals walking = Run(ClimberState.Walk, new Vector3(4.5f, 0f, 0f), 1f);
+            ClimberAnimationSignals signals = Step(walking, ClimberState.Walk, new Vector3(0f, 0f, 90f), measured: false);
+            Assert.AreEqual(walking.Speed, signals.Speed);
+            Assert.AreEqual(walking.VerticalSpeed, signals.VerticalSpeed);
+        }
+
+        [TestCase(5f)]
+        [TestCase(-3f)]
+        public void VelocidadVertical_InmediataYConSigno(float vertical)
+        {
+            ClimberAnimationSignals signals = Step(ClimberAnimationSignals.Idle, ClimberState.Fall,
+                                                   new Vector3(0f, vertical, 0f));
+            Assert.AreEqual(vertical, signals.VerticalSpeed, Tolerance);
+        }
+
+        // Ritmo
+
+        [TestCase(0f, 1f)]
+        [TestCase(1.1f, 1f)]
+        [TestCase(RunClip, 1f)]
+        [TestCase(4.5f, 4.5f / RunClip)]
+        [TestCase(7f, 7f / RunClip)]
+        [TestCase(20f, MaxRate)]
+        public void Ritmo_SoloSubePorEncimaDelClip(float speed, float rate)
+        {
+            Assert.AreEqual(rate, ClimberAnimationRules.PlayRate(speed, RunClip, MaxRate), Tolerance);
+        }
+
+        [Test]
+        public void Ritmo_SinClipEsUno()
+        {
+            Assert.AreEqual(1f, ClimberAnimationRules.PlayRate(7f, 0f, MaxRate));
+        }
+
+        [Test]
+        public void Ritmo_TopeMenorQueUnoSeTomaComoUno()
+        {
+            Assert.AreEqual(1f, ClimberAnimationRules.PlayRate(7f, RunClip, 0.5f));
+        }
+
+        [Test]
+        public void Ritmo_SigueALaVelocidadSuavizada()
+        {
+            Assert.AreEqual(7f / RunClip, Run(ClimberState.Walk, new Vector3(0f, 0f, 7f), 2f).PlayRate, Tolerance);
+        }
+
+        // Escalada
+
+        [Test]
+        public void Trepar_UsaElRitmoDelClipDeTrepar()
+        {
+            ClimberAnimationSignals signals = Run(ClimberState.Climb, new Vector3(0f, 1.2f, 0f), 2f);
+            Assert.AreEqual(1.2f / ClimbClip, signals.PlayRate, Tolerance);
+        }
+
+        [Test]
+        public void Trepar_DeLadoVaHaciaDelante()
+        {
+            Assert.Greater(Run(ClimberState.Climb, new Vector3(1.2f, -0.3f, 0f), 2f).PlayRate, 0f);
+        }
+
+        [Test]
+        public void Bajar_VaHaciaAtras()
+        {
+            ClimberAnimationSignals signals = Run(ClimberState.Climb, new Vector3(0.3f, -1.2f, 0f), 2f);
+            Assert.AreEqual(-new Vector2(0.3f, -1.2f).magnitude / ClimbClip, signals.PlayRate, Tolerance);
+        }
+
+        [Test]
+        public void Bajar_ConservaElSentidoEnUnSaltoDePose()
+        {
+            ClimberAnimationSignals down = Run(ClimberState.Climb, new Vector3(0f, -1.2f, 0f), 1f);
+            ClimberAnimationSignals signals = Step(down, ClimberState.Climb, new Vector3(30f, 0f, 0f), measured: false);
+            Assert.Less(signals.PlayRate, 0f);
+        }
+
+        [Test]
+        public void Escalando_ElModeloSeAcercaALaParedYVuelveAlSoltarse()
+        {
+            ClimberAnimationSignals climbing = Run(ClimberState.Climb, Vector3.zero, 2f);
+            Assert.AreEqual(SurfaceOffset - ClipWall, climbing.ModelForward, Tolerance);
+
+            ClimberAnimationSignals oneStep = Step(ClimberAnimationSignals.Idle, ClimberState.Climb, Vector3.zero,
+                                                   OffsetSeconds);
+            Assert.AreEqual((SurfaceOffset - ClipWall) * (1f - Mathf.Exp(-1f)), oneStep.ModelForward, Tolerance);
+
+            Assert.AreEqual(0f, Run(climbing, ClimberState.Fall, Vector3.zero, 2f).ModelForward, Tolerance);
+        }
+
+        [Test]
+        public void Ajustes_ElModeloNuncaSeAlejaDeLaPared()
+        {
+            var animation = ScriptableObject.CreateInstance<AnimationTuning>();
+            var climb = ScriptableObject.CreateInstance<ClimbTuning>();
+            try
+            {
+                animation.climbClipWallDistance = 1f;
+                climb.surfaceOffset = 0.45f;
+                Assert.AreEqual(0f, ClimberAnimationSettings.From(animation, null, climb, null).ClimbModelForward);
+            }
+            finally
+            {
+                Object.DestroyImmediate(animation);
+                Object.DestroyImmediate(climb);
+            }
+        }
+
+        // Caída y aterrizaje
+
+        [Test]
+        public void VelocidadTrasCaer_EsLaDeCaidaLibre()
+        {
+            Assert.AreEqual(10f, ClimberAnimationSettings.SpeedAfterDrop(Gravity, 2.5f), Tolerance);
+            Assert.AreEqual(0f, ClimberAnimationSettings.SpeedAfterDrop(Gravity, -1f));
+        }
+
+        [Test]
+        public void Salto_NoLlegaALaPoseDeCaida()
+        {
+            // Un salto de 1,2 m aterriza a sqrt(2 g h) = 6,9 m/s, por debajo de la pose de caída (1,5 m: 7,7 m/s).
+            ClimberAnimationSignals landed = FallAndLand(1.2f);
+            Assert.IsFalse(landed.HardLanding);
+            Assert.Less(landed.FallSpeed, Settings.FallingSpeed);
+        }
+
+        [Test]
+        public void CaidaLarga_PasaALaPoseDeCaida()
+        {
+            ClimberAnimationSignals signals = Step(ClimberAnimationSignals.Idle, ClimberState.Fall, Vector3.zero);
+            signals = Step(signals, ClimberState.Fall, Vector3.down * 8f);
+            Assert.IsTrue(signals.Falling);
+            signals = Step(signals, ClimberState.Fall, Vector3.down * 2f);
+            Assert.IsTrue(signals.Falling, "La pose de caída se queda hasta aterrizar aunque frene.");
+            Assert.IsFalse(Step(signals, ClimberState.Walk, Vector3.zero).Falling);
+        }
+
+        [TestCase(3f, false)]
+        [TestCase(6f, true)]
+        public void Aterrizaje_EsDuroDesdeLaAlturaQueHaceDanio(float height, bool hard)
+        {
+            Assert.AreEqual(hard, FallAndLand(height).HardLanding);
+        }
+
+        [Test]
+        public void Aterrizaje_LaCaidaSeReiniciaAlDespegar()
+        {
+            ClimberAnimationSignals landed = FallAndLand(6f);
+            Assert.IsTrue(landed.HardLanding);
+            ClimberAnimationSignals jump = Step(landed, ClimberState.Fall, Vector3.up * 6f);
+            Assert.AreEqual(0f, jump.FallSpeed);
+            Assert.IsFalse(jump.HardLanding);
+        }
+
+        [Test]
+        public void Aterrizaje_SoltarseDeLaParedEsUnDespegue()
+        {
+            ClimberAnimationSignals landed = FallAndLand(6f);
+            ClimberAnimationSignals climbing = Run(landed, ClimberState.Climb, Vector3.zero, 0.5f);
+            Assert.AreEqual(0f, Step(climbing, ClimberState.Fall, Vector3.zero).FallSpeed);
+        }
+
+        [Test]
+        public void Aterrizaje_SinAjustesDeVidaNuncaEsDuro()
+        {
+            var animation = ScriptableObject.CreateInstance<AnimationTuning>();
+            var movement = ScriptableObject.CreateInstance<MovementTuning>();
+            try
+            {
+                ClimberAnimationSettings settings = ClimberAnimationSettings.From(animation, movement, null, null);
+                Assert.IsTrue(float.IsPositiveInfinity(settings.HardLandingSpeed));
+                Assert.AreEqual(ClimberAnimationSettings.SpeedAfterDrop(movement.gravity, animation.fallingPoseDrop),
+                                settings.FallingSpeed, Tolerance);
+            }
+            finally
+            {
+                Object.DestroyImmediate(animation);
+                Object.DestroyImmediate(movement);
+            }
+        }
+
+        // Coronar
+
+        [Test]
+        public void Coronar_SubirDeGolpeAlDejarDeEscalar()
+        {
+            ClimberAnimationSignals climbing = Run(ClimberState.Climb, new Vector3(0f, 1f, 0f), 1f);
+            ClimberAnimationSignals top = ClimberAnimationRules.Step(climbing, ClimberState.Walk,
+                                                                     new Vector3(0f, 1.1f, 0.9f), Dt, Settings,
+                                                                     measured: false);
+            Assert.IsTrue(top.Mantling);
+            Assert.IsTrue(top.Grounded);
+            Assert.IsFalse(top.Climbing);
+        }
+
+        [Test]
+        public void Coronar_LaSenalDuraSuTiempo()
+        {
+            ClimberAnimationSignals climbing = Run(ClimberState.Climb, Vector3.zero, 0.5f);
+            ClimberAnimationSignals signals = ClimberAnimationRules.Step(climbing, ClimberState.Walk, Vector3.up, Dt,
+                                                                         Settings, measured: false);
+            signals = Run(signals, ClimberState.Walk, Vector3.zero, MantleSignal - 2f * Dt);
+            Assert.IsTrue(signals.Mantling);
+            signals = Run(signals, ClimberState.Walk, Vector3.zero, 3f * Dt);
+            Assert.IsFalse(signals.Mantling);
+        }
+
+        [TestCase(ClimberState.Walk, -0.2f)]
+        [TestCase(ClimberState.Walk, 0.3f)]
+        [TestCase(ClimberState.Fall, 1.1f)]
+        public void Coronar_NoAlPonerseDePieAbajoNiAlCaer(ClimberState next, float rise)
+        {
+            ClimberAnimationSignals climbing = Run(ClimberState.Climb, Vector3.zero, 0.5f);
+            ClimberAnimationSignals signals = ClimberAnimationRules.Step(climbing, next, Vector3.up * rise, Dt,
+                                                                         Settings, measured: false);
+            Assert.IsFalse(signals.Mantling);
+        }
+
+        [Test]
+        public void Coronar_NoSiYaEstabaDePie()
+        {
+            ClimberAnimationSignals walking = Run(ClimberState.Walk, Vector3.zero, 0.5f);
+            Assert.IsFalse(Step(walking, ClimberState.Walk, Vector3.up * 60f, measured: false).Mantling);
+        }
+
+        // Tiempo
+
+        [Test]
+        public void SinTiempo_ConservaLoAnterior()
+        {
+            ClimberAnimationSignals previous = Run(ClimberState.Walk, new Vector3(4.5f, 0f, 0f), 1f);
+            ClimberAnimationSignals signals = ClimberAnimationRules.Step(previous, ClimberState.Fall, Vector3.up, 0f,
+                                                                         Settings);
+            Assert.AreEqual(previous.Speed, signals.Speed);
+            Assert.AreEqual(previous.Grounded, signals.Grounded);
+            Assert.AreEqual(previous.PlayRate, signals.PlayRate);
+        }
+    }
+}
