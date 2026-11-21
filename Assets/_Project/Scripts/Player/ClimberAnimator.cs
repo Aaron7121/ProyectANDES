@@ -1,0 +1,161 @@
+using UnityEngine;
+
+namespace ANDES.Player
+{
+    /// <summary>
+    /// Mueve el Animator del cuerpo visible con el estado y la velocidad del escalador (AR1.2, TDD 7.1): andar, saltar,
+    /// caer, aterrizar (normal o duro), colgar, trepar y el final de la subida a una cornisa. La velocidad sale de
+    /// cuánto se movió la raíz en el espacio de su base (<see cref="ClimbSpace"/>), así que funciona igual en el dueño y
+    /// en las copias, que <see cref="ClimberSync"/> coloca desde lo replicado, y sobre el coloso en movimiento.
+    /// No se replica nada nuevo (ADR-002): solo se lee <see cref="ClimberSync.State"/>,
+    /// <see cref="ClimberSync.BaseFrame"/> y <see cref="ClimberSync.TeleportCount"/>. Solo cosmético y local.
+    /// <para>Coronar se reconoce sin señal propia: al pasar de Escalar a de pie, la raíz sube de golpe al borde. Los
+    /// saltos de pose (más del doble de lo que el dueño puede, el criterio de <see cref="ClimberVisual"/>) no cuentan
+    /// como velocidad. Escalando, el modelo se acerca a la pared lo que los clips piden (los clips de Mixamo se agarran
+    /// más cerca que el motor).</para>
+    /// <para>Corre en LateUpdate, después de <see cref="ClimberSync"/> (que coloca a los compañeros) y de
+    /// <see cref="ClimberVisual"/>; el Animator usa los valores en el frame siguiente.</para>
+    /// </summary>
+    [DefaultExecutionOrder(110)]
+    [RequireComponent(typeof(ClimberSync), typeof(ClimberMotor))]
+    public class ClimberAnimator : MonoBehaviour
+    {
+        static readonly int SpeedId = Animator.StringToHash("Speed");
+        static readonly int VerticalSpeedId = Animator.StringToHash("VerticalSpeed");
+        static readonly int GroundedId = Animator.StringToHash("Grounded");
+        static readonly int PlayRateId = Animator.StringToHash("PlayRate");
+        static readonly int ClimbingId = Animator.StringToHash("Climbing");
+        static readonly int FallingId = Animator.StringToHash("Falling");
+        static readonly int HardLandingId = Animator.StringToHash("HardLanding");
+        static readonly int MantlingId = Animator.StringToHash("Mantling");
+
+        [SerializeField, Tooltip("Animator del modelo (Visual/CuyClimber). Sin asignar, el primero de los hijos.")]
+        Animator animator;
+
+        [SerializeField, Tooltip("Asset AnimationTuning (Assets/_Project/Tuning). Sin asignar, los valores por defecto.")]
+        AnimationTuning tuning;
+
+        ClimberSync sync;
+        ClimberMotor motor;
+        ClimberLife life;
+        AnimationTuning defaults;
+        bool hasSettings;
+        ClimberAnimationSettings settings;
+        bool hasLimits;
+        SpeedLimits limits;
+
+        // El modelo se mueve hacia la pared sobre su posición original, en el espacio de su padre (Visual).
+        Transform model;
+        Vector3 modelBase;
+
+        ClimberAnimationSignals signals = ClimberAnimationSignals.Idle;
+
+        // Frame anterior, en el espacio de su base.
+        bool hasPrevious;
+        bool previousOnWorld;
+        Transform previousFrame;
+        Vector3 previousRoot;
+        ClimberState previousState;
+        byte previousTeleport;
+
+        /// <summary>Lo último que se le pasó al Animator.</summary>
+        public ClimberAnimationSignals Signals => signals;
+
+        void Awake()
+        {
+            sync = GetComponent<ClimberSync>();
+            motor = GetComponent<ClimberMotor>();
+            life = GetComponent<ClimberLife>();
+            if (animator == null) animator = GetComponentInChildren<Animator>();
+            if (animator != null)
+            {
+                model = animator.transform;
+                modelBase = model.localPosition;
+            }
+        }
+
+        void OnDisable()
+        {
+            hasPrevious = false;
+            signals = ClimberAnimationSignals.Idle;
+            Apply();
+        }
+
+        void OnDestroy()
+        {
+            if (defaults != null) Destroy(defaults);
+        }
+
+        void LateUpdate()
+        {
+            if (!sync.IsSpawned) return;
+            EnsureSettings();
+
+            float dt = Time.deltaTime;
+            Transform frame = sync.BaseFrame;
+            bool onWorld = frame == null;
+            ClimbSpace.ToLocal(frame, transform.position, transform.rotation, out Vector3 root, out _);
+            ClimberState state = sync.State;
+            byte teleport = sync.TeleportCount;
+
+            if (hasPrevious && teleport == previousTeleport && (previousOnWorld || previousFrame != null))
+            {
+                // Dónde queda ahora la raíz del frame anterior, pegada a su base (aunque la base haya cambiado).
+                ClimbSpace.ToWorld(previousOnWorld ? null : previousFrame, previousRoot, Quaternion.identity,
+                                   out Vector3 previousNow, out _);
+                Vector3 delta = transform.position - previousNow;
+                bool poseJump = hasLimits && delta.magnitude > 2f * limits.For(previousState, state) * dt;
+                signals = ClimberAnimationRules.Step(signals, state, delta, dt, settings, measured: !poseJump);
+            }
+            else
+            {
+                // Primer frame, teletransporte o base perdida: no hay de dónde medir.
+                if (hasPrevious && teleport != previousTeleport) signals = ClimberAnimationSignals.Idle;
+                signals = ClimberAnimationRules.Step(signals, state, Vector3.zero, dt, settings, measured: false);
+            }
+            Apply();
+
+            hasPrevious = true;
+            previousOnWorld = onWorld;
+            previousFrame = frame;
+            previousRoot = root;
+            previousState = state;
+            previousTeleport = teleport;
+        }
+
+        void EnsureSettings()
+        {
+            if (!hasSettings)
+            {
+                AnimationTuning animation = tuning;
+                if (animation == null)
+                {
+                    defaults = ScriptableObject.CreateInstance<AnimationTuning>();
+                    animation = defaults;
+                }
+                settings = ClimberAnimationSettings.From(animation, motor.Tuning, motor.ClimbTuning,
+                                                         life != null ? life.Tuning : null);
+                hasSettings = true;
+            }
+            if (!hasLimits && motor.Tuning != null && motor.ClimbTuning != null)
+            {
+                limits = SpeedLimits.From(motor.Tuning, motor.ClimbTuning);
+                hasLimits = true;
+            }
+        }
+
+        void Apply()
+        {
+            if (model != null) model.localPosition = modelBase + Vector3.forward * signals.ModelForward;
+            if (animator == null || !animator.isActiveAndEnabled || animator.runtimeAnimatorController == null) return;
+            animator.SetFloat(SpeedId, signals.Speed);
+            animator.SetFloat(VerticalSpeedId, signals.VerticalSpeed);
+            animator.SetBool(GroundedId, signals.Grounded);
+            animator.SetFloat(PlayRateId, signals.PlayRate);
+            animator.SetBool(ClimbingId, signals.Climbing);
+            animator.SetBool(FallingId, signals.Falling);
+            animator.SetBool(HardLandingId, signals.HardLanding);
+            animator.SetBool(MantlingId, signals.Mantling);
+        }
+    }
+}

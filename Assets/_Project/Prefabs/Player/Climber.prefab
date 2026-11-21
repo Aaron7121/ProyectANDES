@@ -19,6 +19,8 @@ GameObject:
   - component: {fileID: 3735229513619276065}
   - component: {fileID: 6377819574482355766}
   - component: {fileID: 2109847840263548500}
+  - component: {fileID: 6063885800086903843}
+  - component: {fileID: 4417825309162847615}
   m_Layer: 0
   m_Name: Climber
   m_TagString: Untagged
@@ -55,14 +57,14 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: d5a57f767e5e46a458fc5d3c628d0cbb, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Unity.Netcode.Runtime::Unity.Netcode.NetworkObject
-  GlobalObjectIdHash: 3536795351
-  InScenePlacedSourceGlobalObjectIdHash: 0
+  GlobalObjectIdHash: 3394323452
+  InScenePlacedSourceGlobalObjectIdHash: 3536795351
   m_InScenePlacedDisabledByDefault: 0
   DeferredDespawnTick: 0
   Ownership: 1
   AlwaysReplicateAsRoot: 0
   SynchronizeTransform: 1
-  m_InScenePlaced: 0
+  m_InScenePlaced: 1
   ActiveSceneSynchronization: 0
   SceneMigrationSynchronization: 0
   SpawnWithObservers: 1
@@ -212,6 +214,34 @@ MonoBehaviour:
   m_EditorClassIdentifier: ANDES.Player::ANDES.Player.ClimberVisual
   visual: {fileID: 3835414283687838213}
   tuning: {fileID: 11400000, guid: 56f3d5dc8f444654e96f19896d5e3cb9, type: 2}
+--- !u!114 &6063885800086903843
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2023663144180931878}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 9aa73d3863ce99b4392fca8410bf0234, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: ANDES.Player::ANDES.Player.ClimberAnimator
+  animator: {fileID: 595546679531164541}
+  tuning: {fileID: 11400000, guid: 7d6b52749392b0843b696256c1cacb27, type: 2}
+--- !u!114 &4417825309162847615
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2023663144180931878}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: cbc4deab9a624762a6098f12fccd7a78, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: ANDES.Player::ANDES.Player.ClimberCape
+  animator: {fileID: 595546679531164541}
+  tuning: {fileID: 11400000, guid: 40760bc669a74ad9bf4ae6d6baeca695, type: 2}
 --- !u!1 &3165421211059732048
 GameObject:
   m_ObjectHideFlags: 0
@@ -261,7 +291,7 @@ MeshRenderer:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 3165421211059732048}
-  m_Enabled: 1
+  m_Enabled: 0
   m_CastShadows: 1
   m_ReceiveShadows: 1
   m_DynamicOccludee: 1
@@ -355,6 +385,7 @@ Transform:
   m_Children:
   - {fileID: 1836916886514479088}
   - {fileID: 284893068149287397}
+  - {fileID: 6819543129392384263}
   m_Father: {fileID: 7353135076035121010}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &6353126812331086130
@@ -437,7 +468,7 @@ MeshRenderer:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 6509531709835173272}
-  m_Enabled: 1
+  m_Enabled: 0
   m_CastShadows: 1
   m_ReceiveShadows: 1
   m_DynamicOccludee: 1
@@ -502,3 +533,82 @@ CapsuleCollider:
   m_Height: 2
   m_Direction: 1
   m_Center: {x: 0, y: 0, z: 0}
+--- !u!1001 &6424766559022935788
+PrefabInstance:
+  m_ObjectHideFlags: 0
+  serializedVersion: 2
+  m_Modification:
+    serializedVersion: 3
+    m_TransformParent: {fileID: 3835414283687838213}
+    m_Modifications:
+    - target: {fileID: -8679921383154817045, guid: b4ca7b241824be8449b6a3e567f0d6c5, type: 3}
+      propertyPath: m_LocalPosition.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: b4ca7b241824be8449b6a3e567f0d6c5, type: 3}
+      propertyPath: m_LocalPosition.y
+      value: -0.048
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: b4ca7b241824be8449b6a3e567f0d6c5, type: 3}
+      propertyPath: m_LocalPosition.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: b4ca7b241824be8449b6a3e567f0d6c5, type: 3}
+      propertyPath: m_LocalRotation.w
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: b4ca7b241824be8449b6a3e567f0d6c5, type: 3}
+      propertyPath: m_LocalRotation.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: b4ca7b241824be8449b6a3e567f0d6c5, type: 3}
+      propertyPath: m_LocalRotation.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: b4ca7b241824be8449b6a3e567f0d6c5, type: 3}
+      propertyPath: m_LocalRotation.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: b4ca7b241824be8449b6a3e567f0d6c5, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: b4ca7b241824be8449b6a3e567f0d6c5, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: b4ca7b241824be8449b6a3e567f0d6c5, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 919132149155446097, guid: b4ca7b241824be8449b6a3e567f0d6c5, type: 3}
+      propertyPath: m_Name
+      value: CuyClimber
+      objectReference: {fileID: 0}
+    - target: {fileID: 5866666021909216657, guid: b4ca7b241824be8449b6a3e567f0d6c5, type: 3}
+      propertyPath: m_Controller
+      value: 
+      objectReference: {fileID: 9100000, guid: 1a289c9715791bb4fadec29956105cf3, type: 2}
+    - target: {fileID: 5866666021909216657, guid: b4ca7b241824be8449b6a3e567f0d6c5, type: 3}
+      propertyPath: m_CullingMode
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 5866666021909216657, guid: b4ca7b241824be8449b6a3e567f0d6c5, type: 3}
+      propertyPath: m_ApplyRootMotion
+      value: 0
+      objectReference: {fileID: 0}
+    m_RemovedComponents: []
+    m_RemovedGameObjects: []
+    m_AddedGameObjects: []
+    m_AddedComponents: []
+  m_SourcePrefab: {fileID: 100100000, guid: b4ca7b241824be8449b6a3e567f0d6c5, type: 3}
+--- !u!95 &595546679531164541 stripped
+Animator:
+  m_CorrespondingSourceObject: {fileID: 5866666021909216657, guid: b4ca7b241824be8449b6a3e567f0d6c5, type: 3}
+  m_PrefabInstance: {fileID: 6424766559022935788}
+  m_PrefabAsset: {fileID: 0}
+--- !u!4 &6819543129392384263 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: -8679921383154817045, guid: b4ca7b241824be8449b6a3e567f0d6c5, type: 3}
+  m_PrefabInstance: {fileID: 6424766559022935788}
+  m_PrefabAsset: {fileID: 0}
