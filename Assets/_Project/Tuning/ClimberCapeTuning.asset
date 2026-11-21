@@ -30,20 +30,20 @@ MonoBehaviour:
     gravity: 9.81
     drag: 2
     radius: 0.04
-  movementInertia: 1
-  rotationInertia: 1
+  movementInertia: 0.329
+  rotationInertia: 0.348
   inertiaSmoothingSeconds: 0.12
-  ringStretch: 0.8
+  ringStretch: 0.536
   ringCompression: 0.1
   iterations: 4
-  windDirection: {x: 1, y: 0, z: 0}
-  windSpeed: 1.5
-  gustSpeed: 3
-  gustSeconds: 2.5
-  flutterSpeed: 0.6
-  flutterSeconds: 0.25
+  windDirection: {x: 1, y: 1, z: 0}
+  windSpeed: 0.32
+  gustSpeed: 0.79
+  gustSeconds: 0.79
+  flutterSpeed: 0.05
+  flutterSeconds: 0.37
   gustTravelSpeed: 6
-  windSeed: 1234
+  windSeed: 1209
   capsules:
   - from: 0
     to: 9
