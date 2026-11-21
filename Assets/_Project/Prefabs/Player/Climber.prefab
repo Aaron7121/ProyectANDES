@@ -20,6 +20,7 @@ GameObject:
   - component: {fileID: 6377819574482355766}
   - component: {fileID: 2109847840263548500}
   - component: {fileID: 6063885800086903843}
+  - component: {fileID: 4417825309162847615}
   m_Layer: 0
   m_Name: Climber
   m_TagString: Untagged
@@ -227,6 +228,20 @@ MonoBehaviour:
   m_EditorClassIdentifier: ANDES.Player::ANDES.Player.ClimberAnimator
   animator: {fileID: 595546679531164541}
   tuning: {fileID: 11400000, guid: 7d6b52749392b0843b696256c1cacb27, type: 2}
+--- !u!114 &4417825309162847615
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2023663144180931878}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: cbc4deab9a624762a6098f12fccd7a78, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: ANDES.Player::ANDES.Player.ClimberCape
+  animator: {fileID: 595546679531164541}
+  tuning: {fileID: 11400000, guid: 40760bc669a74ad9bf4ae6d6baeca695, type: 2}
 --- !u!1 &3165421211059732048
 GameObject:
   m_ObjectHideFlags: 0
