@@ -39,7 +39,9 @@ contradice el GDD o el TDD, detente y avisa en lugar de improvisar.
   (otra sesión de trabajo, plantilla completa) y *Squash and merge*. Nunca fusiones tú un PR a `main`.
 - El código de red no se da por terminado sin probarlo en Multiplayer Play Mode con 2 y 4 jugadores.
 - No edites escenas `.unity` que otra persona pueda tener abiertas; prefiere prefabs.
-- No generes modelos 3D con IA ni motivos culturales ecuatorianos (ADR-004).
+- Modelos 3D generados con IA: solo a partir de bocetos originales de Joel; cada uno va a la lista de assets del
+  TDD 7.1 (herramienta, plan, fecha y licencia) y sus motivos culturales los valida Joel (ADR-019). No generes tú
+  motivos culturales ecuatorianos ni animación con IA (ADR-004).
 - Binarios (`.png`, `.fbx`, `.blend`, `.wav`…) van por Git LFS; nunca subas un binario sin LFS.
 
 ## Fuera de alcance este semestre (MoSCoW: Won't)

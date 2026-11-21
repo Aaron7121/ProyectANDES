@@ -38,6 +38,9 @@ namespace ANDES.Player
         /// <summary>Vida entre 0 y 1, en cualquier copia.</summary>
         public float Normalized => fraction.Value;
 
+        /// <summary>La vida máxima y el daño por caída (lo lee también la animación del aterrizaje duro).</summary>
+        public LifeTuning Tuning => tuning;
+
         void Awake() => motor = GetComponent<ClimberMotor>();
 
         public override void OnNetworkSpawn()

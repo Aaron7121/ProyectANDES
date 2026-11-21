@@ -1,0 +1,187 @@
+using UnityEngine;
+
+namespace ANDES.Player
+{
+    /// <summary>
+    /// Lo que el Animator del escalador necesita en un frame (AR1.2, TDD 7.1): los parámetros de
+    /// <c>Climber.controller</c> y lo que hace falta para calcularlos. Lo calcula <see cref="ClimberAnimationRules.Step"/>
+    /// y lo aplica <see cref="ClimberAnimator"/>.
+    /// </summary>
+    public struct ClimberAnimationSignals
+    {
+        /// <summary>
+        /// Velocidad en m/s respecto a la base, suavizada: en el plano de pie y en el aire; escalando, a lo largo de la
+        /// pared. Elige reposo, caminar o correr, y colgar o trepar.
+        /// </summary>
+        public float Speed;
+
+        /// <summary>
+        /// Velocidad vertical en m/s respecto a la base, sin suavizar (+ hacia arriba). Al dejar el suelo distingue
+        /// saltar (sube) de caer de un borde (no sube).
+        /// </summary>
+        public float VerticalSpeed;
+
+        /// <summary>De pie: Caminar o Descansar.</summary>
+        public bool Grounded;
+
+        /// <summary>Agarrado a una superficie (Escalar).</summary>
+        public bool Climbing;
+
+        /// <summary>
+        /// Multiplicador del ritmo: 1 hasta la velocidad del clip y en proporción por encima. Escalando lleva signo:
+        /// negativo cuando baja, y el clip de trepar va hacia atrás.
+        /// </summary>
+        public float PlayRate;
+
+        /// <summary>
+        /// La mayor velocidad de caída del vuelo actual o del último (m/s, 0 o más). Se reinicia al dejar el suelo o la
+        /// pared; equivale a la altura caída desde el punto más alto.
+        /// </summary>
+        public float FallSpeed;
+
+        /// <summary>En el aire y ya cae más que en un salto: pose de caída.</summary>
+        public bool Falling;
+
+        /// <summary>La caída de este vuelo (o del último) llega a la que hace daño: aterrizaje duro.</summary>
+        public bool HardLanding;
+
+        /// <summary>Segundos que quedan de la señal de coronar.</summary>
+        public float MantleTime;
+
+        /// <summary>Acaba de coronar (dejó de escalar subiendo de golpe): final de la subida a la cornisa.</summary>
+        public bool Mantling;
+
+        /// <summary>Metros que se adelanta el modelo hacia la pared (solo escalando).</summary>
+        public float ModelForward;
+
+        /// <summary>Quieto y de pie: lo que se muestra antes de la primera medida y tras un teletransporte.</summary>
+        public static ClimberAnimationSignals Idle => new() { Grounded = true, PlayRate = 1f };
+    }
+
+    /// <summary>Los números con que <see cref="ClimberAnimationRules.Step"/> traduce el movimiento en señales.</summary>
+    public struct ClimberAnimationSettings
+    {
+        public float SmoothingSeconds;
+        public float RunClipSpeed;
+        public float ClimbClipSpeed;
+        public float MaxPlayRate;
+
+        /// <summary>m/s de caída a partir de los cuales se muestra la pose de caída.</summary>
+        public float FallingSpeed;
+
+        /// <summary>m/s de caída a partir de los cuales el aterrizaje es duro.</summary>
+        public float HardLandingSpeed;
+
+        public float ClimbModelForward;
+        public float ModelOffsetSeconds;
+        public float MantleMinRise;
+        public float MantleSignalSeconds;
+
+        /// <summary>Velocidad con la que se llega tras caer <paramref name="height"/> metros desde quieto.</summary>
+        public static float SpeedAfterDrop(float gravity, float height) =>
+            Mathf.Sqrt(2f * Mathf.Max(0f, gravity) * Mathf.Max(0f, height));
+
+        /// <summary>
+        /// Los números de los assets. Sin <paramref name="movement"/> no hay pose de caída ni aterrizaje duro; sin
+        /// <paramref name="life"/>, no hay aterrizaje duro; sin <paramref name="climb"/>, el modelo no se acerca a la pared.
+        /// </summary>
+        public static ClimberAnimationSettings From(AnimationTuning animation, MovementTuning movement,
+                                                    ClimbTuning climb, LifeTuning life) => new()
+        {
+            SmoothingSeconds = animation.speedSmoothingSeconds,
+            RunClipSpeed = animation.runClipSpeed,
+            ClimbClipSpeed = animation.climbClipSpeed,
+            MaxPlayRate = animation.maxPlayRate,
+            FallingSpeed = movement != null
+                ? SpeedAfterDrop(movement.gravity, animation.fallingPoseDrop)
+                : float.PositiveInfinity,
+            HardLandingSpeed = movement != null && life != null
+                ? SpeedAfterDrop(movement.gravity, life.safeFallHeight)
+                : float.PositiveInfinity,
+            ClimbModelForward = climb != null ? Mathf.Max(0f, climb.surfaceOffset - animation.climbClipWallDistance) : 0f,
+            ModelOffsetSeconds = animation.climbOffsetSeconds,
+            MantleMinRise = animation.mantleMinRise,
+            MantleSignalSeconds = animation.mantleSignalSeconds,
+        };
+    }
+
+    /// <summary>
+    /// Reglas puras de <see cref="ClimberAnimator"/>: sin Unity más allá de los vectores, para probarlas en EditMode.
+    /// </summary>
+    public static class ClimberAnimationRules
+    {
+        /// <summary>De pie: Caminar y Descansar.</summary>
+        public static bool IsGrounded(ClimberState state) => state is ClimberState.Walk or ClimberState.Rest;
+
+        /// <summary>En el aire: Caer y el salto en la pared.</summary>
+        public static bool IsAirborne(ClimberState state) => state is ClimberState.Fall or ClimberState.WallJump;
+
+        /// <summary>1 hasta <paramref name="clipSpeed"/>; por encima, en proporción, hasta <paramref name="maxPlayRate"/>.</summary>
+        public static float PlayRate(float speed, float clipSpeed, float maxPlayRate)
+        {
+            if (clipSpeed <= 0f || speed <= clipSpeed) return 1f;
+            return Mathf.Min(speed / clipSpeed, Mathf.Max(1f, maxPlayRate));
+        }
+
+        /// <summary>
+        /// Escalando, va hacia abajo si baja más de lo que se mueve de lado (más de 30° bajo la horizontal).
+        /// </summary>
+        public static bool IsDescending(Vector3 velocity) => velocity.y < -0.5f * velocity.magnitude;
+
+        /// <summary>
+        /// Avanza un frame. <paramref name="delta"/> es cuánto se movió la raíz respecto a su base, en ejes de mundo.
+        /// Con <paramref name="measured"/> en falso (salto de pose: agarrarse, coronar, doblar una esquina) la velocidad
+        /// no cambia, pero el salto sí cuenta para coronar. Con <paramref name="deltaTime"/> 0 devuelve lo anterior.
+        /// </summary>
+        public static ClimberAnimationSignals Step(ClimberAnimationSignals previous, ClimberState state, Vector3 delta,
+                                                   float deltaTime, in ClimberAnimationSettings settings,
+                                                   bool measured = true)
+        {
+            if (deltaTime <= 0f) return previous;
+
+            ClimberAnimationSignals next = previous;
+            bool climbing = state == ClimberState.Climb;
+            bool grounded = IsGrounded(state);
+            bool airborne = IsAirborne(state);
+            bool wasAirborne = !previous.Grounded && !previous.Climbing;
+            Vector3 velocity = delta / deltaTime;
+
+            if (measured)
+            {
+                float target = climbing ? velocity.magnitude : new Vector2(velocity.x, velocity.z).magnitude;
+                float keep = Mathf.Exp(-deltaTime / Mathf.Max(0.001f, settings.SmoothingSeconds));
+                next.Speed = target + (previous.Speed - target) * keep;
+                next.VerticalSpeed = velocity.y;
+            }
+
+            // Caída: se mide desde que deja el suelo o la pared, y se guarda hasta el próximo despegue.
+            if (airborne && !wasAirborne) next.FallSpeed = 0f;
+            if (airborne && measured) next.FallSpeed = Mathf.Max(next.FallSpeed, -next.VerticalSpeed);
+            next.Falling = airborne && next.FallSpeed >= settings.FallingSpeed;
+            next.HardLanding = next.FallSpeed >= settings.HardLandingSpeed;
+
+            // Coronar: deja de escalar y queda de pie más arriba, de golpe.
+            next.MantleTime = previous.Climbing && grounded && delta.y >= settings.MantleMinRise
+                ? settings.MantleSignalSeconds
+                : Mathf.Max(0f, previous.MantleTime - deltaTime);
+            next.Mantling = next.MantleTime > 0f;
+
+            next.Grounded = grounded;
+            next.Climbing = climbing;
+            if (climbing)
+            {
+                bool down = measured ? IsDescending(velocity) : previous.Climbing && previous.PlayRate < 0f;
+                next.PlayRate = (down ? -1f : 1f) * PlayRate(next.Speed, settings.ClimbClipSpeed, settings.MaxPlayRate);
+            }
+            else
+            {
+                next.PlayRate = PlayRate(next.Speed, settings.RunClipSpeed, settings.MaxPlayRate);
+            }
+
+            float forward = climbing ? settings.ClimbModelForward : 0f;
+            float keepForward = Mathf.Exp(-deltaTime / Mathf.Max(0.001f, settings.ModelOffsetSeconds));
+            next.ModelForward = forward + (previous.ModelForward - forward) * keepForward;
+            return next;
+        }
+    }
+}

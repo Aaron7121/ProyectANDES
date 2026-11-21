@@ -1,0 +1,23 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: cc98626d15007f74a859eb0daf175028, type: 3}
+  m_Name: AnimationTuning
+  m_EditorClassIdentifier: ANDES.Player::ANDES.Player.AnimationTuning
+  speedSmoothingSeconds: 0.1
+  runClipSpeed: 3.49
+  climbClipSpeed: 0.52
+  maxPlayRate: 3
+  fallingPoseDrop: 1.5
+  climbClipWallDistance: 0.3
+  climbOffsetSeconds: 0.15
+  mantleMinRise: 0.5
+  mantleSignalSeconds: 0.2
