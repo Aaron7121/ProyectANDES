@@ -14,8 +14,11 @@ namespace ANDES.Bench
     /// Sonda del banco de medición (S2-2, issue #55; sustituye a <c>PlatformJitterProbe</c> del spike C3). En cada máquina
     /// y para cada copia de cada escalador, mide cuánto se mueve por frame en el espacio de su base y aplica el criterio
     /// del hito con <see cref="JerkMeter"/>: separa los tirones de red de los que ya venían en los datos del dueño y de
-    /// los atascos de esta máquina. Cuenta también los agarres perdidos (dueño y observador), los saltos de la superficie,
-    /// los fps y el RTT. Durante la ventana de medición escribe un CSV con una fila por copia y frame.
+    /// los atascos de esta máquina. Cuenta también los agarres perdidos (dueño y observador), los fps y el RTT. Durante la
+    /// ventana de medición escribe un CSV con una fila por copia y frame.
+    /// <para>Desde el S3 (C1, issue #64) mide también cualquier base móvil (<see cref="IMovingBase"/>), pieza por pieza
+    /// (cada pared de la superficie del S2, cada hueso del coloso), con <see cref="SurfaceMeter"/>: la velocidad de cada
+    /// pieza frente a su tope, sus saltos y los saltos de la hora del servidor. Cada salto va a <c>events-*.csv</c>.</para>
     /// <para>La crea <see cref="BenchSession"/> en las pruebas a mano. Se ejecuta al final del frame, después de que
     /// <c>ClimberSync</c> coloque a los compañeros.</para>
     /// </summary>
@@ -53,23 +56,25 @@ namespace ANDES.Bench
 
         readonly List<Track> tracks = new();
         readonly Dictionary<int, PairSummary> pairs = new();
+        readonly List<SurfacePart> parts = new();
+        readonly Dictionary<string, SurfacePartSummary> partStats = new();
         readonly List<float> frameTimes = new();
         readonly List<float> rttSamples = new();
         readonly StringBuilder line = new();
 
         NetworkManager nm;
-        MovingBody surface;
         SpeedLimits limits;
         bool hasLimits;
         float typicalDt = 1f / 60f;
         float nextRefresh;
         float nextRtt;
         float lastSurfaceJumpAt = float.NegativeInfinity;
-        int lastSurfaceJumps;
-        int surfaceJumpsAtStart;
+        double lastServerTime;
+        bool hasServerTime;
         float windowStart;
         float rttNow;
         StreamWriter csv;
+        StreamWriter events;
         InstanceSummary summary;
         GUIStyle labelStyle;
 
@@ -102,33 +107,40 @@ namespace ANDES.Bench
         {
             if (nm == null) nm = NetworkManager.Singleton;
             pairs.Clear();
+            partStats.Clear();
             frameTimes.Clear();
             rttSamples.Clear();
             foreach (Track t in tracks) t.GripLossesSeen = t.Motor != null ? t.Motor.GripLossCount : 0;
-            surfaceJumpsAtStart = surface != null ? surface.JumpCount : 0;
             windowStart = Time.unscaledTime;
             summary.role = nm != null && nm.IsServer ? "host" : "client";
             summary.clientId = nm != null ? (int)nm.LocalClientId : 0;
-            summary.platformMoving = surface == null || surface.State.To.Moving;
+            summary.platformMoving = parts.Count == 0 || parts.Exists(p => Alive(p) && p.Base.IsMoving);
+            summary.surfaceJumps = 0;
+            summary.clockJumps = 0;
+            summary.clockJumpMaxMs = 0f;
 
             if (!string.IsNullOrEmpty(OutDir))
             {
                 Directory.CreateDirectory(OutDir);
-                string name = summary.role == "host" ? "frames-host.csv" : $"frames-client{summary.clientId}.csv";
-                csv = new StreamWriter(Path.Combine(OutDir, name), false, new UTF8Encoding(false), 1 << 16);
+                string suffix = summary.role == "host" ? "host" : $"client{summary.clientId}";
+                csv = new StreamWriter(Path.Combine(OutDir, $"frames-{suffix}.csv"), false, new UTF8Encoding(false), 1 << 16);
                 csv.WriteLine("observer,target,remote,t_local,t_server,dt,state,base,lx,ly,lz,disp,limit,src_speed," +
                               "ratio,cause,rtt_ms");
+                events = new StreamWriter(Path.Combine(OutDir, $"events-{suffix}.csv"), false, new UTF8Encoding(false));
+                events.WriteLine("t_local,t_server,dt,server_step,kind,part,disp,speed,cap");
             }
             Measuring = true;
         }
 
-        /// <summary>Termina la ventana, cierra el CSV y devuelve el resumen (también lo escribe en la carpeta).</summary>
+        /// <summary>Termina la ventana, cierra los CSV y devuelve el resumen (también lo escribe en la carpeta).</summary>
         public InstanceSummary EndWindow()
         {
             InstanceSummary result = Save();
             Measuring = false;
             csv?.Dispose();
             csv = null;
+            events?.Dispose();
+            events = null;
             return result;
         }
 
@@ -139,6 +151,7 @@ namespace ANDES.Bench
         public InstanceSummary Save()
         {
             csv?.Flush();
+            events?.Flush();
             float window = Time.unscaledTime - windowStart;
             summary.windowSeconds = window;
             summary.frames = frameTimes.Count;
@@ -147,9 +160,10 @@ namespace ANDES.Bench
             summary.fpsLow1 = p99 > 0f ? 1f / p99 : 0f;
             summary.rttMeanMs = BenchStats.Mean(rttSamples);
             summary.rttP95Ms = BenchStats.Percentile(new List<float>(rttSamples), 0.95f);
-            summary.surfaceJumps = surface != null ? surface.JumpCount - surfaceJumpsAtStart : 0;
             summary.pairs = new List<PairSummary>(pairs.Values);
             summary.pairs.Sort((a, b) => a.target.CompareTo(b.target));
+            summary.parts = new List<SurfacePartSummary>(partStats.Values);
+            summary.parts.Sort((a, b) => string.CompareOrdinal(a.part, b.part));
 
             if (!string.IsNullOrEmpty(OutDir))
             {
@@ -162,6 +176,7 @@ namespace ANDES.Bench
         void OnDestroy()
         {
             csv?.Dispose();
+            events?.Dispose();
             foreach (Track t in tracks)
                 if (t.Sync != null) t.Sync.SnapshotReceived -= t.OnSnapshot;
         }
@@ -176,11 +191,8 @@ namespace ANDES.Bench
             bool stall = JerkMeter.IsStall(dt, typicalDt);
             if (!stall) typicalDt += (dt - typicalDt) * 0.05f;
 
-            if (surface != null && surface.JumpCount != lastSurfaceJumps)
-            {
-                lastSurfaceJumps = surface.JumpCount;
-                lastSurfaceJumpAt = Time.unscaledTime;
-            }
+            double serverStep = MeasureClock(dt);
+            MeasureSurfaces(dt, serverStep);
 
             if (Time.unscaledTime >= nextRtt)
             {
@@ -196,6 +208,92 @@ namespace ANDES.Bench
                 Measure(t, dt, stall);
             }
         }
+
+        // Cuánto avanzó la hora del servidor en este frame (dt sin conexión) y si saltó.
+        double MeasureClock(float dt)
+        {
+            bool online = nm != null && nm.IsListening && (nm.IsServer || nm.IsConnectedClient);
+            if (!online)
+            {
+                hasServerTime = false;
+                return dt;
+            }
+
+            double now = nm.ServerTime.Time;
+            double step = hasServerTime ? now - lastServerTime : dt;
+            bool jumped = hasServerTime && SurfaceMeter.IsClockJump(step, dt);
+            lastServerTime = now;
+            hasServerTime = true;
+            if (!jumped || !Measuring) return step;
+
+            float errorMs = (float)((step - dt) * 1000.0);
+            summary.clockJumps++;
+            summary.clockJumpMaxMs = Mathf.Max(summary.clockJumpMaxMs, Mathf.Abs(errorMs));
+            WriteEvent(dt, step, "hora", "", 0f, 0f, 0f);
+            Debug.LogWarning($"[Banco] La hora del servidor saltó {errorMs:+0;-0} ms en un frame de {dt * 1000f:0} ms " +
+                             $"(hora {now:F3}, saltos {summary.clockJumps}).");
+            return step;
+        }
+
+        // Cada pieza de cada base móvil: velocidad frente a su tope y saltos.
+        void MeasureSurfaces(float dt, double serverStep)
+        {
+            SurfacePart worst = null;
+            float worstDisplacement = 0f;
+            float worstRatio = 0f;
+            foreach (SurfacePart p in parts)
+            {
+                if (!Alive(p) || !p.Step(out float displacement)) continue;
+                bool jump = SurfaceMeter.IsJump(displacement, p.Cap, dt);
+                if (jump)
+                {
+                    float ratio = displacement / SurfaceMeter.JumpThreshold(p.Cap, dt);
+                    if (ratio > worstRatio)
+                    {
+                        worst = p;
+                        worstRatio = ratio;
+                        worstDisplacement = displacement;
+                    }
+                }
+                if (!Measuring) continue;
+                SurfacePartSummary s = PartStats(p);
+                if (jump) s.jumps++;
+                else s.peakSpeed = Mathf.Max(s.peakSpeed, displacement / dt);
+            }
+
+            if (worst == null) return;
+            lastSurfaceJumpAt = Time.unscaledTime;
+            if (!Measuring) return;
+            summary.surfaceJumps++;
+            float speed = worstDisplacement / dt;
+            WriteEvent(dt, serverStep, "superficie", worst.Name, worstDisplacement, speed, worst.Cap);
+            Debug.LogWarning($"[Banco] La superficie saltó: {worst.Name} a {speed:F2} m/s (tope {worst.Cap:F2}) en un " +
+                             $"frame de {dt * 1000f:0} ms; la hora avanzó {serverStep * 1000.0:0} ms " +
+                             $"(saltos {summary.surfaceJumps}).");
+        }
+
+        SurfacePartSummary PartStats(SurfacePart p)
+        {
+            if (!partStats.TryGetValue(p.Name, out SurfacePartSummary s))
+            {
+                s = new SurfacePartSummary { part = p.Name, cap = p.Cap };
+                partStats.Add(p.Name, s);
+            }
+            return s;
+        }
+
+        void WriteEvent(float dt, double serverStep, string kind, string part, float displacement, float speed, float cap)
+        {
+            if (events == null) return;
+            CultureInfo c = CultureInfo.InvariantCulture;
+            events.WriteLine(string.Join(",",
+                Time.unscaledTime.ToString("0.0000", c), (nm != null ? nm.ServerTime.Time : 0.0).ToString("0.0000", c),
+                dt.ToString("0.00000", c), serverStep.ToString("0.00000", c), kind, part,
+                displacement.ToString("0.00000", c), speed.ToString("0.###", c), cap.ToString("0.###", c)));
+        }
+
+        // La pieza y su base siguen existiendo (el operador de Unity detecta los destruidos).
+        static bool Alive(SurfacePart p) => p.Frame != null && p.Base is UnityEngine.Object b && b != null;
 
         void Measure(Track t, float dt, bool stall)
         {
@@ -334,7 +432,7 @@ namespace ANDES.Bench
         void Refresh()
         {
             nextRefresh = Time.unscaledTime + 1f;
-            if (surface == null) surface = FindAnyObjectByType<MovingBody>();
+            if (parts.Count == 0 || !parts.TrueForAll(Alive)) DiscoverParts();
 
             for (int i = tracks.Count - 1; i >= 0; i--)
             {
@@ -353,6 +451,15 @@ namespace ANDES.Bench
                 sync.SnapshotReceived += track.OnSnapshot;
                 tracks.Add(track);
             }
+        }
+
+        // Las bases móviles de la escena, pieza por pieza. Están colocadas en la escena, así que basta con buscarlas al
+        // empezar y si alguna desaparece.
+        void DiscoverParts()
+        {
+            parts.Clear();
+            foreach (MonoBehaviour b in FindObjectsByType<MonoBehaviour>(FindObjectsSortMode.None))
+                if (b is IMovingBase movingBase) parts.AddRange(SurfaceMeter.Discover(movingBase));
         }
 
         static void Record(Track t, ClimbSnapshot snapshot)
@@ -392,6 +499,7 @@ namespace ANDES.Bench
             line.Append($"\n{fps:0} fps · RTT {(rttNow >= 0f ? rttNow.ToString("0") : "-")} ms");
             if (Measuring)
             {
+                line.Append($"\nSaltos de la superficie {summary.surfaceJumps} · de la hora {summary.clockJumps}");
                 foreach (PairSummary p in pairs.Values)
                 {
                     if (!p.remote) continue;

@@ -44,6 +44,8 @@ namespace ANDES.Bench
         public string role = "";
         public int clientId;
         public int latencyMs;
+
+        /// <summary>Alguna base móvil se movía al empezar la ventana (false: corrida de control).</summary>
         public bool platformMoving = true;
 
         /// <summary>Segundos de la ventana de medición.</summary>
@@ -53,15 +55,47 @@ namespace ANDES.Bench
         public float fpsMean, fpsLow1;
         public float rttMeanMs, rttP95Ms;
 
-        /// <summary>Saltos de la superficie en esta máquina (<c>MovingBody.JumpCount</c>) dentro de la ventana.</summary>
+        /// <summary>
+        /// Frames de la ventana en que alguna pieza de alguna base móvil saltó en esta máquina: se movió más del doble de
+        /// su tope (<see cref="SurfaceMeter.IsJump"/>). Si saltan varias piezas a la vez, cuenta uno.
+        /// </summary>
         public int surfaceJumps;
+
+        /// <summary>
+        /// Frames de la ventana en que la hora del servidor saltó en esta máquina (<see cref="SurfaceMeter.IsClockJump"/>).
+        /// En el anfitrión siempre es 0: su hora no se corrige.
+        /// </summary>
+        public int clockJumps;
+
+        /// <summary>El mayor de esos saltos: cuánto se separó la hora del reloj de esta máquina en un frame, en ms.</summary>
+        public float clockJumpMaxMs;
 
         /// <summary>Agarres perdidos sin pedirlo por el escalador propio, y cuántos con la superficie recién saltada.</summary>
         public int ownGripLosses, ownGripLossesNetwork;
 
         public List<PairSummary> pairs = new();
 
+        /// <summary>Cada pieza de cada base móvil (una pared, un hueso del coloso): su tope, su pico y sus saltos.</summary>
+        public List<SurfacePartSummary> parts = new();
+
         public string FileName => role == "host" ? "summary-host.json" : $"summary-client{clientId}.json";
+    }
+
+    /// <summary>Lo que una instancia vio de una pieza de una base móvil durante la ventana (S3 · C1, issue #64).</summary>
+    [Serializable]
+    public class SurfacePartSummary
+    {
+        /// <summary>Base y pieza, por ejemplo <c>Colossus/LegFrontLeftLower</c>.</summary>
+        public string part = "";
+
+        /// <summary>Lo más rápido que los topes de la base dejan ir a su esquina más rápida, en m/s.</summary>
+        public float cap;
+
+        /// <summary>La mayor velocidad de su esquina más rápida en un frame, sin contar los frames de salto, en m/s.</summary>
+        public float peakSpeed;
+
+        /// <summary>Frames en que se movió más del doble de su tope.</summary>
+        public int jumps;
     }
 
     /// <summary>Medias y percentiles sin depender de Unity.</summary>

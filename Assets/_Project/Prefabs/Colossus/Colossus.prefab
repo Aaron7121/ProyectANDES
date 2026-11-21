@@ -1829,6 +1829,7 @@ GameObject:
   - component: {fileID: 7719846752358256306}
   - component: {fileID: 7267759428228467444}
   - component: {fileID: 6947473101554385563}
+  - component: {fileID: 1927395197453121904}
   m_Layer: 0
   m_Name: Colossus
   m_TagString: Untagged
@@ -2608,3 +2609,16 @@ MeshRenderer:
   m_SortingOrder: 0
   m_MaskInteraction: 0
   m_AdditionalVertexStreams: {fileID: 0}
+--- !u!114 &1927395197453121904
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5628659951482349553}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ec09f5dd7d0f48a6a830fd11761653d9, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: ANDES.Encounter::ANDES.Encounter.ColossusDebugKeys
+  showLabel: 1

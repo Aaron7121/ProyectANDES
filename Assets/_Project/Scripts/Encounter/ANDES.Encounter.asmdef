@@ -4,7 +4,9 @@
     "references": [
         "ANDES.Core",
         "ANDES.Colossus",
-        "ANDES.Net"
+        "ANDES.Net",
+        "Unity.Netcode.Runtime",
+        "Unity.InputSystem"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],

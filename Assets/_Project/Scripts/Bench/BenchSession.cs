@@ -10,9 +10,9 @@ namespace ANDES.Bench
 {
     /// <summary>
     /// Medición en las pruebas a mano (S2-2, issue #55). Sin bots ni corridas automáticas: decidido por Joel el
-    /// 12 nov 2026, porque 4 jugadores en un solo PC agotan la memoria. Aparece sola al dar Play en una escena con
-    /// superficie móvil (<see cref="MovingBody"/>), en el Editor, en cada instancia de Multiplayer Play Mode y en las
-    /// builds. Cuando hay conexión y al menos un compañero, espera unos segundos y empieza a medir con
+    /// 12 nov 2026, porque 4 jugadores en un solo PC agotan la memoria. Aparece sola al dar Play en una escena con una
+    /// base móvil (<see cref="IMovingBase"/>: la superficie del S2 o el coloso), en el Editor, en cada instancia de
+    /// Multiplayer Play Mode y en las builds. Cuando hay conexión y al menos un compañero, espera unos segundos y empieza a medir con
     /// <see cref="BenchProbe"/>; al parar Play, desconectarse o cerrar, escribe en
     /// <c>BenchRuns/&lt;fecha&gt;-&lt;instancia&gt;/</c> el CSV, el resumen y el <c>report.md</c> de lo que vio esta
     /// instancia. Cada 15 s guarda lo medido hasta entonces.
@@ -31,10 +31,17 @@ namespace ANDES.Bench
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void Boot()
         {
-            if (FindAnyObjectByType<MovingBody>() == null) return; // solo donde hay algo que se mueve
+            if (!HasMovingBase()) return; // solo donde hay algo que se mueve
             var go = new GameObject("BenchSession");
             DontDestroyOnLoad(go);
             go.AddComponent<BenchSession>();
+        }
+
+        static bool HasMovingBase()
+        {
+            foreach (MonoBehaviour b in FindObjectsByType<MonoBehaviour>(FindObjectsSortMode.None))
+                if (b is IMovingBase) return true;
+            return false;
         }
 
         void Awake() => probe = gameObject.AddComponent<BenchProbe>();
