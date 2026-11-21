@@ -39,6 +39,21 @@ namespace ANDES.Player
         };
     }
 
+    /// <summary>Posición y giro de un marco (el pecho, real o suavizado).</summary>
+    public readonly struct CapeFrame
+    {
+        public readonly Vector3 Position;
+        public readonly Quaternion Rotation;
+
+        public CapeFrame(Vector3 position, Quaternion rotation)
+        {
+            Position = position;
+            Rotation = rotation;
+        }
+
+        public static CapeFrame Of(Transform t) => new(t.position, t.rotation);
+    }
+
     /// <summary>
     /// La parte pura de <see cref="ClimberCape"/> (ADR-018): paso de Verlet con arrastre hacia el aire, uniones entre
     /// cadenas, largo de los huesos, choques con esfera, cápsula y caja, tope por frame y viento. Sin estado ni
@@ -159,14 +174,66 @@ namespace ANDES.Player
         /// <summary>
         /// Tope por frame: el punto no se aparta más de <paramref name="maxStep"/> de donde estaría si siguiera rígido
         /// al pecho (<paramref name="carried"/>). Así una sacudida no dispara la capa, pero al caer o correr se queda
-        /// atrás poco a poco.
+        /// atrás poco a poco. Hasta <paramref name="knee"/> veces el tope pasa tal cual; por encima se comprime con una
+        /// tangente hiperbólica que nunca pasa del tope, sin el quiebro de un corte seco (la pendiente vale 1 a ambos
+        /// lados de la rodilla). Rodilla 1 = corte seco en el tope; 0 = todo se comprime.
         /// </summary>
-        public static Vector3 LimitStep(Vector3 next, Vector3 carried, float maxStep)
+        public static Vector3 LimitStep(Vector3 next, Vector3 carried, float maxStep, float knee)
         {
             Vector3 delta = next - carried;
-            float sqr = delta.sqrMagnitude;
-            if (sqr <= maxStep * maxStep) return next;
-            return carried + delta * (maxStep / Mathf.Sqrt(sqr));
+            float length = delta.magnitude;
+            float start = maxStep * Mathf.Clamp01(knee);
+            if (length <= start) return next;
+            float room = maxStep - start;
+            float limited = room > Epsilon ? start + room * Tanh((length - start) / room) : maxStep;
+            return carried + delta * (limited / length);
+        }
+
+        static float Tanh(float x) => (float)Math.Tanh(x);
+
+        /// <summary>
+        /// Lleva un punto pegado al marco <paramref name="from"/> a donde queda pegado a <paramref name="to"/> (movimiento
+        /// rígido).
+        /// </summary>
+        public static Vector3 Follow(Vector3 point, in CapeFrame from, in CapeFrame to) =>
+            to.Position + to.Rotation * (Quaternion.Inverse(from.Rotation) * (point - from.Position));
+
+        /// <summary>
+        /// Marco suavizado: se acerca al real con una constante de tiempo de <paramref name="seconds"/> (exponencial,
+        /// igual a cualquier frame rate). 0 segundos = el real.
+        /// </summary>
+        public static CapeFrame Smooth(in CapeFrame smoothed, in CapeFrame actual, float dt, float seconds)
+        {
+            if (seconds <= 0f) return actual;
+            float t = 1f - Mathf.Exp(-dt / seconds);
+            return new CapeFrame(Vector3.Lerp(smoothed.Position, actual.Position, t),
+                                 Quaternion.Slerp(smoothed.Rotation, actual.Rotation, t));
+        }
+
+        /// <summary>
+        /// Lo que la capa siente como inercia de un paso del pecho de <paramref name="from"/> a <paramref name="to"/>:
+        /// una fracción del desplazamiento (<paramref name="movement"/>) y otra del giro (<paramref name="rotation"/>).
+        /// </summary>
+        public static CapeFrame Partial(in CapeFrame from, in CapeFrame to, float movement, float rotation) =>
+            new(Vector3.Lerp(from.Position, to.Position, Mathf.Clamp01(movement)),
+                Quaternion.Slerp(from.Rotation, to.Rotation, Mathf.Clamp01(rotation)));
+
+        /// <summary>
+        /// La parte del paso del pecho (de <paramref name="chestBefore"/> a <paramref name="chestNow"/>) que la capa no
+        /// siente como inercia: se le aplica rígida, a la posición y a la anterior, así que no le da velocidad. La que
+        /// sí siente es el desplazamiento y el giro de <paramref name="feltBefore"/> a <paramref name="feltNow"/>; el
+        /// giro se toma siempre alrededor del pecho real, no del marco suavizado (que va retrasado), así que girar no
+        /// desplaza la capa de lado. Si ambos pasos coinciden, el punto no se mueve (inercia completa); si no se siente
+        /// nada, sigue rígido al pecho.
+        /// </summary>
+        public static Vector3 CarryUnfelt(Vector3 point, in CapeFrame feltBefore, in CapeFrame feltNow,
+                                          in CapeFrame chestBefore, in CapeFrame chestNow)
+        {
+            Quaternion chestTurn = chestNow.Rotation * Quaternion.Inverse(chestBefore.Rotation);
+            Quaternion feltTurn = feltNow.Rotation * Quaternion.Inverse(feltBefore.Rotation);
+            Vector3 feltMove = feltNow.Position - feltBefore.Position;
+            return chestNow.Position - feltMove +
+                   Quaternion.Inverse(feltTurn) * (chestTurn * (point - chestBefore.Position));
         }
 
         /// <summary>

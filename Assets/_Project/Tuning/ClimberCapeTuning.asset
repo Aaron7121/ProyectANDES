@@ -30,6 +30,9 @@ MonoBehaviour:
     gravity: 9.81
     drag: 2
     radius: 0.04
+  movementInertia: 1
+  rotationInertia: 1
+  inertiaSmoothingSeconds: 0.12
   ringStretch: 0.8
   ringCompression: 0.1
   iterations: 4
@@ -69,10 +72,11 @@ MonoBehaviour:
     radius: 0.2
   boxes:
   - bone: 8
-    center: {x: 0, y: -0.05, z: -0.41}
-    size: {x: 0.56, y: 0.63, z: 0.21}
+    center: {x: 0, y: -0.05, z: -0.43}
+    size: {x: 0.56, y: 0.63, z: 0.17}
   collideWithBase: 1
   maxBaseColliders: 8
   maxRelativeSpeed: 4
+  limitKnee: 0.5
   maxDeltaTime: 0.033333335
   resetDistance: 3

@@ -91,7 +91,7 @@ namespace ANDES.Player
     /// Números de ajuste de <see cref="ClimberCape"/> (ADR-018): cómo cuelga, ondea y choca el poncho del escalador.
     /// Todos son valores iniciales para playtest. Las medidas del cuerpo salen del cuy provisional (AR1.1, Scale Factor
     /// 1,65): radios medidos en el FBX y elegidos para que en reposo ningún hueso del poncho quede dentro de un
-    /// colisionador; si cambia el modelo, cambian.
+    /// colisionador; si cambia el modelo, cambian. Todo se aplica en vivo durante el Play salvo el prefijo de los huesos.
     /// </summary>
     [CreateAssetMenu(fileName = "ClimberCapeTuning", menuName = "ANDES/Jugador/Climber Cape Tuning")]
     public class ClimberCapeTuning : ScriptableObject
@@ -109,6 +109,19 @@ namespace ANDES.Player
             new(stiffness: 30f, gravity: 9.81f, drag: 2f, radius: 0.04f),
             new(stiffness: 15f, gravity: 9.81f, drag: 2f, radius: 0.04f),
         };
+
+        [Header("Inercia: el viento del movimiento")]
+        [Tooltip("Cuánto del desplazamiento del pecho siente la capa como inercia (0 a 1). 1 = se queda atrás al " +
+                 "correr o caer como si el aire estuviera quieto; 0 = lo sigue rígida.")]
+        [Range(0f, 1f)] public float movementInertia = 1f;
+
+        [Tooltip("Lo mismo con los giros del pecho (0 a 1). Bajo = la capa no latiguea al girar en seco.")]
+        [Range(0f, 1f)] public float rotationInertia = 1f;
+
+        [Tooltip("Segundos de suavizado del movimiento del pecho que siente la capa. El bamboleo de cada paso y los " +
+                 "arranques bruscos la mueven rígida en vez de darle tirones; correr seguido sí la deja atrás. 0 = sin " +
+                 "suavizado.")]
+        [Min(0f)] public float inertiaSmoothingSeconds = 0.12f;
 
         [Header("Tela: cada cadena unida a sus vecinas")]
         [Tooltip("Cuánto se corrige en cada pasada la separación con la cadena vecina cuando se estira (0 a 1). 1 = la " +
@@ -167,10 +180,11 @@ namespace ANDES.Player
 
         [Tooltip("Cajas pegadas a un hueso (la mochila). La de la mochila empieza detrás del poncho, que en el modelo " +
                  "pasa entre la espalda y la mochila: así la espalda de la capa queda en esa ranura y no se sale por " +
-                 "dentro de la mochila al echarse atrás.")]
+                 "dentro de la mochila al echarse atrás. La ranura deja unos 6 cm de holgura a la tela: más estrecha, " +
+                 "el torso y la caja se la pasan de uno a otro y vibra.")]
         public CapeBox[] boxes =
         {
-            new(HumanBodyBones.Chest, new Vector3(0f, -0.05f, -0.41f), new Vector3(0.56f, 0.63f, 0.21f)),
+            new(HumanBodyBones.Chest, new Vector3(0f, -0.05f, -0.43f), new Vector3(0.56f, 0.63f, 0.17f)),
         };
 
         [Header("Choques con lo agarrado")]
@@ -185,6 +199,10 @@ namespace ANDES.Player
         [Tooltip("Velocidad máxima de cada hueso respecto a seguir rígido al pecho (m/s): una sacudida, un tirón de " +
                  "red o un frame lento no disparan la capa. Por frame es esto por el paso de tiempo.")]
         [Min(0.1f)] public float maxRelativeSpeed = 4f;
+
+        [Tooltip("Fracción del tope que pasa tal cual (0 a 1). Por encima se comprime poco a poco hasta el tope, sin " +
+                 "un corte seco que deje quiebros al arrancar o girar. 1 = corte seco.")]
+        [Range(0f, 1f)] public float limitKnee = 0.5f;
 
         [Tooltip("Paso de tiempo máximo de la simulación (s). Un frame más lento se simula como si durara esto.")]
         [Range(0.005f, 0.1f)] public float maxDeltaTime = 1f / 30f;

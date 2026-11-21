@@ -8,8 +8,9 @@ namespace ANDES.Tests
     /// ADR-018: la parte pura de <see cref="ClimberCape"/>, el poncho del escalador. El paso de Verlet sigue la
     /// velocidad, suma la aceleración y el arrastre lo lleva hacia el aire; las uniones entre cadenas vecinas corrigen el
     /// estiramiento y dejan plegarse; los choques sacan cada punto de esferas, cápsulas y cajas; el tope por frame no
-    /// deja que se aparte de seguir al pecho más de lo permitido; y el viento sale igual en cualquier máquina de la hora
-    /// y la semilla. Los números se calculan a mano.
+    /// deja que se aparte de seguir al pecho más de lo permitido, y con rodilla lo hace sin quiebro; la inercia aplica
+    /// rígido lo que la capa no siente del pecho; y el viento sale igual en cualquier máquina de la hora y la semilla.
+    /// Los números se calculan a mano.
     /// </summary>
     public class ClimberCapeTests
     {
@@ -214,18 +215,109 @@ namespace ANDES.Tests
         // Tope por frame
 
         [Test]
-        public void ElTopePorFrame_RecortaLoQueSeAparteDeSeguirAlPecho()
+        public void ElTopePorFrameConCorteSeco_RecortaLoQueSeAparteDeSeguirAlPecho()
         {
             Vector3 carried = new(0f, 1f, 0f);
-            Vector3 limited = ClimberCapeMath.LimitStep(new Vector3(1f, 1f, 0f), carried, 0.25f);
+            Vector3 limited = ClimberCapeMath.LimitStep(new Vector3(1f, 1f, 0f), carried, 0.25f, 1f);
             AreEqual(new Vector3(0.25f, 1f, 0f), limited);
         }
 
         [Test]
-        public void DentroDelTope_NoSeToca()
+        public void DentroDelTopeConCorteSeco_NoSeToca()
         {
             Vector3 next = new(0.2f, 1f, 0f);
-            AreEqual(next, ClimberCapeMath.LimitStep(next, new Vector3(0f, 1f, 0f), 0.25f));
+            AreEqual(next, ClimberCapeMath.LimitStep(next, new Vector3(0f, 1f, 0f), 0.25f, 1f));
+        }
+
+        [Test]
+        public void ConRodilla_HastaLaRodillaPasaTalCual()
+        {
+            // Tope 0,2 y rodilla 0,5: hasta 0,1 m no se toca.
+            Vector3 next = new(0.1f, 0f, 0f);
+            AreEqual(next, ClimberCapeMath.LimitStep(next, Vector3.zero, 0.2f, 0.5f));
+        }
+
+        [Test]
+        public void ConRodilla_PorEncimaSeComprimeSinLlegarAlTope()
+        {
+            // 0,1 + 0,1 · tanh(0,05 / 0,1) = 0,1462 m; y 10 m se quedan por debajo de 0,2.
+            Vector3 limited = ClimberCapeMath.LimitStep(new Vector3(0.15f, 0f, 0f), Vector3.zero, 0.2f, 0.5f);
+            AreEqual(new Vector3(0.1f + 0.1f * (float)System.Math.Tanh(0.5), 0f, 0f), limited);
+            float far = ClimberCapeMath.LimitStep(new Vector3(10f, 0f, 0f), Vector3.zero, 0.2f, 0.5f).x;
+            Assert.That(far, Is.InRange(0.199f, 0.2f + 1e-5f));
+        }
+
+        [Test]
+        public void ConRodilla_NoHayQuiebroAlPasarla()
+        {
+            // Justo por encima de la rodilla la pendiente sigue siendo 1: 1 mm más de entrada da casi 1 mm más de salida.
+            float atKnee = ClimberCapeMath.LimitStep(new Vector3(0.1f, 0f, 0f), Vector3.zero, 0.2f, 0.5f).x;
+            float above = ClimberCapeMath.LimitStep(new Vector3(0.101f, 0f, 0f), Vector3.zero, 0.2f, 0.5f).x;
+            Assert.AreEqual(0.001f, above - atKnee, 1e-5f);
+        }
+
+        // Inercia: lo que la capa siente del movimiento del pecho
+
+        static readonly CapeFrame ChestBefore = new(new Vector3(0f, 1f, 0f), Quaternion.identity);
+        static readonly CapeFrame ChestNow = new(new Vector3(0.3f, 1f, 0f), Quaternion.Euler(0f, 90f, 0f));
+
+        [Test]
+        public void Follow_LlevaElPuntoPegadoAlMarco()
+        {
+            // 1 m delante del pecho (+Z); el pecho avanza 0,3 en X y gira 90° en Y: queda 1 m en +X.
+            AreEqual(new Vector3(1.3f, 1f, 0f), ClimberCapeMath.Follow(new Vector3(0f, 1f, 1f), ChestBefore, ChestNow));
+        }
+
+        [Test]
+        public void Smooth_ConCeroSegundosEsElReal()
+        {
+            CapeFrame smoothed = ClimberCapeMath.Smooth(ChestBefore, ChestNow, Dt, 0f);
+            AreEqual(ChestNow.Position, smoothed.Position);
+            Assert.AreEqual(1f, Mathf.Abs(Quaternion.Dot(ChestNow.Rotation, smoothed.Rotation)), Tolerance);
+        }
+
+        [Test]
+        public void Smooth_EnUnaConstanteDeTiempoRecorre63PorCiento()
+        {
+            // dt = segundos: 1 - 1/e del camino.
+            CapeFrame smoothed = ClimberCapeMath.Smooth(ChestBefore, ChestNow, 0.12f, 0.12f);
+            AreEqual(new Vector3(0.3f * (1f - Mathf.Exp(-1f)), 1f, 0f), smoothed.Position);
+        }
+
+        [Test]
+        public void Partial_TomaLaFraccionDelPasoYDelGiro()
+        {
+            CapeFrame half = ClimberCapeMath.Partial(ChestBefore, ChestNow, 0.5f, 0.5f);
+            AreEqual(new Vector3(0.15f, 1f, 0f), half.Position);
+            Assert.AreEqual(45f, Quaternion.Angle(Quaternion.identity, half.Rotation), 1e-3f);
+        }
+
+        [Test]
+        public void ConInerciaCompleta_ElPuntoNoSeMueve()
+        {
+            Vector3 point = new(0.2f, 0.5f, -0.3f);
+            AreEqual(point, ClimberCapeMath.CarryUnfelt(point, ChestBefore, ChestNow, ChestBefore, ChestNow));
+        }
+
+        [Test]
+        public void SinInercia_ElPuntoSigueRigidoAlPecho()
+        {
+            Vector3 point = new(0.2f, 0.5f, -0.3f);
+            AreEqual(ClimberCapeMath.Follow(point, ChestBefore, ChestNow),
+                     ClimberCapeMath.CarryUnfelt(point, ChestBefore, ChestBefore, ChestBefore, ChestNow));
+        }
+
+        [Test]
+        public void ConElMarcoSuavizadoRetrasado_GirarNoDesplazaLaCapaDeLado()
+        {
+            // El marco suavizado va 0,6 m detrás del pecho (correr con 0,12 s de suavizado) y gira lo mismo que él: la
+            // inercia es completa, así que el punto no se mueve aunque el giro sea alrededor de otro sitio.
+            CapeFrame feltBefore = new(new Vector3(0f, 1f, -0.6f), Quaternion.identity);
+            CapeFrame feltNow = new(new Vector3(0f, 1f, -0.6f), Quaternion.Euler(0f, 30f, 0f));
+            CapeFrame turnBefore = new(new Vector3(0f, 1f, 0f), Quaternion.identity);
+            CapeFrame turnNow = new(new Vector3(0f, 1f, 0f), Quaternion.Euler(0f, 30f, 0f));
+            Vector3 point = new(0f, 0.6f, -0.2f);
+            AreEqual(point, ClimberCapeMath.CarryUnfelt(point, feltBefore, feltNow, turnBefore, turnNow));
         }
 
         // Viento del entorno

@@ -19,8 +19,12 @@ namespace ANDES.Player
     /// frame, después de <see cref="ClimberVisual"/> (100), <see cref="ClimberAnimator"/> (110) y del Animator y su IK
     /// (ADR-009), y limita cuánto se aparta cada hueso por frame de seguir rígido al pecho. Al teletransportarse
     /// (<see cref="ClimberSync.TeleportCount"/>) vuelve a la forma de reposo sin latigazo.</para>
+    /// <para>Sin tirones: la capa solo siente como inercia el movimiento suavizado del pecho (el bamboleo de cada paso,
+    /// los arranques y los giros en seco se le aplican rígidos), los choques la apartan sin darle velocidad y el tope
+    /// por frame se comprime poco a poco en vez de cortar en seco.</para>
     /// <para>La forma de reposo se toma en Awake, cuando el modelo aún tiene la pose del FBX: el Animator no ha
-    /// evaluado y Humanoid nunca mueve estos huesos.</para>
+    /// evaluado y Humanoid nunca mueve estos huesos. Los colisionadores del cuerpo se leen del ajuste en cada frame, así
+    /// que se pueden ajustar en vivo.</para>
     /// </summary>
     [DefaultExecutionOrder(120)]
     [RequireComponent(typeof(ClimberSync))]
@@ -36,17 +40,6 @@ namespace ANDES.Player
             public float Radius;
             public Quaternion Rotation;   // caja
             public Vector3 HalfExtents;   // caja
-        }
-
-        // Colisionador del cuerpo pegado a huesos del modelo, con su forma en el espacio local del hueso.
-        struct BodyShape
-        {
-            public ShapeKind Kind;
-            public Transform Bone, To;    // cápsula: de Bone a To
-            public Vector3 LocalCenter;   // esfera y caja
-            public Quaternion LocalRotation;
-            public float Radius;
-            public Vector3 HalfExtents;
         }
 
         [SerializeField, Tooltip("Animator Humanoid del modelo (Visual/CuyClimber). Sin asignar, el primero de los hijos.")]
@@ -74,7 +67,12 @@ namespace ANDES.Player
         Vector3[] roots;          // por cadena
         float[] ringRest;         // distancia en reposo entre la punta (k, j) y la (k + 1, j)
 
-        readonly List<BodyShape> body = new();
+        // Huesos Humanoid del modelo por HumanBodyBones, y su giro en reposo respecto al modelo: los colisionadores del
+        // cuerpo se leen del ajuste en cada frame (se pueden ajustar en vivo) y sus centros van con los ejes del modelo
+        // en reposo.
+        Transform[] human;
+        Quaternion[] humanRestInModel;
+        bool[] humanWarned;
         Shape[] shapes = System.Array.Empty<Shape>();
         int shapeCount;
 
@@ -83,11 +81,10 @@ namespace ANDES.Player
         readonly List<Collider> baseColliders = new();
         readonly List<Collider> scratch = new();
 
-        // Frame anterior.
+        // Frame anterior: el pecho real y el suavizado, que es el que la capa siente como inercia.
         bool hasState;
         byte lastTeleport;
-        Matrix4x4 lastChestWorldToLocal;
-        Vector3 lastChestPosition;
+        CapeFrame lastChest, smoothedChest;
         float lastDt;
 
         ClimberCapeTuning Tuning => tuning != null ? tuning : defaults;
@@ -126,31 +123,43 @@ namespace ANDES.Player
             byte teleport = sync.TeleportCount;
 
             for (int k = 0; k < chains; k++) roots[k] = bones[k * levels].position;
+            CapeFrame chestNow = CapeFrame.Of(chest);
 
             bool reset = !hasState || teleport != lastTeleport ||
-                         (chest.position - lastChestPosition).sqrMagnitude > t.resetDistance * t.resetDistance;
-            if (reset) ResetToRest();
-            else if (dt > 0f) Simulate(t, dt);
+                         (chestNow.Position - lastChest.Position).sqrMagnitude > t.resetDistance * t.resetDistance;
+            if (reset) ResetToRest(chestNow);
+            else if (dt > 0f) Simulate(t, dt, chestNow);
             Apply();
 
             hasState = true;
             lastTeleport = teleport;
-            lastChestWorldToLocal = chest.worldToLocalMatrix;
-            lastChestPosition = chest.position;
+            lastChest = chestNow;
             if (dt > 0f) lastDt = dt;
         }
 
         // -------------------------------------------------------------------------------------------------------------
         // Simulación
 
-        void Simulate(ClimberCapeTuning t, float dt)
+        void Simulate(ClimberCapeTuning t, float dt, in CapeFrame chestNow)
         {
             UpdateShapes(t);
             CapeWind wind = CapeWind.From(t);
             double now = ServerTime();
             float dtRatio = lastDt > 0f ? Mathf.Clamp(dt / lastDt, 0f, 2f) : 1f;
-            Matrix4x4 carry = chest.localToWorldMatrix * lastChestWorldToLocal;
-            Quaternion chestRotation = chest.rotation;
+            Quaternion chestRotation = chestNow.Rotation;
+
+            // Inercia: la capa solo siente el paso del pecho suavizado (y en la fracción del ajuste). El resto (el
+            // bamboleo de cada paso, un arranque o un giro en seco) se le aplica rígido, a la posición y a la anterior,
+            // así que no le da velocidad ni tirones.
+            CapeFrame smoothedNow = ClimberCapeMath.Smooth(smoothedChest, chestNow, dt, t.inertiaSmoothingSeconds);
+            CapeFrame felt = ClimberCapeMath.Partial(smoothedChest, smoothedNow, t.movementInertia, t.rotationInertia);
+            for (int i = 0; i < current.Length; i++)
+            {
+                carried[i] = ClimberCapeMath.Follow(current[i], lastChest, chestNow);
+                current[i] = ClimberCapeMath.CarryUnfelt(current[i], smoothedChest, felt, lastChest, chestNow);
+                previous[i] = ClimberCapeMath.CarryUnfelt(previous[i], smoothedChest, felt, lastChest, chestNow);
+            }
+            smoothedChest = smoothedNow;
 
             // Verlet por cadena, de la raíz al borde: la rigidez tira hacia la forma de reposo respecto al hueso de
             // arriba ya movido este frame (SpringBone).
@@ -163,7 +172,6 @@ namespace ANDES.Player
                     int i = k * levels + j;
                     CapeJointTuning joint = Joint(t, j);
                     Vector3 point = current[i];
-                    carried[i] = carry.MultiplyPoint3x4(point);
 
                     Quaternion restRotation = parentRotation * restLocalRotation[i];
                     Vector3 restDirection = restRotation * tailAxis[i];
@@ -198,7 +206,7 @@ namespace ANDES.Player
             // Tope por frame respecto a seguir rígido al pecho, y una última pasada de choques y largo.
             float maxStep = t.maxRelativeSpeed * dt;
             for (int i = 0; i < current.Length; i++)
-                current[i] = ClimberCapeMath.LimitStep(current[i], carried[i], maxStep);
+                current[i] = ClimberCapeMath.LimitStep(current[i], carried[i], maxStep, t.limitKnee);
             CollideAndKeepLength(t);
         }
 
@@ -213,6 +221,10 @@ namespace ANDES.Player
                     Vector3 point = current[i];
                     float radius = Joint(t, j).radius;
                     for (int s = 0; s < shapeCount; s++) Collide(ref point, radius, shapes[s]);
+                    // Choque sin rebote: lo que el choque aparta se aplica también a la posición anterior, así que no
+                    // le da velocidad. Si no, la tela que descansa sobre un brazo o un muslo que se mueve sale
+                    // despedida en cada paso y vuelve: vibra.
+                    previous[i] += point - current[i];
                     point = ClimberCapeMath.KeepLength(head, point, boneLength[i], current[i]);
                     current[i] = point;
                     head = point;
@@ -237,13 +249,14 @@ namespace ANDES.Player
         }
 
         // La capa en reposo respecto al pecho, sin velocidad (primer frame, teletransporte, salto grande).
-        void ResetToRest()
+        void ResetToRest(in CapeFrame chestNow)
         {
             for (int i = 0; i < current.Length; i++)
             {
                 Vector3 rest = chest.TransformPoint(restInChest[i]);
                 current[i] = previous[i] = carried[i] = rest;
             }
+            smoothedChest = chestNow;
             lastDt = 0f;
         }
 
@@ -293,29 +306,42 @@ namespace ANDES.Player
             Transform frame = t.collideWithBase ? sync.BaseFrame : null;
             if (frame != baseFrame) CollectBaseColliders(frame, t.maxBaseColliders);
 
-            int needed = body.Count + baseColliders.Count;
+            CapeCapsule[] capsules = t.capsules ?? System.Array.Empty<CapeCapsule>();
+            CapeSphere[] spheres = t.spheres ?? System.Array.Empty<CapeSphere>();
+            CapeBox[] boxes = t.boxes ?? System.Array.Empty<CapeBox>();
+            int needed = capsules.Length + spheres.Length + boxes.Length + baseColliders.Count;
             if (shapes.Length < needed) shapes = new Shape[needed];
             shapeCount = 0;
 
-            foreach (BodyShape s in body)
+            foreach (CapeCapsule c in capsules)
             {
-                Shape shape = new() { Kind = s.Kind, Radius = s.Radius };
-                switch (s.Kind)
+                Transform from = Human(c.from), to = Human(c.to);
+                if (from == null || to == null) continue;
+                shapes[shapeCount++] = new Shape
                 {
-                    case ShapeKind.Capsule:
-                        shape.A = s.Bone.position;
-                        shape.B = s.To.position;
-                        break;
-                    case ShapeKind.Sphere:
-                        shape.A = s.Bone.TransformPoint(s.LocalCenter);
-                        break;
-                    default:
-                        shape.A = s.Bone.TransformPoint(s.LocalCenter);
-                        shape.Rotation = s.Bone.rotation * s.LocalRotation;
-                        shape.HalfExtents = s.HalfExtents;
-                        break;
-                }
-                shapes[shapeCount++] = shape;
+                    Kind = ShapeKind.Capsule, A = from.position, B = to.position, Radius = c.radius,
+                };
+            }
+            foreach (CapeSphere s in spheres)
+            {
+                Transform bone = Human(s.bone);
+                if (bone == null) continue;
+                shapes[shapeCount++] = new Shape
+                {
+                    Kind = ShapeKind.Sphere, A = bone.position + RestModelRotation(s.bone, bone) * s.offset,
+                    Radius = s.radius,
+                };
+            }
+            foreach (CapeBox b in boxes)
+            {
+                Transform bone = Human(b.bone);
+                if (bone == null) continue;
+                Quaternion rotation = RestModelRotation(b.bone, bone);
+                shapes[shapeCount++] = new Shape
+                {
+                    Kind = ShapeKind.Box, A = bone.position + rotation * b.center, Rotation = rotation,
+                    HalfExtents = new Vector3(Mathf.Abs(b.size.x), Mathf.Abs(b.size.y), Mathf.Abs(b.size.z)) * 0.5f,
+                };
             }
 
             foreach (Collider c in baseColliders)
@@ -468,57 +494,28 @@ namespace ANDES.Player
                     ringRest[a] = Vector3.Distance(tails[a], tails[b]);
                 }
 
-            BuildBody(t);
+            BuildHuman();
             return true;
         }
 
-        void BuildBody(ClimberCapeTuning t)
+        // Todos los huesos Humanoid y su giro en reposo respecto al modelo. Si el Animator aún no está enlazado (esto
+        // corre en Awake), se buscan por el nombre del Avatar.
+        void BuildHuman()
         {
-            body.Clear();
+            int count = (int)HumanBodyBones.LastBone;
+            human = new Transform[count];
+            humanRestInModel = new Quaternion[count];
+            humanWarned = new bool[count];
             Avatar avatar = animator.avatar;
-            HumanBone[] mapping = avatar != null && avatar.isHuman ? avatar.humanDescription.human : null;
-            Quaternion modelRotation = model.rotation;
-
-            if (t.capsules != null)
-                foreach (CapeCapsule c in t.capsules)
-                {
-                    Transform from = Bone(c.from), to = Bone(c.to);
-                    if (from == null || to == null) continue;
-                    body.Add(new BodyShape { Kind = ShapeKind.Capsule, Bone = from, To = to, Radius = c.radius });
-                }
-            if (t.spheres != null)
-                foreach (CapeSphere s in t.spheres)
-                {
-                    Transform bone = Bone(s.bone);
-                    if (bone == null) continue;
-                    body.Add(new BodyShape
-                    {
-                        Kind = ShapeKind.Sphere, Bone = bone, Radius = s.radius,
-                        LocalCenter = bone.InverseTransformPoint(bone.position + modelRotation * s.offset),
-                    });
-                }
-            if (t.boxes != null)
-                foreach (CapeBox b in t.boxes)
-                {
-                    Transform bone = Bone(b.bone);
-                    if (bone == null) continue;
-                    body.Add(new BodyShape
-                    {
-                        Kind = ShapeKind.Box, Bone = bone,
-                        LocalCenter = bone.InverseTransformPoint(bone.position + modelRotation * b.center),
-                        LocalRotation = Quaternion.Inverse(bone.rotation) * modelRotation,
-                        HalfExtents = new Vector3(Mathf.Abs(b.size.x), Mathf.Abs(b.size.y), Mathf.Abs(b.size.z)) * 0.5f,
-                    });
-                }
-
-            // El hueso Humanoid; si el Animator aún no está enlazado (esto corre en Awake), por el nombre del Avatar.
-            Transform Bone(HumanBodyBones id)
+            if (avatar == null || !avatar.isHuman) return;
+            HumanBone[] mapping = avatar.humanDescription.human;
+            Quaternion toModel = Quaternion.Inverse(model.rotation);
+            for (int id = 0; id < count; id++)
             {
-                if (mapping == null || id < 0 || id >= HumanBodyBones.LastBone) return Missing();
-                Transform bone = animator.GetBoneTransform(id);
+                Transform bone = animator.GetBoneTransform((HumanBodyBones)id);
                 if (bone == null)
                 {
-                    string humanName = HumanTrait.BoneName[(int)id];
+                    string humanName = HumanTrait.BoneName[id];
                     foreach (HumanBone entry in mapping)
                         if (entry.humanName == humanName)
                         {
@@ -526,16 +523,29 @@ namespace ANDES.Player
                             break;
                         }
                 }
-                return bone != null ? bone : Missing();
-
-                Transform Missing()
-                {
-                    Debug.LogWarning($"[{nameof(ClimberCape)}] {name}: el modelo no tiene el hueso {id}; ese choque del " +
-                                     "poncho no se usa.", this);
-                    return null;
-                }
+                human[id] = bone;
+                if (bone != null) humanRestInModel[id] = toModel * bone.rotation;
             }
         }
+
+        // El hueso Humanoid, o null (con un aviso la primera vez) si el modelo no lo tiene.
+        Transform Human(HumanBodyBones id)
+        {
+            int index = (int)id;
+            if (index < 0 || index >= human.Length) return null;
+            Transform bone = human[index];
+            if (bone == null && !humanWarned[index])
+            {
+                humanWarned[index] = true;
+                Debug.LogWarning($"[{nameof(ClimberCape)}] {name}: el modelo no tiene el hueso {id}; ese choque del " +
+                                 "poncho no se usa.", this);
+            }
+            return bone;
+        }
+
+        // Los ejes del modelo en reposo, llevados con el hueso: con ellos van el centro y el giro de esferas y cajas.
+        Quaternion RestModelRotation(HumanBodyBones id, Transform bone) =>
+            bone.rotation * Quaternion.Inverse(humanRestInModel[(int)id]);
 
         static Transform FindDeep(Transform root, string boneName)
         {
