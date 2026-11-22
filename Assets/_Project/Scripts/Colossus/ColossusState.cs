@@ -48,7 +48,7 @@ namespace ANDES.Colossus
         /// <summary>Hora del servidor en que empieza la fase.</summary>
         public double StartTime;
 
-        /// <summary>Semilla de lo que varía de un encuentro a otro (la usará la Sacudida del B4, issue #70).</summary>
+        /// <summary>Semilla de lo que varía de un encuentro a otro: los intervalos entre Sacudidas (B4, issue #70).</summary>
         public uint Seed;
 
         /// <summary>Fase anterior: la que se ve antes de <see cref="StartTime"/> y de la que parte la transición.</summary>
@@ -57,6 +57,13 @@ namespace ANDES.Colossus
         /// <summary>Hora del servidor en que empezó la fase anterior.</summary>
         public double FromStartTime;
 
+        /// <summary>
+        /// Sacudida (S3 · B4, issue #70; ADR-020): hora del servidor en que empieza el aviso de la primera Sacudida de la
+        /// serie. Las siguientes salen de la semilla (<see cref="ColossusShake.Interval"/>). La pone el anfitrión al pasar a
+        /// Caos y al lanzar una Sacudida con la tecla de depuración; la Resolución la conserva. Solo cuenta en Caos.
+        /// </summary>
+        public double ShakeTime;
+
         public void NetworkSerialize<T>(BufferSerializer<T> serializer) where T : IReaderWriter
         {
             serializer.SerializeValue(ref Phase);
@@ -64,12 +71,16 @@ namespace ANDES.Colossus
             serializer.SerializeValue(ref Seed);
             serializer.SerializeValue(ref FromPhase);
             serializer.SerializeValue(ref FromStartTime);
+            serializer.SerializeValue(ref ShakeTime);
         }
 
         public bool Equals(ColossusState o) => Phase == o.Phase && StartTime.Equals(o.StartTime) && Seed == o.Seed &&
-                                               FromPhase == o.FromPhase && FromStartTime.Equals(o.FromStartTime);
+                                               FromPhase == o.FromPhase && FromStartTime.Equals(o.FromStartTime) &&
+                                               ShakeTime.Equals(o.ShakeTime);
 
         public override bool Equals(object obj) => obj is ColossusState o && Equals(o);
-        public override int GetHashCode() => HashCode.Combine(Phase, StartTime, Seed, FromPhase, FromStartTime);
+
+        public override int GetHashCode() =>
+            HashCode.Combine(Phase, StartTime, Seed, FromPhase, FromStartTime, ShakeTime);
     }
 }

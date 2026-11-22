@@ -14,6 +14,28 @@ namespace ANDES.Player
 
         /// <summary>False si ahora no se puede usar (componente apagado o sin spawnear en red).</summary>
         bool IsGrippable { get; }
+
+        /// <summary>
+        /// Sacudida de lo que lleva esta superficie, este frame (S3 · B4, issue #70; ADR-020): el coloso avisa y se
+        /// sacude; la pared y la plataforma, nunca. Con ella el dueño aplica la regla a su escalador.
+        /// </summary>
+        SurfaceShake Shake { get; }
+    }
+
+    /// <summary>Sacudida de una superficie, vista desde el escalador (S3 · B4, issue #70).</summary>
+    public enum SurfaceShake : byte
+    {
+        /// <summary>Quieta, o el coloso se está enderezando: no hay regla.</summary>
+        None,
+
+        /// <summary>Aviso: el coloso se agacha y tiembla. Aún no hay regla; es el momento de aferrarse.</summary>
+        Warning,
+
+        /// <summary>
+        /// En plena Sacudida: quien está de pie encima sale lanzado; quien se aferra no puede trepar ni saltar y gasta
+        /// aliento más rápido (<see cref="ClimbTuning.shakeGripCostPerSecond"/>).
+        /// </summary>
+        Shaking,
     }
 
     public static class ClimbSurfaceExtensions

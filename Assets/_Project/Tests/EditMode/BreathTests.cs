@@ -6,7 +6,7 @@ namespace ANDES.Tests
     /// <summary>
     /// B5 (issue #31): el aliento se gasta al trepar y al colgar, se recupera de pie en superficie pisable y a cero el
     /// agarre falla hasta recuperar lo bastante (GDD 4.1). Correr (B10, issue #45) lo gasta por segundo y el salto en
-    /// la pared (B9, issue #44), de golpe. Los números son los iniciales del GDD 4.6, pero se pasan a mano: las pruebas
+    /// la pared (B9, issue #44), de golpe; aferrarse durante la Sacudida del coloso (S3 · B4, issue #70), por segundo. Los números son los iniciales del GDD 4.6, pero se pasan a mano: las pruebas
     /// no dependen del asset ClimbTuning.
     /// </summary>
     public class BreathTests
@@ -16,10 +16,11 @@ namespace ANDES.Tests
         const float HangCost = 3f;
         const float Recovery = 30f;
         const float SprintCost = 5f;
+        const float BraceCost = 25f;
         const float Tolerance = 1e-3f;
 
         static BreathRates Rates(float recoveryFraction = 1f) =>
-            new(Max, ClimbCost, HangCost, Recovery, recoveryFraction, SprintCost);
+            new(Max, ClimbCost, HangCost, Recovery, recoveryFraction, SprintCost, BraceCost);
 
         static Breath Full(float recoveryFraction = 1f) => new(Rates(recoveryFraction));
 
@@ -357,5 +358,73 @@ namespace ANDES.Tests
         public void SaltoEnLaPared_NiGastaNiRecuperaEnElVuelo() =>
             Assert.AreEqual(BreathUse.None,
                             Breath.UseFor(ClimberState.WallJump, moved: true, onWalkableGround: false));
+
+        // Aferrarse durante la Sacudida del coloso (S3 · B4, issue #70)
+
+        [Test]
+        public void Aferrarse_GastaSuCostoPorSegundo()
+        {
+            Breath breath = Full();
+            Run(breath, BreathUse.Brace, 2f);
+            Assert.AreEqual(Max - 2f * BraceCost, breath.Current, Tolerance);
+        }
+
+        [Test]
+        public void Aferrarse_GastaMasQueTreparYQueColgar()
+        {
+            Assert.Greater(BraceCost, ClimbCost);
+            Assert.Greater(BraceCost, HangCost);
+        }
+
+        [Test]
+        public void Aferrarse_ConLaBarraLlena_AgotaEnCuatroSegundos()
+        {
+            Breath breath = Full();
+            Run(breath, BreathUse.Brace, 3.9f);
+            Assert.IsFalse(breath.Exhausted);
+            Run(breath, BreathUse.Brace, 0.2f);
+            Assert.IsTrue(breath.Exhausted);
+        }
+
+        [Test]
+        public void SinCostoDeAferrarse_AferrarseNoGasta()
+        {
+            // BreathRates sin el último parámetro: aferrarse cuesta 0.
+            var breath = new Breath(new BreathRates(Max, ClimbCost, HangCost, Recovery, 1f, SprintCost));
+            Run(breath, BreathUse.Brace, 2f);
+            Assert.AreEqual(Max, breath.Current, Tolerance);
+        }
+
+        [Test]
+        public void Escalar_Aferrandose_GastaComoAferrarse()
+        {
+            Assert.AreEqual(BreathUse.Brace,
+                            Breath.UseFor(ClimberState.Climb, moved: false, onWalkableGround: false, bracing: true));
+            Assert.AreEqual(BreathUse.Brace,
+                            Breath.UseFor(ClimberState.Climb, moved: true, onWalkableGround: false, bracing: true));
+        }
+
+        [Test]
+        public void Aferrarse_SoloEscalando()
+        {
+            Assert.AreEqual(BreathUse.Recover,
+                            Breath.UseFor(ClimberState.Rest, moved: false, onWalkableGround: true, bracing: true));
+            Assert.AreEqual(BreathUse.None,
+                            Breath.UseFor(ClimberState.Fall, moved: true, onWalkableGround: true, bracing: true));
+        }
+
+        [Test]
+        public void ClimbTuning_PorDefecto_AferrarseGasta25PorSegundo()
+        {
+            var tuning = UnityEngine.ScriptableObject.CreateInstance<ClimbTuning>();
+            try
+            {
+                Assert.AreEqual(25f, tuning.BreathRates.BraceCost, Tolerance);
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(tuning);
+            }
+        }
     }
 }

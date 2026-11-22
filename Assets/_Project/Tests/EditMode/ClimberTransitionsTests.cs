@@ -1,12 +1,14 @@
 using ANDES.Player;
 using NUnit.Framework;
+using UnityEngine;
 
 namespace ANDES.Tests
 {
     /// <summary>
     /// B4 (issue #30) y B8 (issue #49): máquina de estados explícita Caminar, Escalar, Descansar y Caer. Descansar es
     /// estar de pie y quieto sobre cualquier superficie pisable (ADR-008); soltarse sobre algo pisable pone de pie.
-    /// B9 (issue #44) añade el salto en la pared, que no termina la escalada, y B10 (issue #45) cuándo se corre.
+    /// B9 (issue #44) añade el salto en la pared, que no termina la escalada, y B10 (issue #45) cuándo se corre. La
+    /// Sacudida del coloso (S3 · B4, issue #70) lanza a quien está de pie y deja aferrarse a quien está agarrado.
     /// </summary>
     public class ClimberTransitionsTests
     {
@@ -440,6 +442,128 @@ namespace ANDES.Tests
             Assert.IsFalse(Sprinting(Fall));
             Assert.IsFalse(Sprinting(Climb));
             Assert.IsFalse(Sprinting(WallJump));
+        }
+
+        // Sacudida del coloso (S3 · B4, issue #70; ADR-020)
+
+        [Test]
+        public void Caminar_EnPlenaSacudida_SaleLanzado()
+        {
+            ClimberSignals s = Calm;
+            s.HasMoveInput = true;
+            s.Shaken = true;
+            Assert.AreEqual(Fall, Next(Walk, s));
+        }
+
+        [Test]
+        public void Descansar_EnPlenaSacudida_SaleLanzado()
+        {
+            ClimberSignals s = Calm;
+            s.Shaken = true;
+            Assert.AreEqual(Fall, Next(Rest, s));
+        }
+
+        [Test]
+        public void DePieEnPlenaSacudida_AgarrarseAlAlcanceGana()
+        {
+            ClimberSignals s = Calm;
+            s.Shaken = true;
+            s.GripReachable = true;
+            Assert.AreEqual(Climb, Next(Walk, s));
+            Assert.AreEqual(Climb, Next(Rest, s));
+        }
+
+        [Test]
+        public void Aferrandose_ConAgarre_SigueEscalando()
+        {
+            ClimberSignals s = Calm;
+            s.Bracing = true;
+            s.HasMoveInput = true;
+            Assert.AreEqual(Climb, Next(Climb, s));
+        }
+
+        [Test]
+        public void Aferrandose_Saltar_NoHaceNada()
+        {
+            ClimberSignals s = Calm;
+            s.Bracing = true;
+            s.Jump = true;
+            Assert.AreEqual(Climb, Next(Climb, s), "soltarse con salto");
+
+            s = Calm;
+            s.Bracing = true;
+            s.HasMoveInput = true;
+            s.WallJump = true;
+            Assert.AreEqual(Climb, Next(Climb, s), "salto en la pared");
+
+            s = Calm;
+            s.Bracing = true;
+            s.HasMoveInput = true;
+            s.BackJump = true;
+            Assert.AreEqual(Climb, Next(Climb, s), "salto hacia atrás");
+        }
+
+        [Test]
+        public void Aferrandose_SinAliento_SeSuelta()
+        {
+            ClimberSignals s = Calm;
+            s.Bracing = true;
+            s.OutOfBreath = true;
+            Assert.AreEqual(Fall, Next(Climb, s));
+            s.CanStandUp = true;
+            Assert.AreEqual(Walk, Next(Climb, s), "con algo pisable debajo se pone de pie (y la Sacudida lo lanza)");
+        }
+
+        [Test]
+        public void Aferrandose_SueltaElAgarre_Cae()
+        {
+            ClimberSignals s = Calm;
+            s.Bracing = true;
+            s.GripHeld = false;
+            Assert.AreEqual(Fall, Next(Climb, s));
+        }
+
+        [Test]
+        public void Aferrandose_LaSuperficieDesaparece_Cae()
+        {
+            ClimberSignals s = Calm;
+            s.Bracing = true;
+            s.AnchorValid = false;
+            Assert.AreEqual(Fall, Next(Climb, s));
+        }
+
+        [Test]
+        public void Lanzamiento_HaciaElCostadoEnQueEsta()
+        {
+            Vector3 right = Vector3.right, origin = new(0f, 10f, 0f);
+            AssertDirection(Vector3.right,
+                ClimberMotor.ShakeLaunchDirection(right, origin, new Vector3(1.5f, 12f, 3f), Vector3.forward));
+            AssertDirection(Vector3.left,
+                ClimberMotor.ShakeLaunchDirection(right, origin, new Vector3(-0.4f, 12f, -2f), Vector3.forward));
+            // El eje del hueso inclinado por el vaivén: cuenta su parte horizontal.
+            Vector3 tilted = Quaternion.AngleAxis(20f, Vector3.forward) * Vector3.right;
+            AssertDirection(Vector3.right,
+                ClimberMotor.ShakeLaunchDirection(tilted, origin, new Vector3(1f, 12f, 0f), Vector3.forward));
+        }
+
+        [Test]
+        public void Lanzamiento_SobreElEjeOSinEje_HaciaDondeMira()
+        {
+            Vector3 facing = new Vector3(1f, 0.5f, 1f);
+            Vector3 expected = new Vector3(1f, 0f, 1f).normalized;
+            AssertDirection(expected,
+                ClimberMotor.ShakeLaunchDirection(Vector3.right, Vector3.zero, new Vector3(0.01f, 3f, 5f), facing));
+            AssertDirection(expected,
+                ClimberMotor.ShakeLaunchDirection(Vector3.up, Vector3.zero, new Vector3(2f, 3f, 5f), facing));
+            AssertDirection(Vector3.forward,
+                ClimberMotor.ShakeLaunchDirection(Vector3.zero, Vector3.zero, Vector3.zero, Vector3.up));
+        }
+
+        static void AssertDirection(Vector3 expected, Vector3 actual)
+        {
+            Assert.AreEqual(0f, actual.y, 1e-5f, "horizontal");
+            Assert.AreEqual(1f, actual.magnitude, 1e-4f, "normalizada");
+            Assert.Less(Vector3.Distance(expected, actual), 1e-4f, $"esperaba {expected}, salió {actual}");
         }
     }
 }

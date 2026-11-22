@@ -72,8 +72,8 @@ namespace ANDES.Colossus
     /// <item><b>Calma:</b> tumbado en el inicio del circuito, con las pezuñas bajo las caderas, respirando.</item>
     /// <item><b>Despertar:</b> primero levanta el cuello (el aviso, al menos 1,5 s; GDD 5.1) sin mover el cuerpo, y después
     /// se pone de pie. Acaba en la espera de la primera pausa de la caminata, y desde ahí sigue la caminata.</item>
-    /// <item><b>Caos:</b> la caminata del B2. La Sacudida del B4 se programa aquí, con la semilla y
-    /// <see cref="WalkElapsed"/>.</item>
+    /// <item><b>Caos:</b> la caminata del B2, con la Sacudida del B4 (issue #70; ADR-020) como capa encima: la primera,
+    /// de 25 a 40 s después de empezar, y las siguientes cada tanto, según la semilla (<see cref="ShakeAt"/>).</item>
     /// <item><b>Resolución:</b> frena como al llegar a una pausa, apoya las patas y baja la cabeza como en la pausa, y se
     /// tumba donde está. Se queda quieto (placeholder del GDD 5.1).</item>
     /// </list>
@@ -86,11 +86,16 @@ namespace ANDES.Colossus
         public ColossusCircuit Circuit { get; }
         public ColossusLieParams Lie { get; }
 
-        public ColossusStates(in ColossusWalkParams walk, ColossusCircuit circuit, in ColossusLieParams lie)
+        /// <summary>Sacudida del B4, ya limitada. Sin ella (por defecto) el coloso no se sacude.</summary>
+        public ColossusShakeParams Shake { get; }
+
+        public ColossusStates(in ColossusWalkParams walk, ColossusCircuit circuit, in ColossusLieParams lie,
+            in ColossusShakeParams shake = default)
         {
             Circuit = circuit ?? throw new ArgumentNullException(nameof(circuit));
             Walk = walk;
             Lie = lie;
+            Shake = shake;
         }
 
         /// <summary>Segundos de caminata en que empieza Caos: el principio de la espera de la primera pausa, con las patas
@@ -113,9 +118,21 @@ namespace ANDES.Colossus
             phase == ColossusPhase.Chaos || phase == ColossusPhase.Resolution;
 
         /// <summary>Segundos de caminata a esa hora en una fase que camina (Caos empieza en la espera de la primera
-        /// pausa). La Sacudida del B4 se programa con esto.</summary>
+        /// pausa).</summary>
         public double WalkElapsed(ColossusPhase phase, double start, double time) =>
             time - start + (phase == ColossusPhase.Chaos ? ChaosWalkOffset : 0.0);
+
+        /// <summary>
+        /// La Sacudida que se ve a esa hora (S3 · B4, issue #70; ADR-020): solo en Caos, con la serie que empieza en
+        /// <see cref="ColossusState.ShakeTime"/>. Con la Resolución programada ya no empieza ninguna a partir de su inicio, y
+        /// <see cref="TryResolve"/> espera a que acabe la que esté en curso.
+        /// </summary>
+        public ColossusShakeSample ShakeAt(in ColossusState s, double time)
+        {
+            if (!Shake.Enabled || PhaseAt(s, time) != ColossusPhase.Chaos) return ColossusShake.None;
+            double cutoff = s.Phase == ColossusPhase.Chaos ? double.PositiveInfinity : s.StartTime;
+            return ColossusShake.Find(Shake, s.Seed, s.ShakeTime, cutoff, time);
+        }
 
         // ---- Reglas del anfitrión ----
 
@@ -137,7 +154,8 @@ namespace ANDES.Colossus
 
         /// <summary>
         /// Despertar → Caos en cuanto acaba, con la hora exacta del final y no la del frame. El Despertar ya sigue con la
-        /// caminata pasado su final, así que la pose no depende de cuándo llegue este cambio.
+        /// caminata pasado su final, así que la pose no depende de cuándo llegue este cambio. Programa la primera
+        /// Sacudida (B4) a un intervalo de la semilla del inicio de Caos.
         /// </summary>
         public bool TryAdvance(in ColossusState s, double now, out ColossusState next)
         {
@@ -149,6 +167,7 @@ namespace ANDES.Colossus
             {
                 Phase = ColossusPhase.Chaos, StartTime = end, Seed = s.Seed,
                 FromPhase = ColossusPhase.Awaken, FromStartTime = s.StartTime,
+                ShakeTime = Shake.Enabled ? end + ColossusShake.Interval(Shake, s.Seed, 0) : 0.0,
             };
             return true;
         }
@@ -156,31 +175,56 @@ namespace ANDES.Colossus
         /// <summary>
         /// Caos (o la caminata del B2) → Resolución, programada <see cref="ColossusLieParams.SwitchLeadSeconds"/> por
         /// delante. Si a esa hora la caminata está apoyando las patas o levantando la cabeza, espera a que acabe esa
-        /// mezcla (<see cref="ColossusWalk.SteadyFrom"/>). Solo desde una caminata ya empezada: durante el Despertar, el
-        /// anfitrión guarda la petición hasta que empiece Caos.
+        /// mezcla (<see cref="ColossusWalk.SteadyFrom"/>); si hay una Sacudida en curso (B4), espera a que se levante. Solo
+        /// desde una caminata ya empezada: durante el Despertar, el anfitrión guarda la petición hasta que empiece Caos.
         /// </summary>
         public bool TryResolve(in ColossusState s, double now, out ColossusState next)
         {
             next = s;
             if ((s.Phase != ColossusPhase.Chaos && s.Phase != ColossusPhase.Walk) || now < s.StartTime) return false;
             double origin = s.StartTime - (s.Phase == ColossusPhase.Chaos ? ChaosWalkOffset : 0.0);
-            double steady = ColossusWalk.SteadyFrom(Walk, Circuit.Length, now + Lead - origin);
+            double at = now + Lead;
+            for (int i = 0; i < 16; i++)
+            {
+                at = origin + ColossusWalk.SteadyFrom(Walk, Circuit.Length, at - origin);
+                ColossusShakeSample shake = ShakeAt(s, at);
+                if (shake.Stage == ColossusShakeStage.None) break;
+                at = shake.Start + Shake.TotalSeconds;
+            }
             next = new ColossusState
             {
-                Phase = ColossusPhase.Resolution, StartTime = origin + steady, Seed = s.Seed,
-                FromPhase = s.Phase, FromStartTime = s.StartTime,
+                Phase = ColossusPhase.Resolution, StartTime = at, Seed = s.Seed,
+                FromPhase = s.Phase, FromStartTime = s.StartTime, ShakeTime = s.ShakeTime,
             };
+            return true;
+        }
+
+        /// <summary>
+        /// Solo para depurar (S3 · B4, la tecla F7): una Sacudida ya, programada
+        /// <see cref="ColossusLieParams.SwitchLeadSeconds"/> por delante; la serie de la semilla sigue desde ella. Solo en
+        /// Caos ya empezado, y si no hay ninguna en curso ni a punto de empezar: así nadie, ni un cliente con la hora un
+        /// poco por detrás, ve desaparecer una Sacudida que ya empezó.
+        /// </summary>
+        public bool TryShake(in ColossusState s, double now, out ColossusState next)
+        {
+            next = s;
+            if (!Shake.Enabled || s.Phase != ColossusPhase.Chaos || now < s.StartTime) return false;
+            double at = now + Lead;
+            ColossusShakeSample before = ShakeAt(s, now - Lead);
+            if (before.Stage != ColossusShakeStage.None || before.Next <= at) return false;
+            next.ShakeTime = at;
             return true;
         }
 
         // ---- Pose ----
 
         /// <summary>
-        /// Pose a una hora del servidor: giro de cada hueso respecto de su reposo, y posición y rumbo del centro del coloso
-        /// en el espacio de la raíz. Solo para las fases de <see cref="Handles"/>.
+        /// Pose a una hora del servidor: giro de cada hueso respecto de su reposo, y posición, rumbo y alabeo del centro
+        /// del coloso en el espacio de la raíz. El alabeo (B4) es el vaivén de la Sacudida, alrededor de un eje a ras de
+        /// suelo bajo el centro, a lo largo del cuerpo; fuera de ella es 0. Solo para las fases de <see cref="Handles"/>.
         /// </summary>
         public void Evaluate(in ColossusState s, double time, Quaternion[] offsets, out Vector3 position,
-            out float yawDegrees)
+            out float yawDegrees, out float rollDegrees)
         {
             if (offsets == null || offsets.Length < ColossusSkeleton.Count)
                 throw new ArgumentException($"Hacen falta {ColossusSkeleton.Count} giros.", nameof(offsets));
@@ -191,6 +235,12 @@ namespace ANDES.Colossus
             else
                 EvaluatePhase(s.Phase, s.StartTime, s.FromPhase, s.FromStartTime, time, offsets, out position,
                     out yawDegrees);
+
+            // Sacudida (B4): una capa encima de la caminata, que no se para.
+            rollDegrees = 0f;
+            ColossusShakeSample shake = ShakeAt(s, time);
+            if (shake.Stage != ColossusShakeStage.None)
+                ColossusShake.Apply(Shake, time - shake.Start, offsets, ref position, out rollDegrees);
         }
 
         void EvaluatePhase(ColossusPhase phase, double start, ColossusPhase from, double fromStart, double time,

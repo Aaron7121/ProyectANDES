@@ -144,6 +144,21 @@ namespace ANDES.Colossus
         }
 
         /// <summary>
+        /// Lo más rápido que gira, en °/s, el marco de una pata durante la caminata ya limitada por <see cref="Limit"/>: el
+        /// rumbo del circuito más el paso del muslo y la rodilla en crucero, o las patas volviendo al reposo al apoyar. La
+        /// Sacudida (B4) lo usa para acotar lo que ese giro añade a agacharse. Por lo alto: suma los giros.
+        /// </summary>
+        /// <param name="maxCurvature">Curvatura máxima del circuito, 1/m.</param>
+        public static float LegTurn(in ColossusWalkParams p, float maxCurvature)
+        {
+            double gait = TwoPi / Math.Max(1f, p.StrideLength);
+            double legSwing = Math.Abs(p.HipSwing) + 0.5 * Math.Abs(p.KneeBend);
+            double cruise = Math.Max(0f, p.CruiseSpeed) * (Math.Max(0f, maxCurvature) * (180.0 / Math.PI) + gait * legSwing);
+            double settle = 1.5 * (Math.Abs(p.HipSwing) + Math.Abs(p.KneeBend)) / Math.Max(1f, p.SettleSeconds);
+            return (float)Math.Max(cruise, settle);
+        }
+
+        /// <summary>
         /// Aplica los topes del ADR-006 a la caminata: baja la velocidad de crucero y alarga arranque, frenada y apoyo
         /// hasta que el punto más lejano de cada grupo de huesos cumpla velocidad y aceleración, lineales y angulares. Las
         /// cotas suman lo que aporta cada movimiento (avance, giro del circuito, paso), así que son por lo alto.

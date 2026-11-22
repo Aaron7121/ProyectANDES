@@ -19,6 +19,12 @@ namespace ANDES.Player
 
         /// <summary>Correr (B10, issue #45): gasta por segundo y, mientras corre, no recupera.</summary>
         Sprint,
+
+        /// <summary>
+        /// Aferrarse durante la Sacudida (S3 · B4, issue #70): agarrado a algo que se sacude. Gasta más que trepar, se
+        /// mueva o no (GDD 4.6).
+        /// </summary>
+        Brace,
     }
 
     /// <summary>
@@ -48,8 +54,11 @@ namespace ANDES.Player
         /// <summary>Aliento por segundo que gasta correr (B10, issue #45).</summary>
         public readonly float SprintCost;
 
+        /// <summary>Aliento por segundo que gasta aferrarse durante la Sacudida (S3 · B4, issue #70).</summary>
+        public readonly float BraceCost;
+
         public BreathRates(float max, float climbCost, float hangCost, float recovery, float recoveryFraction,
-                           float sprintCost = 0f)
+                           float sprintCost = 0f, float braceCost = 0f)
         {
             Max = Math.Max(max, 0f);
             ClimbCost = Math.Max(climbCost, 0f);
@@ -57,12 +66,14 @@ namespace ANDES.Player
             Recovery = Math.Max(recovery, 0f);
             RecoveryFraction = Math.Clamp(recoveryFraction, 0f, 1f);
             SprintCost = Math.Max(sprintCost, 0f);
+            BraceCost = Math.Max(braceCost, 0f);
         }
     }
 
     /// <summary>
     /// Aliento del escalador (S1 · B5, issue #31): una estamina que se gasta al trepar, al colgar, al correr (B10,
-    /// issue #45) y de golpe al saltar en la pared (B9, issue #44), y se recupera de pie sobre cualquier superficie
+    /// issue #45), al aferrarse durante la Sacudida (S3 · B4, issue #70) y de golpe al saltar en la pared (B9,
+    /// issue #44), y se recupera de pie sobre cualquier superficie
     /// pisable (GDD 4.1, ADR-008). A cero el escalador queda <see cref="Exhausted"/>: el agarre falla y ninguna acción
     /// que gaste aliento (agarrarse, correr, saltar en la pared) vuelve a estar disponible hasta recuperar
     /// <see cref="BreathRates.RecoveryFraction"/> del máximo, la barra llena según el GDD, como el agotamiento de
@@ -119,6 +130,7 @@ namespace ANDES.Player
                 case BreathUse.Climb: Spend(rates.ClimbCost * deltaTime); break;
                 case BreathUse.Hang: Spend(rates.HangCost * deltaTime); break;
                 case BreathUse.Sprint: Spend(rates.SprintCost * deltaTime); break;
+                case BreathUse.Brace: Spend(rates.BraceCost * deltaTime); break;
                 case BreathUse.Recover: Recover(rates.Recovery * deltaTime); break;
             }
         }
@@ -147,16 +159,21 @@ namespace ANDES.Player
 
         /// <summary>
         /// Qué hace con el aliento un escalador en <paramref name="state"/> (GDD 4.1): agarrado gasta, trepando si se
-        /// movió y colgando si no; de pie recupera solo sobre suelo pisable, salvo que corra, que gasta; en el aire,
-        /// nada, y tampoco durante el salto en la pared, que se paga de golpe al saltar.
+        /// movió y colgando si no, y aferrándose si lo agarrado se sacude (S3 · B4); de pie recupera solo sobre suelo
+        /// pisable, salvo que corra, que gasta; en el aire, nada, y tampoco durante el salto en la pared, que se paga de
+        /// golpe al saltar.
         /// </summary>
         /// <param name="state">Estado al terminar el frame.</param>
         /// <param name="moved">Al escalar, si se movió este frame.</param>
         /// <param name="onWalkableGround">De pie, si lo que pisa no supera el límite de pendiente.</param>
         /// <param name="sprinting">Caminando, si corrió este frame (<see cref="ClimberTransitions.IsSprinting"/>).</param>
-        public static BreathUse UseFor(ClimberState state, bool moved, bool onWalkableGround, bool sprinting = false) =>
+        /// <param name="bracing">Al escalar, si lo agarrado está en plena Sacudida
+        /// (<see cref="ClimberSignals.Bracing"/>).</param>
+        public static BreathUse UseFor(ClimberState state, bool moved, bool onWalkableGround, bool sprinting = false,
+                                       bool bracing = false) =>
             state switch
             {
+                ClimberState.Climb when bracing => BreathUse.Brace,
                 ClimberState.Climb => moved ? BreathUse.Climb : BreathUse.Hang,
                 ClimberState.Walk when sprinting => BreathUse.Sprint,
                 ClimberState.Walk or ClimberState.Rest => onWalkableGround ? BreathUse.Recover : BreathUse.None,

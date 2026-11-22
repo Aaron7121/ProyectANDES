@@ -46,6 +46,12 @@ namespace ANDES.Colossus
         /// pierna (de la rodilla a la planta de la pezuña), en la media de las cuatro.
         /// </summary>
         public float UpperLeg, LowerLeg;
+
+        /// <summary>
+        /// Distancia del punto más lejano del coloso al eje del vaivén de la Sacudida (S3 · B4, issue #70): la línea a ras
+        /// de suelo, bajo el centro y a lo largo del cuerpo. Al ladearse un ángulo, ese punto es el que más se mueve.
+        /// </summary>
+        public float RollReach;
     }
 
     /// <summary>

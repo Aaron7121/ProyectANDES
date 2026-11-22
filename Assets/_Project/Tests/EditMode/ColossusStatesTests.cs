@@ -14,13 +14,14 @@ namespace ANDES.Tests
     /// <summary>
     /// S3 · B3 (issue #69): máquina de estados del coloso (Calma, Despertar, Caos y Resolución; ADR-017). Las reglas y la
     /// pose se prueban con parámetros fijos; la secuencia entera, con el prefab real y los valores por defecto de
-    /// <see cref="ColossusTuning"/> (no con los del asset), con los topes del ADR-006.
+    /// <see cref="ColossusTuning"/> (no con los del asset), con los topes del ADR-006 fuera de las Sacudidas y con los
+    /// suyos dentro (B4, ADR-020). Las utilidades son internas porque las usa también <see cref="ColossusShakeTests"/>.
     /// </summary>
     public class ColossusStatesTests
     {
         const double Lead = 0.3;
 
-        static ColossusWalkParams Walk() => new()
+        internal static ColossusWalkParams Walk() => new()
         {
             Circuit = new ColossusCircuitParams
             {
@@ -31,7 +32,7 @@ namespace ANDES.Tests
             NeckNod = 1f, NeckPeriod = 8f, HeadNod = 2f, HeadPeriod = 6f,
         };
 
-        static ColossusLieParams Lie(float upper = 4.25f, float lower = 4.25f, float hipHeight = 2.5f) =>
+        internal static ColossusLieParams Lie(float upper = 4.25f, float lower = 4.25f, float hipHeight = 2.5f) =>
             ColossusStates.Limit(new ColossusLieParams
             {
                 HipHeight = hipHeight, NeckLie = 55f, HeadLie = -50f, AlertLift = 20f, TelegraphSeconds = 6f,
@@ -44,26 +45,26 @@ namespace ANDES.Tests
             return new ColossusStates(w, new ColossusCircuit(w.Circuit), Lie());
         }
 
-        static ColossusState Calm(double start = 0.0) => new()
+        internal static ColossusState Calm(double start = 0.0) => new()
         {
             Phase = ColossusPhase.Calm, StartTime = start, Seed = 42, FromPhase = ColossusPhase.Calm,
             FromStartTime = start,
         };
 
-        static ColossusState Awakened(ColossusStates st, double calmStart, double at)
+        internal static ColossusState Awakened(ColossusStates st, double calmStart, double at)
         {
             Assert.IsTrue(st.TryAwaken(Calm(calmStart), at, out ColossusState s));
             return s;
         }
 
-        static ColossusState Chaos(ColossusStates st, double awakenAt)
+        internal static ColossusState Chaos(ColossusStates st, double awakenAt)
         {
             ColossusState a = Awakened(st, 0.0, awakenAt);
             Assert.IsTrue(st.TryAdvance(a, a.StartTime + st.AwakenSeconds, out ColossusState c));
             return c;
         }
 
-        static float MaxAngle(Quaternion[] a, Quaternion[] b)
+        internal static float MaxAngle(Quaternion[] a, Quaternion[] b)
         {
             float worst = 0f;
             for (int i = 0; i < a.Length; i++) worst = Mathf.Max(worst, Angle(a[i], b[i]));
@@ -72,7 +73,7 @@ namespace ANDES.Tests
 
         // Giro de `from` a `to` como vector (eje por grados), calculado en double. Quaternion.Angle devuelve 0 por debajo
         // de unos 0,16°, así que no sirve para comparar poses casi iguales ni para diferencias finitas.
-        static Vector3 Spin(Quaternion from, Quaternion to)
+        internal static Vector3 Spin(Quaternion from, Quaternion to)
         {
             Quaternion q = to * Quaternion.Inverse(from);
             double w = q.w, x = q.x, y = q.y, z = q.z;
@@ -89,13 +90,13 @@ namespace ANDES.Tests
             return new Vector3((float)(x * k), (float)(y * k), (float)(z * k));
         }
 
-        static float Angle(Quaternion a, Quaternion b) => Spin(a, b).magnitude;
+        internal static float Angle(Quaternion a, Quaternion b) => Spin(a, b).magnitude;
 
-        static void Pose(ColossusStates st, in ColossusState s, double t, out Quaternion[] offsets,
+        internal static void Pose(ColossusStates st, in ColossusState s, double t, out Quaternion[] offsets,
             out Vector3 position, out float yaw)
         {
             offsets = new Quaternion[ColossusSkeleton.Count];
-            st.Evaluate(s, t, offsets, out position, out yaw);
+            st.Evaluate(s, t, offsets, out position, out yaw, out _);
         }
 
         // ---- Patas dobladas ----
@@ -471,9 +472,12 @@ namespace ANDES.Tests
                     // Un cliente que recibe cada estado 0,15 s tarde no ve ningún salto de la sonda (2·tope·dt + 1 cm).
                     float threshold = 2f * l.MaxLinearSpeed * (float)Dt + 0.01f;
                     Assert.LessOrEqual(run.ClientStep, threshold, $"{where}: paso del cliente {run.ClientStep:F3} m");
+                    // En Caos el coloso se sacude (B4): ahí valen los topes propios de la Sacudida (ADR-020).
+                    AssertShakeWithinLimits(st, run, where);
                     Debug.Log($"[ColossusStatesTests] {where}: empieza {run.Wait:F1} s después de pedirla; peor punto " +
                               $"{run.Speed:F2} m/s y {run.Accel:F2} m/s², giro {run.Turn:F1} °/s; cliente, paso " +
-                              $"{run.ClientStep * 100f:F1} cm (umbral {threshold * 100f:F0} cm)");
+                              $"{run.ClientStep * 100f:F1} cm (umbral {threshold * 100f:F0} cm); {run.Shakes} Sacudidas, " +
+                              $"peor punto en ellas {run.ShakeSpeed:F2} m/s y {run.ShakeAccel:F2} m/s²");
                 }
             });
         }
@@ -508,22 +512,51 @@ namespace ANDES.Tests
 
         // ---- Utilidades ----
 
-        const double Dt = 0.1;
+        internal const double Dt = 0.1;
 
-        struct Run
+        internal struct Run
         {
+            /// <summary>Peores valores fuera de las Sacudidas, que cumplen los topes del ADR-006.</summary>
             public float Speed, Accel, Turn, TurnAccel, ClientStep;
+
+            /// <summary>Peores valores con alguna Sacudida en los instantes de la medida, que cumplen los suyos (ADR-020).
+            /// </summary>
+            public float ShakeSpeed, ShakeAccel, ShakeTurn, ShakeTurnAccel, ShakeClientStep;
+
+            /// <summary>Sacudidas que vio el anfitrión.</summary>
+            public int Shakes;
+
             public double Wait;
             public ColossusPhase Final;
         }
 
+        // Lo medido en las Sacudidas, con los topes de la Sacudida y los mismos criterios que fuera de ellas.
+        internal static void AssertShakeWithinLimits(ColossusStates st, in Run run, string where)
+        {
+            MotionLimits l = st.Shake.Limits;
+            Assert.LessOrEqual(run.ShakeSpeed, l.MaxLinearSpeed * 1.01f,
+                $"{where}: en la Sacudida, velocidad {run.ShakeSpeed:F2} m/s");
+            Assert.LessOrEqual(run.ShakeAccel, l.MaxLinearAcceleration * 1.01f,
+                $"{where}: en la Sacudida, aceleración {run.ShakeAccel:F2} m/s²");
+            Assert.LessOrEqual(run.ShakeTurn, l.MaxAngularSpeed * 1.01f,
+                $"{where}: en la Sacudida, giro {run.ShakeTurn:F2} °/s");
+            Assert.LessOrEqual(run.ShakeTurnAccel, l.MaxAngularAcceleration * 1.01f,
+                $"{where}: en la Sacudida, aceleración angular {run.ShakeTurnAccel:F2} °/s²");
+            float threshold = 2f * l.MaxLinearSpeed * (float)Dt + 0.01f;
+            Assert.LessOrEqual(run.ShakeClientStep, threshold,
+                $"{where}: en la Sacudida, paso del cliente {run.ShakeClientStep:F3} m");
+        }
+
         // Lo que publica el anfitrión, con la hora a la que lo publica: Calma desde 0, Despertar pedido en awakenAt,
-        // Resolución pedida en resolveAt (la guarda mientras no pueda empezar). Acaba 10 s después de quedar tumbado.
-        static List<(double at, ColossusState state)> Timeline(ColossusStates st, double awakenAt, double resolveAt)
+        // Resolución pedida en resolveAt (la guarda mientras no pueda empezar) y, si se piden, Sacudidas ya (F7) a las
+        // horas de shakeAt (las que no pueden empezar se descartan). Acaba en cuanto programa la Resolución.
+        internal static List<(double at, ColossusState state)> Timeline(ColossusStates st, double awakenAt,
+            double resolveAt, IReadOnlyList<double> shakeAt = null)
         {
             ColossusState s = Calm();
             var published = new List<(double, ColossusState)> { (0.0, s) };
             bool awake = false, pending = false;
+            int nextShake = 0;
             for (int i = 0; i < 100000; i++)
             {
                 double now = i * Dt;
@@ -538,6 +571,15 @@ namespace ANDES.Tests
                     s = c;
                     published.Add((now, s));
                 }
+                if (shakeAt != null && nextShake < shakeAt.Count && now >= shakeAt[nextShake] - 1e-9)
+                {
+                    nextShake++;
+                    if (st.TryShake(s, now, out ColossusState shaken))
+                    {
+                        s = shaken;
+                        published.Add((now, s));
+                    }
+                }
                 if (now >= resolveAt && s.Phase != ColossusPhase.Resolution) pending = true;
                 if (pending && st.TryResolve(s, now, out ColossusState r))
                 {
@@ -549,7 +591,7 @@ namespace ANDES.Tests
             return published;
         }
 
-        static ColossusState Latest(List<(double at, ColossusState state)> published, double time)
+        internal static ColossusState Latest(List<(double at, ColossusState state)> published, double time)
         {
             ColossusState s = published[0].state;
             foreach ((double at, ColossusState state) in published)
@@ -557,10 +599,15 @@ namespace ANDES.Tests
             return s;
         }
 
-        static Run Simulate(ColossusBody body, BoxCollider[] cols, double awakenAt, double resolveAt, double latency)
+        // Si alguna Sacudida toca [from, to]. El intervalo es más corto que una Sacudida, así que basta con los extremos.
+        internal static bool NearShake(ColossusStates st, in ColossusState s, double from, double to) =>
+            st.ShakeAt(s, from).Stage != ColossusShakeStage.None || st.ShakeAt(s, to).Stage != ColossusShakeStage.None;
+
+        internal static Run Simulate(ColossusBody body, BoxCollider[] cols, double awakenAt, double resolveAt,
+            double latency, IReadOnlyList<double> shakeAt = null)
         {
             ColossusStates st = body.States;
-            List<(double at, ColossusState state)> published = Timeline(st, awakenAt, resolveAt);
+            List<(double at, ColossusState state)> published = Timeline(st, awakenAt, resolveAt, shakeAt);
             ColossusState last = published[published.Count - 1].state;
             double end = last.StartTime + st.Walk.RampSeconds + st.Walk.SettleSeconds + st.Lie.LieSeconds + 10.0;
             var run = new Run { Wait = last.StartTime - resolveAt };
@@ -570,33 +617,55 @@ namespace ANDES.Tests
             var prevVelocity = new Vector3[points];
             var prevClient = new Vector3[points];
             var prevRotation = new Quaternion[ColossusSkeleton.Count];
+            var prevSpin = new Vector3[ColossusSkeleton.Count];
             var coarseRotation = new Quaternion[ColossusSkeleton.Count];
             var coarseSpin = new Vector3[ColossusSkeleton.Count];
+            double lastShake = double.NaN;
             int steps = (int)Math.Ceiling(end / Dt);
             for (int step = 0; step <= steps; step++)
             {
                 double now = step * Dt;
 
                 // Cliente: el estado le llega `latency` segundos tarde.
-                body.ApplyPose(Latest(published, now - latency), now);
+                ColossusState client = Latest(published, now - latency);
+                body.ApplyPose(client, now);
+                bool clientShaking = NearShake(st, client, now - Dt, now);
                 for (int i = 0; i < points; i++)
                 {
                     Vector3 p = Corner(cols[i / 8], i % 8);
-                    if (step > 0) run.ClientStep = Mathf.Max(run.ClientStep, Vector3.Distance(p, prevClient[i]));
+                    if (step > 0)
+                    {
+                        float d = Vector3.Distance(p, prevClient[i]);
+                        if (clientShaking) run.ShakeClientStep = Mathf.Max(run.ShakeClientStep, d);
+                        else run.ClientStep = Mathf.Max(run.ClientStep, d);
+                    }
                     prevClient[i] = p;
                 }
 
-                // Anfitrión.
+                // Anfitrión. Una medida va con las Sacudidas si alguna toca los instantes que usa.
                 ColossusState s = Latest(published, now);
                 body.ApplyPose(s, now);
+                ColossusShakeSample shake = st.ShakeAt(s, now);
+                if (shake.Stage != ColossusShakeStage.None && shake.Start != lastShake)
+                {
+                    run.Shakes++;
+                    lastShake = shake.Start;
+                }
+                bool shaking = NearShake(st, s, now - 2.0 * Dt, now);
                 for (int i = 0; i < points; i++)
                 {
                     Vector3 p = Corner(cols[i / 8], i % 8);
                     if (step > 0)
                     {
                         Vector3 v = (p - prev[i]) / (float)Dt;
-                        run.Speed = Mathf.Max(run.Speed, v.magnitude);
-                        if (step > 1) run.Accel = Mathf.Max(run.Accel, ((v - prevVelocity[i]) / (float)Dt).magnitude);
+                        if (shaking) run.ShakeSpeed = Mathf.Max(run.ShakeSpeed, v.magnitude);
+                        else run.Speed = Mathf.Max(run.Speed, v.magnitude);
+                        if (step > 1)
+                        {
+                            float a = ((v - prevVelocity[i]) / (float)Dt).magnitude;
+                            if (shaking) run.ShakeAccel = Mathf.Max(run.ShakeAccel, a);
+                            else run.Accel = Mathf.Max(run.Accel, a);
+                        }
                         prevVelocity[i] = v;
                     }
                     prev[i] = p;
@@ -604,13 +673,26 @@ namespace ANDES.Tests
                 for (int b = 0; b < ColossusSkeleton.Count; b++)
                 {
                     Quaternion r = body.Bone((ColossusBone)b).rotation;
-                    if (step > 0) run.Turn = Mathf.Max(run.Turn, Angle(prevRotation[b], r) / (float)Dt);
+                    if (step > 0)
+                    {
+                        Vector3 spin = Spin(prevRotation[b], r) / (float)Dt;
+                        if (shaking)
+                        {
+                            run.ShakeTurn = Mathf.Max(run.ShakeTurn, spin.magnitude);
+                            // En la Sacudida los giros son grandes: la aceleración angular también se mide a cada paso.
+                            if (step > 1)
+                                run.ShakeTurnAccel = Mathf.Max(run.ShakeTurnAccel, (spin - prevSpin[b]).magnitude / (float)Dt);
+                        }
+                        else run.Turn = Mathf.Max(run.Turn, spin.magnitude);
+                        prevSpin[b] = spin;
+                    }
                     prevRotation[b] = r;
                 }
 
                 // Aceleración angular cada 0,5 s: en float, un giro de menos de unos 0,04° no se distingue (B2).
                 if (step % 5 != 0) continue;
                 int coarse = step / 5;
+                bool coarseShaking = NearShake(st, s, now - 1.0, now);
                 for (int b = 0; b < ColossusSkeleton.Count; b++)
                 {
                     Quaternion r = body.Bone((ColossusBone)b).rotation;
@@ -619,7 +701,12 @@ namespace ANDES.Tests
                         (r * Quaternion.Inverse(coarseRotation[b])).ToAngleAxis(out float angle, out Vector3 axis);
                         if (angle > 180f) angle -= 360f;
                         Vector3 spin = angle == 0f || float.IsNaN(axis.x) ? Vector3.zero : axis * (angle / 0.5f);
-                        if (coarse > 1) run.TurnAccel = Mathf.Max(run.TurnAccel, (spin - coarseSpin[b]).magnitude / 0.5f);
+                        if (coarse > 1)
+                        {
+                            float a = (spin - coarseSpin[b]).magnitude / 0.5f;
+                            if (coarseShaking) run.ShakeTurnAccel = Mathf.Max(run.ShakeTurnAccel, a);
+                            else run.TurnAccel = Mathf.Max(run.TurnAccel, a);
+                        }
                         coarseSpin[b] = spin;
                     }
                     coarseRotation[b] = r;
@@ -629,13 +716,13 @@ namespace ANDES.Tests
             return run;
         }
 
-        static Vector3 Foot(ColossusBody body, int leg, float lowerLeg)
+        internal static Vector3 Foot(ColossusBody body, int leg, float lowerLeg)
         {
             Transform lower = body.Bone(ColossusSkeleton.Lower((ColossusLeg)leg));
             return body.transform.InverseTransformPoint(lower.position - lower.up * lowerLeg);
         }
 
-        static ColossusBone Owner(ColossusBody body, Transform t)
+        internal static ColossusBone Owner(ColossusBody body, Transform t)
         {
             for (; t != null; t = t.parent)
                 for (int b = 0; b < ColossusSkeleton.Count; b++)
@@ -643,7 +730,7 @@ namespace ANDES.Tests
             return ColossusBone.Pelvis;
         }
 
-        static Vector3 Corner(BoxCollider box, int k)
+        internal static Vector3 Corner(BoxCollider box, int k)
         {
             Vector3 h = box.size * 0.5f;
             var local = new Vector3((k & 1) == 0 ? -h.x : h.x, (k & 2) == 0 ? -h.y : h.y, (k & 4) == 0 ? -h.z : h.z);
@@ -651,7 +738,7 @@ namespace ANDES.Tests
         }
 
         // Dos colosos en la misma escena de vista previa, con el mismo ColossusTuning nuevo.
-        static void WithTwoColossi(Action<ColossusBody, ColossusBody> test)
+        internal static void WithTwoColossi(Action<ColossusBody, ColossusBody> test)
         {
             var prefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/_Project/Prefabs/Colossus/Colossus.prefab");
             Assert.IsNotNull(prefab);

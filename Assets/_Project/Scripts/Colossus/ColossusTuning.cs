@@ -3,7 +3,7 @@ using UnityEngine;
 namespace ANDES.Colossus
 {
     /// <summary>
-    /// Números de ajuste del coloso greybox (S3 · B1, B2 y B3, issues #67, #68 y #69; ADR-017). Valores iniciales, no finales. Es el mismo
+    /// Números de ajuste del coloso greybox (S3 · B1 a B4, issues #67 a #70; ADR-017 y ADR-020). Valores iniciales, no finales. Es el mismo
     /// asset en todas las máquinas: cambiarlo durante el Play solo afecta a la máquina donde se cambia, así que para
     /// probar valores hay que salir del Play y volver a entrar.
     /// </summary>
@@ -46,6 +46,75 @@ namespace ANDES.Colossus
         [Tooltip("Antelación, en segundos, con que el anfitrión programa cada cambio de estado. Mayor que la latencia de " +
                  "ida, para que todas las máquinas cambien a la misma hora del servidor.")]
         [Min(0f)] public float switchLeadSeconds = 0.3f;
+
+        [Header("Sacudida (B4): horario")]
+        [Tooltip("Encendido, el coloso se sacude en Caos (GDD 5.1). Apagado, solo camina: sirve para medir la caminata " +
+                 "con la sonda del C1.")]
+        public bool shakeEnabled = true;
+
+        [Tooltip("Segundos mínimos entre el inicio de una Sacudida y el de la siguiente. La semilla del encuentro elige " +
+                 "cada intervalo entre el mínimo y el máximo; la primera llega ese tiempo después de empezar Caos. " +
+                 "Propuesto en el issue #70: de 25 a 40 s. Nunca baja de una Sacudida entera.")]
+        [Min(1f)] public float shakeIntervalMin = 25f;
+
+        [Tooltip("Segundos máximos entre el inicio de una Sacudida y el de la siguiente.")]
+        [Min(1f)] public float shakeIntervalMax = 40f;
+
+        [Tooltip("Segundos del aviso: se agacha y tiembla antes de sacudirse. El GDD (5.1) pide al menos 1,5 s antes de " +
+                 "cualquier amenaza. Propuesto: 3 s, lo que necesita agacharse 1,5 m dentro de los topes de abajo (con 2 s " +
+                 "el límite lo deja en unos 0,8 m).")]
+        [Min(1.5f)] public float shakeTelegraphSeconds = 3f;
+
+        [Tooltip("Segundos de la Sacudida: quien está de pie sobre el coloso sale lanzado, y quien se aferra no puede " +
+                 "trepar ni saltar y gasta aliento (el costo está en ClimbTuning). Propuesto: 3 s.")]
+        [Min(0.5f)] public float shakeSeconds = 3f;
+
+        [Tooltip("Segundos para enderezarse y dejar de temblar después de la Sacudida. Ya no hay regla. Si es más corto " +
+                 "que el aviso, también limita cuánto se agacha. Propuesto: 3 s.")]
+        [Min(0.5f)] public float shakeRecoverySeconds = 3f;
+
+        [Header("Sacudida (B4): movimiento")]
+        [Tooltip("Metros que baja la cadera al agacharse en el aviso. Es un máximo: el límite lo baja si no cabe en los " +
+                 "topes de la Sacudida.")]
+        [Min(0f)] public float shakeCrouch = 1.5f;
+
+        [Tooltip("Temblor: metros que sube y baja todo el cuerpo, desde el aviso hasta enderezarse. Es un máximo.")]
+        [Range(0f, 0.2f)] public float shakeTremble = 0.02f;
+
+        [Tooltip("Temblor: veces por segundo. Su aceleración crece con el cuadrado: a 2 Hz, 2 cm de temblor gastan un " +
+                 "tercio del tope y el vaivén cabe peor. Propuesto: 1,5 Hz.")]
+        [Range(0.5f, 6f)] public float shakeTrembleFrequency = 1.5f;
+
+        [Tooltip("Vaivén de la Sacudida: metros que se ladea a cada lado el punto del coloso más lejano del eje (que va a " +
+                 "ras de suelo y a lo largo del cuerpo). Es un máximo.")]
+        [Range(0f, 2f)] public float shakeSway = 0.35f;
+
+        [Tooltip("Segundos de cada vaivén. Se redondea para que quepa un número entero en la Sacudida (con 3 s, 1,5 s " +
+                 "son dos vaivenes).")]
+        [Min(0.2f)] public float shakeSwayPeriod = 1.5f;
+
+        [Header("Sacudida (B4): topes propios (ADR-020)")]
+        [Tooltip("Velocidad lineal máxima de cualquier punto del coloso desde el aviso hasta enderezarse, caminata " +
+                 "incluida, en m/s. Más alta que la de abajo para que la Sacudida se vea (decidido por Joel el 20 nov 2026).")]
+        [Min(0.01f)] public float shakeMaxLinearSpeed = 4f;
+
+        [Tooltip("Aceleración lineal máxima de ese punto durante la Sacudida, en m/s².")]
+        [Min(0.01f)] public float shakeMaxLinearAcceleration = 10f;
+
+        [Tooltip("Velocidad angular máxima de cada hueso durante la Sacudida, en °/s (propuesto: agacharse en 3 s gira " +
+                 "muslo y pierna unos 17 °/s, más lo que gira la caminata).")]
+        [Min(0.01f)] public float shakeMaxAngularSpeed = 45f;
+
+        [Tooltip("Aceleración angular máxima de cada hueso durante la Sacudida, en °/s² (propuesto).")]
+        [Min(0.01f)] public float shakeMaxAngularAcceleration = 90f;
+
+        [Header("Sacudida (B4): sonido")]
+        [Tooltip("Volumen del retumbo, de 0 a 1. Acompaña al aviso visual: nada de la Sacudida depende solo del sonido " +
+                 "(GDD 8).")]
+        [Range(0f, 1f)] public float shakeRumbleVolume = 0.8f;
+
+        [Tooltip("Distancia, en metros, a la que el retumbo deja de oírse.")]
+        [Min(1f)] public float shakeRumbleMaxDistance = 120f;
 
         [Header("Caminata en circuito (B2): circuito")]
         [Tooltip("Largo de cada una de las dos rectas del estadio, en metros. Empieza al principio de una recta, donde " +
@@ -187,6 +256,31 @@ namespace ANDES.Colossus
             RiseSeconds = riseSeconds,
             LieSeconds = lieSeconds,
             SwitchLeadSeconds = switchLeadSeconds,
+        };
+
+        /// <summary>Sacudida, sin limitar (la preparan y limitan <see cref="ColossusShake.Prepare"/> y
+        /// <see cref="ColossusShake.Limit"/>).</summary>
+        public ColossusShakeParams ShakeParams => new()
+        {
+            Enabled = shakeEnabled,
+            IntervalMin = shakeIntervalMin,
+            IntervalMax = shakeIntervalMax,
+            TelegraphSeconds = shakeTelegraphSeconds,
+            ShakeSeconds = shakeSeconds,
+            RecoverySeconds = shakeRecoverySeconds,
+            Crouch = shakeCrouch,
+            Tremble = shakeTremble,
+            TrembleFrequency = shakeTrembleFrequency,
+            Sway = shakeSway,
+            SwayPeriod = shakeSwayPeriod,
+            Limits = new MotionLimits
+            {
+                MaxLinearSpeed = shakeMaxLinearSpeed,
+                MaxLinearAcceleration = shakeMaxLinearAcceleration,
+                MaxAngularSpeed = shakeMaxAngularSpeed,
+                MaxAngularAcceleration = shakeMaxAngularAcceleration,
+                MaxTilt = 90f,
+            },
         };
 
         /// <summary>Parámetros de la pose de prueba, sin limitar (los limita <see cref="ColossusPose.Limit"/>).</summary>

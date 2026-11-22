@@ -1830,6 +1830,7 @@ GameObject:
   - component: {fileID: 7267759428228467444}
   - component: {fileID: 6947473101554385563}
   - component: {fileID: 1927395197453121904}
+  - component: {fileID: 4719502366120734017}
   m_Layer: 0
   m_Name: Colossus
   m_TagString: Untagged
@@ -2622,3 +2623,15 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: ANDES.Encounter::ANDES.Encounter.ColossusDebugKeys
   showLabel: 1
+--- !u!114 &4719502366120734017
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5628659951482349553}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e789671b1ef64df5a929e2cdb6fc6c4f, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: ANDES.Colossus::ANDES.Colossus.ColossusRumble
