@@ -1754,7 +1754,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: d5a57f767e5e46a458fc5d3c628d0cbb, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Unity.Netcode.Runtime::Unity.Netcode.NetworkObject
-  GlobalObjectIdHash: 0
+  GlobalObjectIdHash: 3700545394
   InScenePlacedSourceGlobalObjectIdHash: 0
   m_InScenePlacedDisabledByDefault: 0
   DeferredDespawnTick: 0
@@ -1784,7 +1784,6 @@ MonoBehaviour:
   ShowTopMostFoldoutHeaderGroup: 1
   tuning: {fileID: 11400000, guid: 6888a7b23e0cb0841b0efaa8e3377179, type: 2}
   syncPhysics: 1
-  logJumps: 1
 --- !u!1 &7088112195768776311
 GameObject:
   m_ObjectHideFlags: 0
