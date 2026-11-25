@@ -1,0 +1,282 @@
+using ANDES.Player;
+using NUnit.Framework;
+using UnityEngine;
+
+namespace ANDES.Tests
+{
+    /// <summary>
+    /// AR1.3 (issue #58; ADR-009, capa 3): la parte pura de la capa procedural de <see cref="ClimberVisual"/>. El giro
+    /// del balanceo lleva la dirección de reposo a la del cuerpo; en braced la inercia separa los pies de la pared sin
+    /// meterlos en ella y el resorte los devuelve; en free hang la gravedad cuelga el cuerpo bajo un techo; braced ↔ free
+    /// hang entra con la aceleración, se sostiene y sale; la aceleración del punto de agarre sale de tres poses de la
+    /// base; y la mano se lleva a la superficie por la normal. Los números se calculan a mano.
+    /// </summary>
+    public class ClimberSwingTests
+    {
+        const float Gravity = 20f;
+
+        static ClimberSwingSettings Settings(float freeHangStiffness = 4f) => new()
+        {
+            Length = 0.9f,
+            Inertia = 1f,
+            BracedStiffness = 120f,
+            FreeHangStiffness = freeHangStiffness,
+            BracedDamping = 14f,
+            FreeHangDamping = 2.5f,
+            BracedMaxPitch = 12f * Mathf.Deg2Rad,
+            BracedMaxRoll = 10f * Mathf.Deg2Rad,
+            FreeHangMaxPitch = 100f * Mathf.Deg2Rad,
+            FreeHangMaxRoll = 45f * Mathf.Deg2Rad,
+            MaxStep = 1f / 120f,
+        };
+
+        static readonly ClimberHangSettings Hang = new()
+        {
+            EnterAcceleration = 10f,
+            ExitAcceleration = 5f,
+            HoldSeconds = 0.6f,
+            BlendSeconds = 0.25f,
+        };
+
+        static ClimberSwingState Run(ClimberSwingState state, Vector3 gravity, Vector3 acceleration, float freeHang,
+                                     in ClimberSwingSettings settings, float seconds, float dt = 1f / 60f)
+        {
+            for (float t = 0f; t < seconds; t += dt)
+                state = ClimberSwingMath.Step(state, gravity, acceleration, freeHang, settings, dt);
+            return state;
+        }
+
+        static void AreEqual(Vector3 expected, Vector3 actual, float tolerance = 1e-4f)
+        {
+            Assert.That(Vector3.Distance(expected, actual), Is.LessThan(tolerance),
+                        $"esperado {expected:F4}, obtenido {actual:F4}");
+        }
+
+        // Giro
+
+        [TestCase(0f, 0f)]
+        [TestCase(0.4f, 0f)]
+        [TestCase(0f, -0.7f)]
+        [TestCase(1.2f, 0.5f)]
+        public void ElGiroLlevaElReposoALaDireccionDelCuerpo(float pitch, float roll)
+        {
+            var state = new ClimberSwingState { Pitch = pitch, Roll = roll };
+            AreEqual(ClimberSwingMath.Body(pitch, roll), ClimberSwingMath.Rotation(state) * ClimberSwingMath.RestBody);
+        }
+
+        [Test]
+        public void PitchPositivo_SeparaLosPiesDeLaPared()
+        {
+            // La pared está en +Z: los pies se van hacia -Z.
+            Assert.That(ClimberSwingMath.Body(0.3f, 0f).z, Is.LessThan(0f));
+        }
+
+        // Braced
+
+        [Test]
+        public void QuietoYEnBraced_NoSeMueve()
+        {
+            ClimberSwingState state = Run(ClimberSwingState.Rest, Vector3.down * Gravity, Vector3.zero, 0f,
+                                          Settings(), 1f);
+            Assert.That(state.Pitch, Is.EqualTo(0f).Within(1e-6f));
+            Assert.That(state.Roll, Is.EqualTo(0f).Within(1e-6f));
+        }
+
+        [Test]
+        public void EnBraced_SiLaParedSeAleja_LosPiesSeQuedanAtras()
+        {
+            // 5 m/s² hacia la pared: el cuerpo siente 5 / 0,9 = 5,56 rad/s² contra un resorte de 120/s²: 0,046 rad.
+            ClimberSwingState state = Run(ClimberSwingState.Rest, Vector3.down * Gravity, new Vector3(0f, 0f, 5f), 0f,
+                                          Settings(), 2f);
+            Assert.That(state.Pitch, Is.EqualTo(0.0462f).Within(0.002f));
+        }
+
+        [Test]
+        public void EnBraced_LaParedNoDejaMeterLosPies()
+        {
+            // La pared se echa encima del escalador: el cuerpo iría hacia la pared, y la pared lo impide.
+            ClimberSwingState state = Run(ClimberSwingState.Rest, Vector3.down * Gravity, new Vector3(0f, 0f, -30f), 0f,
+                                          Settings(), 1f);
+            Assert.That(state.Pitch, Is.EqualTo(0f));
+            Assert.That(state.PitchSpeed, Is.GreaterThanOrEqualTo(0f));
+        }
+
+        [Test]
+        public void EnBraced_NoPasaDelTope()
+        {
+            ClimberSwingState state = Run(ClimberSwingState.Rest, Vector3.down * Gravity, new Vector3(0f, 0f, 60f), 0f,
+                                          Settings(), 1f);
+            Assert.That(state.Pitch, Is.EqualTo(12f * Mathf.Deg2Rad).Within(1e-5f));
+        }
+
+        [Test]
+        public void UnaAceleracionDeLado_ApartaLosPiesAlOtroLado()
+        {
+            // El agarre acelera a la derecha (+X): los pies se quedan a la izquierda (Roll negativo), -3/0,9/120.
+            ClimberSwingState state = Run(ClimberSwingState.Rest, Vector3.down * Gravity, new Vector3(3f, 0f, 0f), 0f,
+                                          Settings(), 2f);
+            Assert.That(state.Roll, Is.EqualTo(-0.0278f).Within(0.002f));
+        }
+
+        [Test]
+        public void TrasElEmpujon_VuelveALaPoseDelClip()
+        {
+            ClimberSwingState state = Run(ClimberSwingState.Rest, Vector3.down * Gravity, new Vector3(4f, 0f, 8f), 0f,
+                                          Settings(), 0.5f);
+            Assume.That(state.Pitch, Is.GreaterThan(0.01f));
+            state = Run(state, Vector3.down * Gravity, Vector3.zero, 0f, Settings(), 2f);
+            Assert.That(state.Pitch, Is.EqualTo(0f).Within(1e-3f));
+            Assert.That(state.Roll, Is.EqualTo(0f).Within(1e-3f));
+        }
+
+        // Free hang
+
+        [Test]
+        public void EnFreeHang_BajoUnTecho_ElCuerpoCuelgaRecto()
+        {
+            // Techo: la pared está arriba (+Z de la raíz), así que la gravedad apunta a -Z. Sin resorte, a 90°.
+            ClimberSwingState state = Run(ClimberSwingState.Rest, new Vector3(0f, 0f, -Gravity), Vector3.zero, 1f,
+                                          Settings(freeHangStiffness: 0f), 10f);
+            Assert.That(state.Pitch, Is.EqualTo(Mathf.PI / 2f).Within(0.01f));
+        }
+
+        [Test]
+        public void EnFreeHang_EnUnaParedVertical_SigueEnReposo()
+        {
+            ClimberSwingState state = Run(ClimberSwingState.Rest, Vector3.down * Gravity, Vector3.zero, 1f, Settings(),
+                                          2f);
+            Assert.That(state.Pitch, Is.EqualTo(0f).Within(1e-6f));
+        }
+
+        [Test]
+        public void EnFreeHang_OscilaMasQueEnBraced()
+        {
+            Vector3 push = new(0f, 0f, 8f);
+            ClimberSwingState braced = Run(ClimberSwingState.Rest, Vector3.down * Gravity, push, 0f, Settings(), 0.3f);
+            ClimberSwingState free = Run(ClimberSwingState.Rest, Vector3.down * Gravity, push, 1f, Settings(), 0.3f);
+            Assert.That(free.Pitch, Is.GreaterThan(braced.Pitch));
+        }
+
+        [Test]
+        public void AlSoltarse_ElBalanceoVuelveACeroSinSalto()
+        {
+            var state = new ClimberSwingState { Pitch = 0.5f, Roll = -0.2f, PitchSpeed = 3f };
+            state = ClimberSwingMath.Relax(state, 0.2f, 0.2f);
+            Assert.That(state.Pitch, Is.EqualTo(0.5f * Mathf.Exp(-1f)).Within(1e-5f));
+            Assert.That(state.Roll, Is.EqualTo(-0.2f * Mathf.Exp(-1f)).Within(1e-5f));
+            Assert.That(state.PitchSpeed, Is.EqualTo(0f));
+        }
+
+        // Braced ↔ free hang
+
+        [Test]
+        public void UnaAceleracionFuerte_SueltaLosPies_YLosSostieneHastaQueSeCalma()
+        {
+            const float dt = 0.1f;
+            ClimberHangState state = ClimberSwingMath.StepHang(default, 12f, true, false, Hang, dt);
+            Assert.That(state.FreeHang, Is.True);
+            Assert.That(state.Blend, Is.EqualTo(0.4f).Within(1e-5f));
+
+            // Entre la salida y la entrada sigue colgado y el tiempo no corre.
+            for (int i = 0; i < 10; i++) state = ClimberSwingMath.StepHang(state, 7f, true, false, Hang, dt);
+            Assert.That(state.FreeHang, Is.True);
+            Assert.That(state.Hold, Is.EqualTo(0.6f).Within(1e-5f));
+
+            // Ya en calma: 0,6 s más y vuelve a braced.
+            for (int i = 0; i < 5; i++) state = ClimberSwingMath.StepHang(state, 2f, true, false, Hang, dt);
+            Assert.That(state.FreeHang, Is.True);
+            for (int i = 0; i < 2; i++) state = ClimberSwingMath.StepHang(state, 2f, true, false, Hang, dt);
+            Assert.That(state.FreeHang, Is.False);
+        }
+
+        [Test]
+        public void PorDebajoDeLaEntrada_SigueEnBraced()
+        {
+            ClimberHangState state = ClimberSwingMath.StepHang(default, 9f, true, false, Hang, 0.1f);
+            Assert.That(state.FreeHang, Is.False);
+            Assert.That(state.Blend, Is.EqualTo(0f));
+        }
+
+        [Test]
+        public void SinParedBajoLosPies_OBajoUnTecho_CuelgaEnFreeHang()
+        {
+            Assert.That(ClimberSwingMath.StepHang(default, 0f, false, false, Hang, 0.1f).FreeHang, Is.True);
+            Assert.That(ClimberSwingMath.StepHang(default, 0f, true, true, Hang, 0.1f).FreeHang, Is.True);
+        }
+
+        [Test]
+        public void LaMezclaVaPocoAPoco()
+        {
+            ClimberHangState state = default;
+            state = ClimberSwingMath.StepHang(state, 0f, false, false, Hang, 0.1f);
+            Assert.That(state.Blend, Is.EqualTo(0.4f).Within(1e-5f));
+            state = ClimberSwingMath.StepHang(state, 0f, false, false, Hang, 0.2f);
+            Assert.That(state.Blend, Is.EqualTo(1f));
+            state = ClimberSwingMath.StepHang(state, 0f, true, false, Hang, 0.1f);
+            Assert.That(state.Blend, Is.EqualTo(0.6f).Within(1e-5f));
+        }
+
+        // Aceleración del punto de agarre
+
+        [Test]
+        public void LaBaseQueAceleraEnLinea_DaSuAceleracion()
+        {
+            // x = ½·a·t² en t = 0, 0,1 y 0,2 s.
+            var a = new Vector3(3f, -1f, 2f);
+            Matrix4x4 older = Matrix4x4.Translate(Vector3.zero);
+            Matrix4x4 previous = Matrix4x4.Translate(0.5f * a * 0.01f);
+            Matrix4x4 current = Matrix4x4.Translate(0.5f * a * 0.04f);
+            AreEqual(a, ClimberSwingMath.PointAcceleration(new Vector3(1f, 2f, 3f), current, previous, older, 0.1f,
+                                                           0.1f), 1e-3f);
+        }
+
+        [Test]
+        public void LaBaseAVelocidadConstante_NoAcelera()
+        {
+            var v = new Vector3(2f, 0f, -1f);
+            AreEqual(Vector3.zero, ClimberSwingMath.PointAcceleration(
+                         Vector3.one, Matrix4x4.Translate(v * 0.2f), Matrix4x4.Translate(v * 0.1f),
+                         Matrix4x4.identity, 0.1f, 0.1f), 1e-4f);
+        }
+
+        [Test]
+        public void LaBaseQueGira_DaLaCentripetaHaciaElEje()
+        {
+            // 2 rad/s alrededor de Y, punto a 1,5 m: ω²·r = 6 m/s² hacia el eje.
+            const float omega = 2f, dt = 1f / 60f;
+            var local = new Vector3(1.5f, 0f, 0f);
+            Matrix4x4 At(int frame) => Matrix4x4.Rotate(Quaternion.Euler(0f, omega * dt * frame * Mathf.Rad2Deg, 0f));
+            Vector3 a = ClimberSwingMath.PointAcceleration(local, At(2), At(1), At(0), dt, dt);
+            Vector3 point = At(2).MultiplyPoint3x4(local);
+            Assert.That(a.magnitude, Is.EqualTo(6f).Within(0.06f));
+            Assert.That(Vector3.Dot(a.normalized, -point.normalized), Is.GreaterThan(0.99f));
+        }
+
+        // IK
+
+        [Test]
+        public void LaManoSeLlevaALaSuperficiePorLaNormal()
+        {
+            // Pared en z = 0,3 mirando al escalador (-Z); la mano del clip la atraviesa hasta z = 0,5.
+            Vector3 onWall = ClimberSwingMath.OntoSurface(new Vector3(0.2f, 1f, 0.5f), new Vector3(0f, 0f, 0.3f),
+                                                          Vector3.back, 0.04f);
+            AreEqual(new Vector3(0.2f, 1f, 0.26f), onWall);
+        }
+
+        [Test]
+        public void ElAjustePasaLosGradosARadianes_YLaSalidaNoSuperaLaEntrada()
+        {
+            var tuning = ScriptableObject.CreateInstance<ClimberVisualTuning>();
+            try
+            {
+                tuning.freeHangExitAcceleration = 50f;
+                Assert.That(tuning.Swing.BracedMaxPitch, Is.EqualTo(tuning.bracedMaxPitch * Mathf.Deg2Rad));
+                Assert.That(tuning.Hang.ExitAcceleration, Is.EqualTo(tuning.freeHangEnterAcceleration));
+            }
+            finally
+            {
+                Object.DestroyImmediate(tuning);
+            }
+        }
+    }
+}

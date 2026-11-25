@@ -1,0 +1,43 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 52b29bab40f441c3b43afbb82d3e2433, type: 3}
+  m_Name: ClimberVisualTuning
+  m_EditorClassIdentifier: ANDES.Player::ANDES.Player.ClimberVisualTuning
+  pendulumLength: 0.9
+  inertiaScale: 1
+  bracedStiffness: 120
+  freeHangStiffness: 4
+  bracedDamping: 14
+  freeHangDamping: 2.5
+  bracedMaxPitch: 12
+  bracedMaxRoll: 10
+  freeHangMaxPitch: 100
+  freeHangMaxRoll: 45
+  accelerationSmoothingSeconds: 0.05
+  maxAcceleration: 60
+  releaseSeconds: 0.2
+  maxStep: 0.008333334
+  fallbackPivotHeight: 1.6
+  pivotSmoothingSeconds: 0.1
+  freeHangEnterAcceleration: 10
+  freeHangExitAcceleration: 5
+  freeHangHoldSeconds: 0.6
+  freeHangBlendSeconds: 0.25
+  ceilingDot: -0.3
+  probeBack: 0.3
+  probeReach: 0.5
+  handSurfaceOffset: 0.04
+  footSurfaceOffset: 0.06
+  maxCorrection: 0.35
+  ikBlendSeconds: 0.12
+  handWeight: 1
+  footWeight: 1
