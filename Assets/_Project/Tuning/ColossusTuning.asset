@@ -12,7 +12,50 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: a95ecc13f3c03ed419395d9089f6b396, type: 3}
   m_Name: ColossusTuning
   m_EditorClassIdentifier: ANDES.Colossus::ANDES.Colossus.ColossusTuning
-  testPose: 1
+  startPhase: 3
+  lieHipHeight: 2.5
+  lieNeck: 55
+  lieHead: -50
+  awakenNeckLift: 20
+  awakenTelegraphSeconds: 3
+  riseSeconds: 8
+  lieSeconds: 8
+  switchLeadSeconds: 0.3
+  shakeEnabled: 1
+  shakeIntervalMin: 25
+  shakeIntervalMax: 40
+  shakeTelegraphSeconds: 3
+  shakeSeconds: 3
+  shakeRecoverySeconds: 3
+  shakeCrouch: 1.5
+  shakeTremble: 0.02
+  shakeTrembleFrequency: 1.5
+  shakeSway: 0.35
+  shakeSwayPeriod: 1.5
+  shakeMaxLinearSpeed: 4
+  shakeMaxLinearAcceleration: 10
+  shakeMaxAngularSpeed: 45
+  shakeMaxAngularAcceleration: 90
+  shakeRumbleVolume: 0.8
+  shakeRumbleMaxDistance: 120
+  straightLength: 8
+  turnRadius: 12
+  transitionLength: 6
+  turnRight: 1
+  cruiseSpeed: 1
+  rampSeconds: 6
+  walkHipSwing: 12
+  walkKneeBend: 20
+  strideLength: 0
+  pausesPerLap: 2
+  holdSeconds: 15
+  settleSeconds: 8
+  neckLower: 80
+  headLower: -20
+  restNeckNod: 1
+  restNeckPeriod: 8
+  restHeadNod: 2
+  restHeadPeriod: 6
   stepPeriod: 12
   hipSwing: 15
   kneeBend: 20

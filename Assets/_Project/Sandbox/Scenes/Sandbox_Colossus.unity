@@ -336,8 +336,20 @@ PrefabInstance:
       value: Colossus
       objectReference: {fileID: 0}
     - target: {fileID: 7267759428228467444, guid: b92efbeb0ca48e84f99127c6b0969d51, type: 3}
+      propertyPath: m_InScenePlaced
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 7267759428228467444, guid: b92efbeb0ca48e84f99127c6b0969d51, type: 3}
       propertyPath: GlobalObjectIdHash
       value: 201498562
+      objectReference: {fileID: 0}
+    - target: {fileID: 7267759428228467444, guid: b92efbeb0ca48e84f99127c6b0969d51, type: 3}
+      propertyPath: SceneMigrationSynchronization
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 7267759428228467444, guid: b92efbeb0ca48e84f99127c6b0969d51, type: 3}
+      propertyPath: InScenePlacedSourceGlobalObjectIdHash
+      value: 1067240515
       objectReference: {fileID: 0}
     - target: {fileID: 7719846752358256306, guid: b92efbeb0ca48e84f99127c6b0969d51, type: 3}
       propertyPath: m_LocalPosition.x
