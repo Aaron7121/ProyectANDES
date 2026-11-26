@@ -5,11 +5,13 @@ using UnityEngine.InputSystem;
 namespace ANDES.Player
 {
     /// <summary>
-    /// Entrada del escalador con Input System (S1 · B2, issue #28): acciones Move, Look, Jump, Grab y Sprint del mapa
-    /// Player de AndesControls. Solo el dueño activa las acciones; en las copias de los demás jugadores todo lee cero.
+    /// Entrada del escalador con Input System (S1 · B2, issue #28): acciones Move, Look, Jump, Grab, Sprint y Activate
+    /// (S4 · B1, issue #82) del mapa Player de AndesControls. Solo el dueño activa las acciones; en las copias de los
+    /// demás jugadores todo lee cero.
     /// Grab, Sprint y Jump dan el estado crudo del botón; el motor lo pasa por <see cref="PressIntent"/> (agarre, B4 y
     /// B6, issues #30 y #35; correr, B10, issue #45) o por <see cref="WallJumpCharge"/> (carga del salto en la pared,
-    /// B9, issue #44) según el <see cref="PressMode"/> de cada acción en <see cref="ControlPreferences"/>.
+    /// B9, issue #44) según el <see cref="PressMode"/> de cada acción en <see cref="ControlPreferences"/>. Activate (activar
+    /// un punto débil) pasa por su <see cref="PressIntent"/> en <c>ClimberSync.View.cs</c> (ADR-021).
     /// </summary>
     public class ClimberInput : NetworkBehaviour
     {
@@ -17,11 +19,12 @@ namespace ANDES.Player
         InputActionAsset actions;
 
         [SerializeField, Tooltip("Asset ControlPreferences (Assets/_Project/Tuning) con el modo mantener o alternar " +
-                                 "del agarre, de correr y de la carga del salto. Sin asignar, todo se mantiene.")]
+                                 "del agarre, de correr, de la carga del salto y de activar. Sin asignar, todo se " +
+                                 "mantiene.")]
         ControlPreferences preferences;
 
         InputActionMap playerMap;
-        InputAction move, look, jump, grab, sprint;
+        InputAction move, look, jump, grab, sprint, activate;
 
         /// <summary>True solo en la copia del jugador local, con las acciones activas.</summary>
         public bool IsActive => playerMap is { enabled: true };
@@ -68,6 +71,17 @@ namespace ANDES.Player
         /// <summary>True en el frame en que se pulsa correr.</summary>
         public bool SprintPressedThisFrame => IsActive && sprint.WasPressedThisFrame();
 
+        /// <summary>
+        /// Modo de activar un punto débil elegido en <see cref="ControlPreferences"/> (B1, issue #82). Se relee cada frame.
+        /// </summary>
+        public PressMode ActivateMode => preferences != null ? preferences.activateMode : PressMode.Hold;
+
+        /// <summary>True mientras se mantiene el botón de activar (estado crudo, sin el modo alternar).</summary>
+        public bool ActivateHeld => IsActive && activate.IsPressed();
+
+        /// <summary>True en el frame en que se pulsa activar.</summary>
+        public bool ActivatePressedThisFrame => IsActive && activate.WasPressedThisFrame();
+
         public override void OnNetworkSpawn()
         {
             if (!IsOwner) return;
@@ -84,6 +98,7 @@ namespace ANDES.Player
             jump = playerMap.FindAction("Jump", throwIfNotFound: true);
             grab = playerMap.FindAction("Grab", throwIfNotFound: true);
             sprint = playerMap.FindAction("Sprint", throwIfNotFound: true);
+            activate = playerMap.FindAction("Activate", throwIfNotFound: true);
 
             // Cada mando, a un solo jugador del PC: hasta asignarle uno, este jugador solo usa teclado y ratón.
             gamepads.Changed += ApplyDevices;
