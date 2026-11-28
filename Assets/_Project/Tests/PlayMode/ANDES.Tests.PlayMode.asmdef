@@ -1,0 +1,26 @@
+{
+    "name": "ANDES.Tests.PlayMode",
+    "rootNamespace": "ANDES.Tests",
+    "references": [
+        "ANDES.Core",
+        "ANDES.Colossus",
+        "ANDES.Encounter",
+        "Unity.Netcode.Runtime",
+        "Unity.Networking.Transport",
+        "UnityEngine.TestRunner",
+        "UnityEditor.TestRunner"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": true,
+    "precompiledReferences": [
+        "nunit.framework.dll"
+    ],
+    "autoReferenced": false,
+    "defineConstraints": [
+        "UNITY_INCLUDE_TESTS"
+    ],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

@@ -56,9 +56,17 @@ namespace ANDES.Encounter
         [Tooltip("Segundos que hay que mantener la activación sin que se corte.")]
         [Min(0.1f)] public float chargeSeconds = 2f;
 
-        [Tooltip("Segundos que un punto sigue activo tras cargarse: la ventana de sincronía. El B2 (issue #83) decide " +
-                 "con ella la victoria y el enganche.")]
+        [Tooltip("Segundos que un punto sigue activo tras cargarse: la ventana de sincronía. El coloso cae cuando todos " +
+                 "los puntos están activos a la vez (B2, issue #83). Con 2 jugadores, 3 s solo se alcanza con el enganche.")]
         [Min(0.1f)] public float activeSeconds = 3f;
+
+        [Tooltip("Segundos que sigue activo un punto enganchado: con menos escaladores que puntos, el primero que se activa " +
+                 "con un enganche libre dura esto en vez de la ventana (GDD 4.4; B2, issue #83). Da para trepar de la " +
+                 "pata al lomo, recuperar aliento y aguantar una Sacudida; se ajusta en playtest.")]
+        [Min(0.1f)] public float engageSeconds = 30f;
+
+        /// <summary>Carga, ventana y enganche como los usa <see cref="WeakPointHost"/>.</summary>
+        public WeakPointTimes Times => new(chargeSeconds, activeSeconds, engageSeconds);
 
         [Tooltip("Distancia (m) del escalador local a la que un punto se revela, en cualquier fase.")]
         [Min(0f)] public float revealRadius = 5f;
