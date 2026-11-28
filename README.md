@@ -23,11 +23,14 @@ git clone https://github.com/Aaron7121/ProyectANDES.git D:/Dev/ANDES
 
 ## Para colaboradores
 
-1. Toma solo issues asignados a ti (etiqueta `colaborador`). Si una tarea no está clara, pregunta en el issue antes de empezar.
-2. Trabaja en una rama `tipo/descripcion-corta` (por ejemplo `art/coloso-malla`) y abre un PR con la plantilla. Joel lo revisa y lo fusiona; nadie fusiona su propio PR a `main`.
-3. Tu trabajo va en prefabs y en una escena tuya dentro de `Assets/_Project/Sandbox/Scenes/` (por ejemplo `Sandbox_Arena.unity`). No abras ni guardes escenas de otra persona.
-4. Arte en `Assets/_Project/Art/<tema>/`, prefabs de escenario en `Assets/_Project/Prefabs/Level/`. Binarios siempre por LFS.
-5. Como evidencia basta una captura en el PR o en el issue; no se pide video.
+1. En GitHub abre **Issues → Assigned to you** o usa este enlace:
+   <https://github.com/Aaron7121/ProyectANDES/issues?q=is%3Aopen+assignee%3A%40me>. Ahí están solo tus tareas.
+2. Las tareas del nivel 2 son de los dos. Antes de empezar una parte, comenta en el issue «tomo X» para no cruzarse.
+3. Rama `tipo/descripcion-corta` (por ejemplo `level2/greybox-escenario`), PR con la plantilla y `Closes #n`.
+   Joel revisa y fusiona.
+4. Una escena de Unity no se fusiona bien: solo una persona la edita a la vez. Lo demás va en prefabs.
+5. Modelos y animación con IA permitidos y recomendados; en el PR anota la herramienta y la licencia.
+   Binarios siempre por LFS.
 
 ## Estructura
 
