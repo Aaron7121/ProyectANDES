@@ -12,7 +12,10 @@ namespace ANDES.Encounter
         /// <summary>Un escalador mantiene la activación; se completa a los segundos de carga.</summary>
         Charging,
 
-        /// <summary>Cargado: sigue activo hasta <see cref="WeakPointState.Until"/> (la ventana de sincronía).</summary>
+        /// <summary>
+        /// Cargado: sigue activo hasta <see cref="WeakPointState.Until"/>, la ventana de sincronía, o el lapso del enganche
+        /// si <see cref="WeakPointState.Engaged"/> (B2, issue #83).
+        /// </summary>
         Active,
     }
 
@@ -30,18 +33,31 @@ namespace ANDES.Encounter
         /// <summary>Hora del servidor en que empezó la etapa (la carga, o el momento en que quedó activo).</summary>
         public double Since;
 
-        /// <summary>Hora del servidor en que acaba la etapa: se completa la carga o se apaga el punto activo.</summary>
+        /// <summary>
+        /// Hora del servidor en que acaba la etapa: se completa la carga o se apaga el punto activo. Un punto activo lo está
+        /// desde <see cref="Since"/> hasta justo antes de esta hora: a esta hora exacta ya no cuenta (B2, issue #83).
+        /// </summary>
         public double Until;
+
+        /// <summary>
+        /// Activo con el enganche (GDD 4.4; B2, issue #83): con menos escaladores que puntos, dura el lapso del enganche
+        /// en vez de la ventana de sincronía.
+        /// </summary>
+        public bool Engaged;
 
         public static WeakPointState Charging(ulong climber, double since, float chargeSeconds) => new()
         {
             Stage = WeakPointStage.Charging, Climber = climber, Since = since, Until = since + chargeSeconds,
         };
 
-        public static WeakPointState Active(ulong climber, double since, float activeSeconds) => new()
+        public static WeakPointState Active(ulong climber, double since, float activeSeconds, bool engaged = false) => new()
         {
             Stage = WeakPointStage.Active, Climber = climber, Since = since, Until = since + activeSeconds,
+            Engaged = engaged,
         };
+
+        /// <summary>Activo a esa hora del servidor: desde <see cref="Since"/> incluido hasta <see cref="Until"/> excluido.</summary>
+        public bool IsActiveAt(double time) => Stage == WeakPointStage.Active && time >= Since && time < Until;
 
         /// <summary>De 0 a 1, cuánto de la etapa ha pasado a esa hora (0 en reposo).</summary>
         public float Progress(double time)
@@ -59,13 +75,15 @@ namespace ANDES.Encounter
             serializer.SerializeValue(ref Climber);
             serializer.SerializeValue(ref Since);
             serializer.SerializeValue(ref Until);
+            serializer.SerializeValue(ref Engaged);
         }
 
         public bool Equals(WeakPointState other) =>
-            Stage == other.Stage && Climber == other.Climber && Since.Equals(other.Since) && Until.Equals(other.Until);
+            Stage == other.Stage && Climber == other.Climber && Since.Equals(other.Since) &&
+            Until.Equals(other.Until) && Engaged == other.Engaged;
 
         public override bool Equals(object obj) => obj is WeakPointState other && Equals(other);
-        public override int GetHashCode() => HashCode.Combine(Stage, Climber, Since, Until);
+        public override int GetHashCode() => HashCode.Combine(Stage, Climber, Since, Until, Engaged);
     }
 
     /// <summary>

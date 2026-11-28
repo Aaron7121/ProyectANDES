@@ -6,7 +6,8 @@ namespace ANDES.Encounter
 {
     /// <summary>
     /// Teclas de depuración de la máquina de estados del coloso (S3 · B3, issue #69): en el anfitrión, F5 lo despierta y
-    /// F6 lo resuelve. Sustituyen al disparador del encuentro y a la victoria, que llegan en el S4. F7 lanza una Sacudida
+    /// F6 lo resuelve sin victoria. F5 sustituye al disparador del encuentro (B3, issue #84); la victoria de verdad la
+    /// declara <see cref="WeakPoints"/> con los puntos activos a la vez (B2, issue #83). F7 lanza una Sacudida
     /// en Caos (B4, issue #70) sin esperar a la de la semilla. En todas las máquinas muestra un rótulo con la fase, los
     /// segundos que lleva y la Sacudida, para comparar ventanas: el estado se lee en texto, no solo en la pose ni en el
     /// sonido (GDD 8). Con <see cref="WeakPoints"/> en el coloso, añade el estado de cada punto débil y lo que el jugador

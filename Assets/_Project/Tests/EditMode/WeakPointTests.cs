@@ -9,7 +9,7 @@ namespace ANDES.Tests
     /// <summary>
     /// S4 · B1 (issue #82): puntos débiles en red (ADR-021). Las reglas del D1 para cargar un punto (GDD 4.4 y 4.6) y lo
     /// que decide el anfitrión: quién carga cada punto, cuándo se completa, qué la corta y cuándo se apaga el punto
-    /// activo. La ventana de sincronía como victoria y el enganche son del B2 (issue #83). Los puntos por defecto se
+    /// activo. La victoria y el enganche del B2 (issue #83) están en SyncWindowTests. Los puntos por defecto se
     /// comprueban sobre el prefab real del coloso.
     /// </summary>
     public class WeakPointTests
@@ -108,7 +108,7 @@ namespace ANDES.Tests
         [Test]
         public void Host_ActivePointTurnsOffAtTheEndOfItsWindow()
         {
-            var host = new WeakPointHost(1);
+            var host = new WeakPointHost(3);
             host.Request(Ana, 0);
             Tick(host, 0.0);
             Tick(host, 2.0);
@@ -188,7 +188,7 @@ namespace ANDES.Tests
         [Test]
         public void Host_AnActivePointCannotBeChargedAgain()
         {
-            var host = new WeakPointHost(1);
+            var host = new WeakPointHost(3);
             host.Request(Ana, 0);
             Tick(host, 0.0);
             Tick(host, 2.0);
