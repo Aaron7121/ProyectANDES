@@ -42,3 +42,6 @@ MonoBehaviour:
   backJumpAwaySpeed: 5
   backJumpChargedAwaySpeed: 10
   backJumpUpSpeed: 4
+  shakeGripCostPerSecond: 12
+  shakeLaunchAwaySpeed: 6
+  shakeLaunchUpSpeed: 4
