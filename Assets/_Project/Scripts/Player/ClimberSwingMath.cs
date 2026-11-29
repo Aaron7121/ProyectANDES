@@ -202,6 +202,17 @@ namespace ANDES.Player
         }
 
         /// <summary>
+        /// Cuánto de los brazos y el torso toma el clip de colgar (0 = el de escalar). Colgado y quieto, colgar; en
+        /// cuanto trepa a <paramref name="moveSpeed"/> m/s o más, los brazos vuelven al clip de escalar mano sobre mano
+        /// mientras las piernas siguen colgando (capa LegsHang del controlador). Así no flota al moverse en free hang.
+        /// </summary>
+        public static float HangArms(float freeHang, float speed, float moveSpeed)
+        {
+            float moving = moveSpeed > 0f ? Mathf.Clamp01(speed / moveSpeed) : 1f;
+            return Mathf.Clamp01(freeHang) * (1f - moving);
+        }
+
+        /// <summary>
         /// Aceleración de un punto fijo en una base que se mueve, por segunda diferencia de tres poses de la base
         /// (<paramref name="current"/>, <paramref name="previous"/>, <paramref name="older"/>) separadas por
         /// <paramref name="deltaTime"/> y <paramref name="previousDeltaTime"/>. Solo el movimiento de la base: el

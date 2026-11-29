@@ -43,6 +43,10 @@ MonoBehaviour:
   fallbackPivotHeight: 1.6
   pivotSmoothingSeconds: 0.1
   freeHangHandAnchor: 1
+  hangMoveSpeed: 0.25
+  hangSpeedSmoothingSeconds: 0.15
+  hangArmsBlendSeconds: 0.2
+  legsLayerWeight: 1
   freeHangEnterAcceleration: 10
   freeHangExitAcceleration: 5
   freeHangHoldSeconds: 0.6

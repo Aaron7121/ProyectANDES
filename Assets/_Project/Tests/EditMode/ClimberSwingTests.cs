@@ -274,6 +274,29 @@ namespace ANDES.Tests
             Assert.That(state.Blend, Is.EqualTo(0.6f).Within(1e-5f));
         }
 
+        // Free hang en movimiento: brazos del clip de escalar, piernas colgando
+
+        [Test]
+        public void ColgadoYQuieto_BrazosDelClipDeColgar()
+        {
+            Assert.That(ClimberSwingMath.HangArms(1f, 0f, 0.25f), Is.EqualTo(1f));
+        }
+
+        [Test]
+        public void ColgadoYTrepando_BrazosDelClipDeEscalar()
+        {
+            Assert.That(ClimberSwingMath.HangArms(1f, 0.5f, 0.25f), Is.EqualTo(0f));
+            // A media velocidad, mitad y mitad; y con la mezcla de free hang a medias, la mitad de eso.
+            Assert.That(ClimberSwingMath.HangArms(1f, 0.125f, 0.25f), Is.EqualTo(0.5f).Within(1e-5f));
+            Assert.That(ClimberSwingMath.HangArms(0.5f, 0.125f, 0.25f), Is.EqualTo(0.25f).Within(1e-5f));
+        }
+
+        [Test]
+        public void EnBraced_NuncaBrazosDelClipDeColgar()
+        {
+            Assert.That(ClimberSwingMath.HangArms(0f, 0f, 0.25f), Is.EqualTo(0f));
+        }
+
         // Aceleración del punto de agarre
 
         [Test]

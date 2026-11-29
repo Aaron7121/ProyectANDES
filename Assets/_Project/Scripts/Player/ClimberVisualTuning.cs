@@ -112,6 +112,20 @@ namespace ANDES.Player
                  "del clip de braced (0 a 1). Así las manos no se mueven del agarre al cambiar de clip.")]
         [Range(0f, 1f)] public float freeHangHandAnchor = 1f;
 
+        [Header("Free hang en movimiento")]
+        [Tooltip("m/s de trepar a partir de los cuales, en free hang, brazos y torso usan del todo el clip de escalar " +
+                 "(mano sobre mano) en vez del de colgar. Las piernas siguen colgando.")]
+        [Min(0.01f)] public float hangMoveSpeed = 0.25f;
+
+        [Tooltip("Segundos de suavizado de la velocidad de trepar que decide los brazos.")]
+        [Min(0f)] public float hangSpeedSmoothingSeconds = 0.15f;
+
+        [Tooltip("Segundos en que los brazos pasan del clip de colgar al de escalar y al revés.")]
+        [Min(0.01f)] public float hangArmsBlendSeconds = 0.2f;
+
+        [Tooltip("Peso de la capa LegsHang del controlador (piernas del clip de colgar) en free hang (0 a 1).")]
+        [Range(0f, 1f)] public float legsLayerWeight = 1f;
+
         [Header("Braced ↔ free hang")]
         [Tooltip("Aceleración del punto de agarre (m/s²) a partir de la cual los pies se sueltan (free hang). El giro " +
                  "cuenta como su aceleración angular por el largo del péndulo.")]
