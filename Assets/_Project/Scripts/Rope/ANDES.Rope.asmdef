@@ -4,7 +4,8 @@
     "references": [
         "ANDES.Core",
         "ANDES.Player",
-        "ANDES.Net"
+        "ANDES.Net",
+        "Unity.Netcode.Runtime"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],
