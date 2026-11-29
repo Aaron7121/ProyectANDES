@@ -6,7 +6,8 @@ namespace ANDES.Player
     /// Preferencias de control del jugador local (S1 · B6, issue #35). No son números de ajuste del juego sino opciones
     /// de cada jugador; por ahora se cambian en el asset y más adelante desde un menú de opciones (remapeo, GDD 7 y 8).
     /// Solo las lee el dueño de su escalador, así que cada máquina usa las suyas. Toda acción que se sostiene tiene su
-    /// modo alternar (GDD 8): el agarre, correr (B10, issue #45) y la carga del salto en la pared (B9, issue #44).
+    /// modo alternar (GDD 8): el agarre, correr (B10, issue #45), la carga del salto en la pared (B9, issue #44) y
+    /// activar un punto débil (S4 · B1, issue #82).
     /// </summary>
     [CreateAssetMenu(fileName = "ControlPreferences", menuName = "ANDES/Jugador/Control Preferences")]
     public class ControlPreferences : ScriptableObject
@@ -25,5 +26,10 @@ namespace ANDES.Player
                  "Alternar: un toque empieza la carga y otro la suelta; dos toques seguidos dan el salto corto. " +
                  "Accesibilidad motora, GDD 4.1 y 8. Se puede cambiar en juego.")]
         public PressMode jumpChargeMode = PressMode.Hold;
+
+        [Tooltip("Activar un punto débil. Mantener: carga mientras se mantiene el botón. Alternar: un toque empieza y " +
+                 "otro para; se apaga solo al completarse o cortarse la carga. Encendido lejos de un punto, espera a " +
+                 "estar al alcance. Accesibilidad motora, GDD 8. Se puede cambiar en juego.")]
+        public PressMode activateMode = PressMode.Hold;
     }
 }

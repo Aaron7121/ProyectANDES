@@ -9,7 +9,9 @@
         "UnityEngine.TestRunner",
         "UnityEditor.TestRunner",
         "ANDES.Colossus",
-        "ANDES.Bench"
+        "ANDES.Bench",
+        "ANDES.Encounter",
+        "ANDES.Core"
     ],
     "includePlatforms": [
         "Editor"

@@ -122,9 +122,10 @@ namespace ANDES.Player
 
         [Header("Sacudida del coloso (S3 · B4, issue #70; GDD 4.6)")]
         [Tooltip("Aliento por segundo que gasta aferrarse (agarrado, con el agarre mantenido o en modo alternar) " +
-                 "mientras el coloso se sacude, se mueva o no; en vez del de trepar o colgar. Propuesto: 25, que agota la " +
-                 "barra llena en 4 s. Sin aliento, se suelta.")]
-        [Min(0f)] public float shakeGripCostPerSecond = 25f;
+                 "mientras el coloso se sacude, se mueva o no; en vez del de trepar o colgar. 12: una Sacudida de 3 s " +
+                 "cuesta 36, más que trepar. Antes 25 (75 por Sacudida, casi toda la barra); Joel pidió el 28 nov 2026 " +
+                 "que gastara mucho menos (playtest de B1, issue #82). Sin aliento, se suelta.")]
+        [Min(0f)] public float shakeGripCostPerSecond = 12f;
 
         [Tooltip("Quien está de pie sobre el coloso en plena Sacudida sale lanzado hacia el costado por el que está: " +
                  "velocidad horizontal en m/s. Con la de subida y la gravedad de MovementTuning, desde el lomo (unos " +

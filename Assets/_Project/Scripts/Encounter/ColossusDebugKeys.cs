@@ -9,7 +9,8 @@ namespace ANDES.Encounter
     /// F6 lo resuelve. Sustituyen al disparador del encuentro y a la victoria, que llegan en el S4. F7 lanza una Sacudida
     /// en Caos (B4, issue #70) sin esperar a la de la semilla. En todas las máquinas muestra un rótulo con la fase, los
     /// segundos que lleva y la Sacudida, para comparar ventanas: el estado se lee en texto, no solo en la pose ni en el
-    /// sonido (GDD 8).
+    /// sonido (GDD 8). Con <see cref="WeakPoints"/> en el coloso, añade el estado de cada punto débil y lo que el jugador
+    /// local tiene al alcance (S4 · B1, issue #82).
     /// </summary>
     [RequireComponent(typeof(ColossusBody))]
     [DisallowMultipleComponent]
@@ -19,9 +20,14 @@ namespace ANDES.Encounter
         bool showLabel = true;
 
         ColossusBody body;
+        WeakPoints weakPoints;
         GUIStyle style;
 
-        void Awake() => body = GetComponent<ColossusBody>();
+        void Awake()
+        {
+            body = GetComponent<ColossusBody>();
+            weakPoints = GetComponent<WeakPoints>();
+        }
 
         void Update()
         {
@@ -53,8 +59,9 @@ namespace ANDES.Encounter
                 else if (s.Phase is ColossusPhase.Awaken or ColossusPhase.Walk) text += "\nF6: Resolución";
                 else if (s.Phase == ColossusPhase.Chaos) text += "\nF6: Resolución · F7: Sacudida ya";
             }
+            if (weakPoints != null && weakPoints.IsSpawned) text += "\n" + weakPoints.DebugText(time);
 
-            const float width = 300f;
+            const float width = 320f;
             GUI.Box(new Rect(Screen.width - width - 10f, 10f, width, style.CalcHeight(new GUIContent(text), width)),
                 text, style);
         }
