@@ -154,6 +154,37 @@ namespace ANDES.Player
             }
         }
 
+        static readonly RaycastHit[] sweepHits = new RaycastHit[8];
+
+        /// <summary>
+        /// Lo primero que toca un punto de la cuerda al ir de <paramref name="from"/> a <paramref name="to"/>: lo que la
+        /// cuerda rodea según <paramref name="settings"/>, sin disparadores, escaladores ni el cuerpo de
+        /// <paramref name="ignore"/>. Para que la cuerda dibujada se apoye en el coloso en vez de atravesarlo.
+        /// </summary>
+        public static bool Sweep(Vector3 from, Vector3 to, in RopeWrapSettings settings, Transform ignore,
+                                 out RaycastHit hit)
+        {
+            hit = default;
+            Vector3 delta = to - from;
+            float length = delta.magnitude;
+            if (length < 1e-5f) return false;
+            int count = Physics.RaycastNonAlloc(from, delta / length, sweepHits, length, settings.Layers,
+                                                QueryTriggerInteraction.Ignore);
+            bool found = false;
+            float best = float.PositiveInfinity;
+            for (int i = 0; i < count; i++)
+            {
+                RaycastHit h = sweepHits[i];
+                if (h.collider is CharacterController) continue;
+                if (ignore != null && h.collider.transform.IsChildOf(ignore)) continue;
+                if (h.distance >= best) continue;
+                best = h.distance;
+                hit = h;
+                found = true;
+            }
+            return found;
+        }
+
         static Vector3 ClosestOnSegment(Vector3 a, Vector3 b, Vector3 p)
         {
             Vector3 ab = b - a;

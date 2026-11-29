@@ -148,6 +148,12 @@ namespace ANDES.Player
                  "a la pared con el agarre.")]
         [Min(0.2f)] public float ropeTopLength = 1.2f;
 
+        [Tooltip("La cuerda se recoge sola mientras trepas o caminas. Si caes, se bloquea al bajar estos metros por " +
+                 "debajo de donde te soltaste y te deja colgado ahí: con el ancla al lado, a recuperar aliento y seguir. " +
+                 "Por encima del ancla caes hasta pasarla. Con el largo de la cuerda (8) caes hasta su final, como la " +
+                 "cuerda larga de antes. Colgado, bajar suelta cuerda hasta su largo (propuesto).")]
+        [Min(0f)] public float ropeCatchSlack = 0.5f;
+
         [Tooltip("Colgado, el stick empuja el balanceo hacia donde apunta (según la cámara), en m/s². Con la " +
                  "amortiguación da la velocidad del vaivén que se puede alcanzar.")]
         [Min(0f)] public float ropeSwingAcceleration = 6f;

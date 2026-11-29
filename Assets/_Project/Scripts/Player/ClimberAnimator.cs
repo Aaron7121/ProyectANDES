@@ -62,6 +62,31 @@ namespace ANDES.Player
         /// <summary>Lo último que se le pasó al Animator.</summary>
         public ClimberAnimationSignals Signals => signals;
 
+        /// <summary>
+        /// Dónde se ve que el modelo lleva la cuerda de un ancla, con la pose de este frame: colgado, entre las manos (si el
+        /// Animator ya tiene el estado de la cuerda, <c>OnRope</c>); si no, en la cadera, el arnés. False si el modelo no
+        /// es humanoide: la cuerda va entonces al pecho.
+        /// </summary>
+        public bool TryGetRopeHold(out Vector3 point)
+        {
+            point = default;
+            if (animator == null || !animator.isActiveAndEnabled || !animator.isHuman) return false;
+            if (signals.OnRope && animator.runtimeAnimatorController != null && HasParameter(OnRopeId))
+            {
+                Transform left = animator.GetBoneTransform(HumanBodyBones.LeftHand);
+                Transform right = animator.GetBoneTransform(HumanBodyBones.RightHand);
+                if (left != null && right != null)
+                {
+                    point = (left.position + right.position) * 0.5f;
+                    return true;
+                }
+            }
+            Transform hips = animator.GetBoneTransform(HumanBodyBones.Hips);
+            if (hips == null) return false;
+            point = hips.position;
+            return true;
+        }
+
         void Awake()
         {
             sync = GetComponent<ClimberSync>();

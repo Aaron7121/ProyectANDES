@@ -48,6 +48,7 @@ MonoBehaviour:
   ropeHangRecoveryPerSecond: 30
   ropeSwingDamping: 0.6
   ropeTopLength: 1.2
+  ropeCatchSlack: 0.5
   ropeSwingAcceleration: 6
   ropeSwingMaxSpeed: 9
   ropeReleaseBoost: 4
