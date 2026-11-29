@@ -480,11 +480,12 @@ namespace ANDES.Rope
                 }
                 PitonState p = list[i];
                 bool mine = climber == localView && localMotor != null;
-                // En el dueño, sus apoyos y su pecho; en las copias, la cuerda los calcula con lo que ve.
-                Vector3 end = mine ? localMotor.RopeChest : climber.BodyCenter;
+                // En el dueño, sus apoyos; en las copias, la cuerda los calcula con lo que ve. Llega a las manos colgado
+                // y a la cadera si no (el modelo); sin modelo humanoide, al pecho.
+                Vector3 end = HoldOf(body, mine ? localMotor.RopeChest : climber.BodyCenter);
                 RopeWrap wrap = mine && localMotor.IsTethered ? localMotor.RopeWrap : null;
-                rope.Show(WorldPosition(p), end, wrap, WrapSettingsOf(body), body.transform, (float)p.Remaining(now),
-                    IsHolding(tie.Climber), dt, view);
+                rope.Show(WorldPosition(p), end, wrap, WrapSettingsOf(body), body.transform,
+                    SlackOf(body, StateOf(tie.Climber)), (float)p.Remaining(now), IsHolding(tie.Climber), dt, view);
             }
             foreach (ulong climber in staleRopes)
             {
@@ -519,6 +520,19 @@ namespace ANDES.Rope
             climber.TryGetComponent(out ClimberMotor motor) && motor.ClimbTuning != null
                 ? motor.ClimbTuning.RopeWrap
                 : new RopeWrapSettings(0, 0.1f, 0f);
+
+        // Lo que cuelga la cuerda además de la distancia: colgado va tensa; si no, la holgura que deja el ancla al
+        // recogerla sola (la misma con que para una caída).
+        static float SlackOf(Component climber, ClimberState? state) =>
+            state != ClimberState.Hang && climber.TryGetComponent(out ClimberMotor motor) && motor.ClimbTuning != null
+                ? motor.ClimbTuning.ropeCatchSlack
+                : 0f;
+
+        // Donde el modelo lleva la cuerda (manos o cadera), o el punto dado si no se puede saber.
+        static Vector3 HoldOf(Component climber, Vector3 fallback) =>
+            climber.TryGetComponent(out ClimberAnimator animator) && animator.TryGetRopeHold(out Vector3 hold)
+                ? hold
+                : fallback;
 
         static IClimbSurface Resolve(NetworkBehaviourReference reference) =>
             reference.TryGet(out NetworkBehaviour behaviour) && behaviour is IClimbSurface surface && surface.IsUsable()

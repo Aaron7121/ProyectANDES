@@ -8,7 +8,8 @@ namespace ANDES.Rope
     /// La cuerda de un atado tal como se ve, solo local (S4 · B5, issue #88; CLAUDE.md: la cuerda no viaja por la red). Va
     /// del ancla por los apoyos donde rodea al coloso o una pared (<see cref="RopeWrap"/>) hasta el escalador: recta entre
     /// apoyos, y el último tramo, el libre, simulado con verlet para que cuelgue y se balancee. En el dueño los apoyos son
-    /// los de su motor (los que cumple); en las copias, cada máquina los calcula con lo que ve.
+    /// los de su motor (los que cumple); en las copias, cada máquina los calcula con lo que ve. Como el ancla la recoge
+    /// sola, cuelga poco: tensa si está colgado y, si no, con la holgura del ancla. Sus puntos no atraviesan el coloso.
     /// <para>Se lee sin color (GDD 8): en los últimos segundos del ancla la cuerda late y engorda; al tensarse en una caída
     /// da un tirón visible; quien sostiene la cordada lleva encima el texto «Sostiene».</para>
     /// </summary>
@@ -44,14 +45,15 @@ namespace ANDES.Rope
         }
 
         /// <summary>
-        /// Dibuja la cuerda para este frame, del ancla en <paramref name="anchor"/> al pecho del escalador en
-        /// <paramref name="end"/>. <paramref name="wrap"/>: los apoyos del motor del dueño, o null para que esta cuerda los
-        /// calcule con <paramref name="settings"/> sin contar el cuerpo de <paramref name="climber"/>.
-        /// <paramref name="remaining"/>: segundos que le quedan al ancla; <paramref name="holding"/>: este escalador sostiene
-        /// la cordada.
+        /// Dibuja la cuerda para este frame, del ancla en <paramref name="anchor"/> a donde la lleva el escalador en
+        /// <paramref name="end"/> (las manos colgado, la cadera si no). <paramref name="wrap"/>: los apoyos del motor del
+        /// dueño, o null para que esta cuerda los calcule con <paramref name="settings"/> sin contar el cuerpo de
+        /// <paramref name="climber"/>. <paramref name="slack"/>: metros que cuelga además de la distancia, sin pasar de su
+        /// largo. <paramref name="remaining"/>: segundos que le quedan al ancla; <paramref name="holding"/>: este escalador
+        /// sostiene la cordada.
         /// </summary>
         public void Show(Vector3 anchor, Vector3 end, RopeWrap wrap, in RopeWrapSettings settings, Transform climber,
-                         float remaining, bool holding, float deltaTime, Camera view)
+                         float slack, float remaining, bool holding, float deltaTime, Camera view)
         {
             if (wrap == null)
             {
@@ -62,8 +64,9 @@ namespace ANDES.Rope
             hasLastEnd = true;
 
             Vector3 start = wrap.Last(anchor);
-            float free = Mathf.Max(tuning.ropeLength - wrap.FixedLength(anchor), Vector3.Distance(start, end));
-            Simulate(start, end, free, deltaTime);
+            float distance = Vector3.Distance(start, end);
+            float free = Mathf.Max(distance, Mathf.Min(tuning.ropeLength - wrap.FixedLength(anchor), distance + slack));
+            Simulate(start, end, free, deltaTime, settings, climber);
 
             path.Clear();
             path.Add(anchor);
@@ -108,8 +111,10 @@ namespace ANDES.Rope
 
         // Verlet del tramo libre con los extremos fijos: el último apoyo (o el ancla) y el escalador. El largo de cada
         // tramo es el que queda de cuerda repartido, o la distancia si alguna copia remota la estira un poco (la regla la
-        // cumple el dueño). Si el apoyo cambia, el primer punto salta a él y la restricción arrastra los demás.
-        void Simulate(Vector3 start, Vector3 end, float free, float deltaTime)
+        // cumple el dueño). Si el apoyo cambia, el primer punto salta a él y la restricción arrastra los demás. Al final,
+        // el punto que en este frame tocaría el coloso (o una pared) se queda sobre él y sin velocidad.
+        void Simulate(Vector3 start, Vector3 end, float free, float deltaTime, in RopeWrapSettings settings,
+                      Transform climber)
         {
             int last = points.Length - 1;
             if (!live)
@@ -148,6 +153,12 @@ namespace ANDES.Rope
                         points[i + 1] -= fix * 0.5f;
                     }
                 }
+            }
+            for (int i = 1; i < last; i++)
+            {
+                if (!RopeWrap.Sweep(previous[i], points[i], settings, climber, out RaycastHit hit)) continue;
+                points[i] = hit.point + hit.normal * settings.Offset;
+                previous[i] = points[i];
             }
         }
     }
