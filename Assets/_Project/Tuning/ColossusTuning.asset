@@ -28,11 +28,11 @@ MonoBehaviour:
   shakeTelegraphSeconds: 3
   shakeSeconds: 3
   shakeRecoverySeconds: 3
-  shakeCrouch: 1.5
-  shakeTremble: 0.02
-  shakeTrembleFrequency: 1.5
-  shakeSway: 0.35
-  shakeSwayPeriod: 1.5
+  shakeCrouch: 2.19
+  shakeTremble: 0.158
+  shakeTrembleFrequency: 5.13
+  shakeSway: 1.74
+  shakeSwayPeriod: 3.03
   shakeMaxLinearSpeed: 4
   shakeMaxLinearAcceleration: 10
   shakeMaxAngularSpeed: 45

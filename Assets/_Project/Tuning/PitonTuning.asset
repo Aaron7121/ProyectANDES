@@ -12,7 +12,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: fd2e50d957fd455eadc589d5d966de16, type: 3}
   m_Name: PitonTuning
   m_EditorClassIdentifier: ANDES.Rope::ANDES.Rope.PitonTuning
-  maxPerEncounter: 3
+  maxPerEncounter: 10
   lifetimeSeconds: 60
   warningSeconds: 3
   ropeLength: 8
@@ -21,8 +21,8 @@ MonoBehaviour:
   hostSlack: 1
   placeReach: 2
   anchorStandOff: 0.15
-  ropeSegments: 16
-  ropeIterations: 10
+  ropeSegments: 25
+  ropeIterations: 15
   ropeWidth: 0.05
   noticeSeconds: 2.5
   ringRadius: 0.35
