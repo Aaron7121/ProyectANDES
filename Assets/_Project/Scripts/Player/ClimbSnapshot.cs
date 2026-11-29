@@ -37,6 +37,12 @@ namespace ANDES.Player
         public byte TeleportCount;
 
         /// <summary>
+        /// Colgado de la cuerda de un ancla (S4 · B5): +1 si sube por ella, −1 si baja, 0 si no. Solo para que los demás
+        /// animen la subida: con la posición no se distingue de un vaivén.
+        /// </summary>
+        public sbyte RopeClimb;
+
+        /// <summary>
         /// Hora de servidor (segundos, <c>NetworkManager.ServerTime</c>) en que el dueño produjo la pose: marca de tiempo
         /// para interpolar. Continua y no por tick, para que dos envíos seguidos nunca compartan marca.
         /// </summary>
@@ -48,7 +54,7 @@ namespace ANDES.Player
         /// <summary>Misma pose, base, estado y teletransporte, sin mirar la hora: no hace falta reenviarla.</summary>
         public bool SamePose(in ClimbSnapshot other) =>
             Base.Equals(other.Base) && Position == other.Position && Rotation == other.Rotation &&
-            State == other.State && TeleportCount == other.TeleportCount;
+            State == other.State && TeleportCount == other.TeleportCount && RopeClimb == other.RopeClimb;
 
         public void NetworkSerialize<T>(BufferSerializer<T> serializer) where T : IReaderWriter
         {
@@ -57,6 +63,7 @@ namespace ANDES.Player
             serializer.SerializeValue(ref Rotation);
             serializer.SerializeValue(ref State);
             serializer.SerializeValue(ref TeleportCount);
+            serializer.SerializeValue(ref RopeClimb);
             serializer.SerializeValue(ref Time);
         }
 

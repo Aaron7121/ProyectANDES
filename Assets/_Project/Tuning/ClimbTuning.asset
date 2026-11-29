@@ -45,3 +45,16 @@ MonoBehaviour:
   shakeGripCostPerSecond: 12
   shakeLaunchAwaySpeed: 6
   shakeLaunchUpSpeed: 4
+  ropeHangRecoveryPerSecond: 30
+  ropeSwingDamping: 0.6
+  ropeTopLength: 1.2
+  ropeSwingAcceleration: 6
+  ropeSwingMaxSpeed: 9
+  ropeReleaseBoost: 4
+  ropeReleaseLift: 3
+  ropeLayers:
+    serializedVersion: 2
+    m_Bits: 4294967291
+  ropeWrapOffset: 0.12
+  ropeUnwrapRadius: 0.08
+  ropeCornerLength: 0.6

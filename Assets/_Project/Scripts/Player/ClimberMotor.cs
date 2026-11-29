@@ -683,7 +683,7 @@ namespace ANDES.Player
             }
             else if (State == ClimberState.Hang)
             {
-                surface = TetherSurface; // la parte en que está clavada el ancla
+                surface = HangSurface; // la parte del último apoyo de la cuerda, o la del ancla
             }
             basePoint = surface.IsUsable() ? BasePoint.On(surface, transform.position) : default;
         }

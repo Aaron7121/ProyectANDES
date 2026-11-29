@@ -148,8 +148,38 @@ namespace ANDES.Player
                  "a la pared con el agarre.")]
         [Min(0.2f)] public float ropeTopLength = 1.2f;
 
-        [Tooltip("Inclinación del stick hacia arriba (0 a 1) a partir de la cual sube por la cuerda.")]
-        [Range(0.1f, 1f)] public float ropeClimbInput = 0.5f;
+        [Tooltip("Colgado, el stick empuja el balanceo hacia donde apunta (según la cámara), en m/s². Con la " +
+                 "amortiguación da la velocidad del vaivén que se puede alcanzar.")]
+        [Min(0f)] public float ropeSwingAcceleration = 6f;
+
+        [Tooltip("Velocidad máxima del balanceo, en m/s.")]
+        [Min(0.5f)] public float ropeSwingMaxSpeed = 9f;
+
+        [Tooltip("Al soltarse colgado (la acción del ancla), impulso hacia donde apunta el stick, en m/s, sobre la " +
+                 "velocidad del balanceo. Sin stick, se suelta con la velocidad que lleva.")]
+        [Min(0f)] public float ropeReleaseBoost = 4f;
+
+        [Tooltip("Impulso hacia arriba al soltarse con el stick, en m/s.")]
+        [Min(0f)] public float ropeReleaseLift = 3f;
+
+        [Header("La cuerda rodea lo que toca (S4 · B5, issue #88; ADR-023)")]
+        [Tooltip("Capas en que la cuerda se apoya y se enrolla: el coloso, las paredes y el suelo. Los escaladores no " +
+                 "cuentan.")]
+        public LayerMask ropeLayers = ~(1 << 2); // todo menos Ignore Raycast
+
+        [Tooltip("Separación de la cuerda de la superficie que rodea, en metros: el apoyo queda fuera de ella.")]
+        [Min(0.01f)] public float ropeWrapOffset = 0.12f;
+
+        [Tooltip("Grosor con que se comprueba que la cuerda ya no toca para soltar un apoyo, en metros. Menor que la " +
+                 "separación; si no, la cuerda tiembla entre enrollada y suelta.")]
+        [Min(0f)] public float ropeUnwrapRadius = 0.08f;
+
+        [Tooltip("Metros de cuerda que quedan al subir hasta un apoyo (una arista del coloso). Desde ahí, seguir " +
+                 "subiendo rodea la arista hacia el ancla.")]
+        [Min(0.2f)] public float ropeCornerLength = 0.6f;
+
+        /// <summary>Cómo se enrolla la cuerda, para <see cref="RopeWrap"/>.</summary>
+        public RopeWrapSettings RopeWrap => new(ropeLayers, ropeWrapOffset, ropeUnwrapRadius);
 
         /// <summary>Los números del aliento como los usa <see cref="Breath"/>.</summary>
         public BreathRates BreathRates =>
