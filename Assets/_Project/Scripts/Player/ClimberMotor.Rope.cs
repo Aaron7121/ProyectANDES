@@ -4,7 +4,7 @@ using UnityEngine;
 namespace ANDES.Player
 {
     /// <summary>
-    /// La cuerda de un ancla en el motor del dueño (S4 · B5, issue #88; GDD 4.2 y 4.6; ADR-002). El ancla la lleva el
+    /// La cuerda de un ancla en el motor del dueño (S4 · B5, issue #88; GDD 4.2 y 4.6; ADR-002 y ADR-023). El ancla la lleva el
     /// anfitrión y la dibuja el módulo Rope; aquí solo está lo que le hace al movimiento, porque el dueño mueve a su
     /// escalador: Rope le dice dónde está el ancla y cuánto mide la cuerda (<see cref="SetTether"/>) y el motor la cumple.
     /// <list type="bullet">

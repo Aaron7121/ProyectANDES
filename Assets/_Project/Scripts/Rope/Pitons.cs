@@ -7,7 +7,7 @@ using UnityEngine;
 namespace ANDES.Rope
 {
     /// <summary>
-    /// Anclas con cuerda en red (S4 · B5, issue #88; GDD 4.2, 4.5 y 4.6; ADR-002). El anfitrión es dueño de las anclas: lleva
+    /// Anclas con cuerda en red (S4 · B5, issue #88; GDD 4.2, 4.5 y 4.6; ADR-002 y ADR-023). El anfitrión es dueño de las anclas: lleva
     /// el contador por encuentro, valida clavar y atarse con lo que sabe del escalador (<see cref="IClimberView"/>) y las
     /// agota (<see cref="PitonHost"/>). Cada cliente es dueño de su movimiento y su aliento: ve en la lista a qué ancla está
     /// atado y se lo dice a su motor (<see cref="ClimberMotor.SetTether"/>), que cumple la cuerda, y paga el aliento de
