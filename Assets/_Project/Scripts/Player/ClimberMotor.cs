@@ -432,6 +432,11 @@ namespace ANDES.Player
             Vector3 chest = transform.position + transform.up * t.gripHeight;
             if (ClimbProbe.TryFindGrip(chest, transform.forward, t.grabProbeRadius, t.grabReach, t.surfaceLayers,
                                        transform, out gripCandidate)) return true;
+            // Colgado bajo un techo (un ancla clavada en él): las manos llegan por encima de la cabeza.
+            if (State == ClimberState.Hang &&
+                ClimbProbe.TryFindGrip(chest, Vector3.up, t.grabProbeRadius,
+                                       Mathf.Max(0f, body.height - t.gripHeight) + t.grabReach, t.surfaceLayers,
+                                       transform, out gripCandidate)) return true;
             return ClimbProbe.TryFindGripBelow(chest, t.gripHeight + t.grabProbeRadius, t.surfaceLayers, transform,
                                                out gripCandidate);
         }
@@ -618,6 +623,7 @@ namespace ANDES.Player
 
         void OnControllerColliderHit(ControllerColliderHit hit)
         {
+            if (State == ClimberState.Hang) StopAgainst(hit.normal); // colgado, el choque solo frena hacia la superficie
             bool below = hit.normal.y > 0.1f; // algo bajo los pies, no una pared ni un techo
             if (!below) return;
             IClimbSurface surface = hit.collider.GetComponentInParent<IClimbSurface>();

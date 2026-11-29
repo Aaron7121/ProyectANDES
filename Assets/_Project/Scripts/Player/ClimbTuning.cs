@@ -184,6 +184,10 @@ namespace ANDES.Player
                  "subiendo rodea la arista hacia el ancla.")]
         [Min(0.2f)] public float ropeCornerLength = 0.6f;
 
+        [Tooltip("Metros de cuerda que quedan al subir hasta un ancla clavada en un techo: la cabeza casi lo toca y las " +
+                 "manos lo alcanzan para agarrarse. Con el largo de arriba (1,2) el techo queda fuera de alcance.")]
+        [Min(0.2f)] public float ropeCeilingLength = 0.6f;
+
         /// <summary>Cómo se enrolla la cuerda, para <see cref="RopeWrap"/>.</summary>
         public RopeWrapSettings RopeWrap => new(ropeLayers, ropeWrapOffset, ropeUnwrapRadius);
 

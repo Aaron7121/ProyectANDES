@@ -59,3 +59,4 @@ MonoBehaviour:
   ropeWrapOffset: 0.12
   ropeUnwrapRadius: 0.08
   ropeCornerLength: 0.6
+  ropeCeilingLength: 0.6

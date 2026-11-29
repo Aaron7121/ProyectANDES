@@ -20,7 +20,10 @@ namespace ANDES.Player
     /// para balanceos más amplios. Sin subir recupera aliento a <see cref="ClimbTuning.ropeHangRecoveryPerSecond"/>.
     /// Ninguna pulsación repetida (GDD 8).</item>
     /// <item>Subiendo hasta un apoyo, seguir subiendo lo rodea hacia el ancla: así no se queda trabado bajo una arista.
-    /// Si en el camino el cuerpo choca y no avanza, la cuerda no se acorta.</item>
+    /// Si en el camino el cuerpo choca y no avanza, la cuerda no se acorta. Con el ancla en un techo sube hasta casi
+    /// tocarlo (<see cref="ClimbTuning.ropeCeilingLength"/>) y lo agarra por encima de la cabeza.</item>
+    /// <item>Colgado, chocar con el coloso solo frena hacia la superficie: junto a ella se sigue balanceando, y solo en
+    /// suelo que se puede pisar queda de pie.</item>
     /// <item>Con la acción del ancla se suelta (<see cref="ReleaseRope"/>) con la velocidad del vaivén más un impulso hacia
     /// donde apunta el stick. Sin cuerda (el ancla se agotó) cae con la que lleva y la herida normal de la altura.</item>
     /// </list>
@@ -296,7 +299,13 @@ namespace ANDES.Player
             float fixedLength = wrap.FixedLength(anchorPoint);
             Vector3 pivot = wrap.Last(anchorPoint);
             bool corner = wrap.Count > 0;
-            float lowest = Mathf.Min(fixedLength + (corner ? t.ropeCornerLength : t.ropeTopLength), tetherLength);
+            // Con el ancla en un techo sube hasta casi tocarlo con la cabeza, para alcanzarlo con las manos.
+            bool underCeiling = !corner &&
+                                ClimbProbe.TryRaycast(pivot, Vector3.up, t.ropeTopLength, t.surfaceLayers, transform,
+                                                      out RaycastHit above) &&
+                                above.normal.y < -0.5f;
+            float top = corner ? t.ropeCornerLength : underCeiling ? t.ropeCeilingLength : t.ropeTopLength;
+            float lowest = Mathf.Min(fixedLength + top, tetherLength);
             hangLength = Mathf.Clamp(hangLength, lowest, tetherLength);
 
             // Subir (mantener el salto) o bajar (mantener correr). En el ancla, arriba del todo, ya no sube.
@@ -347,9 +356,12 @@ namespace ANDES.Player
             bool lowering = down && reach >= free - t.climbSpeed * dt - TautSlack;
             if (length > 1e-4f && (length > free || lowering)) target = pivot + rope * (free / length);
 
-            Vector3 before = transform.position;
+            // La velocidad es la del paso que quiere dar, no la del que dio: un paso más corto que el mínimo del
+            // CharacterController (con muchos FPS, o apoyado en el coloso) no lo mueve, y medirla por lo que se movió
+            // la dejaba en cero y el balanceo no arrancaba nunca. Lo que choca la frena solo hacia la superficie
+            // (StopAgainst, desde OnControllerColliderHit), así que junto a una pared se sigue balanceando a lo largo.
+            velocity = (target - chest - carry) / dt;
             MoveOnRope(target - chest);
-            velocity = (transform.position - before - carry) / dt;
 
             // Tensa, solo se mueve alrededor del apoyo: subir o bajar no deja inercia hacia él ni hacia fuera. Floja (al
             // bajar, al soltarse un apoyo, tras un rebote), cae libre hasta que se tensa: si se le quitara la caída se
@@ -371,9 +383,9 @@ namespace ANDES.Player
 
             UpdateWrap();
 
-            // Con los pies en suelo que se puede pisar, o en algo con la cuerda floja, está de pie: de pie, la cuerda da
-            // todo su largo otra vez.
-            if (body.isGrounded && velocity.y <= 0f && (onWalkableGround || actual < free - 0.1f))
+            // Con los pies en suelo que se puede pisar está de pie, y la cuerda da todo su largo otra vez. Apoyado en algo
+            // empinado (el costado del coloso) sigue colgado y balanceándose: se desliza hasta que la cuerda se tensa.
+            if (body.isGrounded && velocity.y <= 0f && onWalkableGround)
             {
                 ropeClimb = 0;
                 ChangeState(ClimberState.Walk, false, false, false, now);
@@ -387,6 +399,13 @@ namespace ANDES.Player
             steepGround = false;
             groundSurface = null;
             return body.enabled ? body.Move(delta) : CollisionFlags.None;
+        }
+
+        // Colgado, al chocar: fuera la parte de la velocidad que entra en la superficie; la que va a lo largo se queda.
+        void StopAgainst(Vector3 normal)
+        {
+            float into = Vector3.Dot(velocity, normal);
+            if (into < 0f) velocity -= normal * into;
         }
 
         void RemoveOutward(Vector3 outward)
