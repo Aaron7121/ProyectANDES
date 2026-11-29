@@ -20,6 +20,7 @@ MonoBehaviour:
   tetherCost: 10
   hostSlack: 1
   placeReach: 2
+  anchorStandOff: 0.15
   ropeSegments: 16
   ropeIterations: 10
   ropeWidth: 0.05

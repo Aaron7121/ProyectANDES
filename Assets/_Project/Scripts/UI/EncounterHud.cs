@@ -189,19 +189,25 @@ namespace ANDES.UI
             int mine = pitons.IndexTetheredTo(sync.OwnerClientId);
             if (mine < 0)
             {
-                text += "\nQ (Y en el mando): clavar un ancla o atarte a una cercana";
+                text += AnchorHint(pitons, tuning);
                 tetherIcon.gameObject.SetActive(false);
             }
             else
             {
                 PitonState p = pitons[mine];
                 float remaining = (float)p.Remaining(pitons.Now);
-                float lifetime = (float)(p.ExpiresAt - p.PlacedAt);
+                float lifetime = p.Lifetime;
                 bool fraying = remaining <= tuning.warningSeconds;
+                int tied = pitons.TiesOn(p.Id);
                 text += fraying ? $"\n¡TU ANCLA SE SUELTA! {remaining:0.0} s" : $"\nAtado · {Mathf.CeilToInt(remaining)} s";
-                text += motor != null && motor.State == ClimberState.Hang
-                    ? "\nColgado: mantén arriba para subir · Q para soltarte"
-                    : "\nQ: soltarte";
+                if (tied >= 2) text += $" · cordada de {tied}, se gasta ×{tied}";
+                bool hanging = motor != null && motor.State == ClimberState.Hang;
+                if (hanging && tied >= 2) text += "\nTe sostiene un compañero agarrado: si se suelta, caes";
+                if (pitons.IsHolding(sync.OwnerClientId)) text += "\nSOSTIENES LA CORDADA: no te sueltes";
+                text += hanging
+                    ? "\nColgado: stick para balancearte · mantén Espacio (A) para subir y Mayús (LB) para bajar" +
+                      "\nQ (Y): soltarte con impulso hacia donde apuntes"
+                    : "\nQ (Y): soltarte";
                 tetherIcon.gameObject.SetActive(true);
                 tetherRing.fillAmount = lifetime > 0f ? Mathf.Clamp01(remaining / lifetime) : 0f;
                 // Al deshilacharse, el anillo late: se nota sin leer y sin color.
@@ -209,6 +215,22 @@ namespace ANDES.UI
                 tetherIcon.localScale = Vector3.one * beat;
             }
             anchors.text = text;
+        }
+
+        // Sin atar: qué hará la acción del ancla. Agarrado y con una cerca, atarse a ella (aunque tenga atados); si no,
+        // clavar una nueva.
+        string AnchorHint(Pitons pitons, PitonTuning tuning)
+        {
+            if (motor == null || motor.State != ClimberState.Climb)
+                return "\nAgárrate y pulsa Q (Y en el mando) para clavar un ancla o atarte a una cercana";
+            int near = pitons.IndexInReach(motor.RopeChest);
+            if (near >= 0)
+            {
+                int tied = pitons.TiesOn(pitons[near].Id);
+                string who = tied == 0 ? "" : tied == 1 ? " (con 1 atado: cordada)" : $" (con {tied} atados: cordada)";
+                return $"\nQ (Y): atarte al ancla cercana{who} · {tuning.tetherCost:0} de aliento";
+            }
+            return pitons.Left > 0 ? "\nQ (Y): clavar un ancla aquí" : "\nNo quedan anclas en este encuentro";
         }
 
         void ShowEnd(EncounterDirector director, in EncounterState e)

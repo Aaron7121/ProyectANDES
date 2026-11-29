@@ -7,15 +7,19 @@ using UnityEngine;
 namespace ANDES.Rope
 {
     /// <summary>
-    /// Anclas con cuerda en red (S4 · B5, issue #88; GDD 4.2, 4.5 y 4.6; ADR-002 y ADR-023). El anfitrión es dueño de las anclas: lleva
-    /// el contador por encuentro, valida clavar y atarse con lo que sabe del escalador (<see cref="IClimberView"/>) y las
-    /// agota (<see cref="PitonHost"/>). Cada cliente es dueño de su movimiento y su aliento: ve en la lista a qué ancla está
-    /// atado y se lo dice a su motor (<see cref="ClimberMotor.SetTether"/>), que cumple la cuerda, y paga el aliento de
-    /// atarse. De la cuerda solo viajan los extremos (el ancla y quien está atado) y el evento de tensión; cada máquina la
-    /// dibuja con su simulación (<see cref="PitonVisual"/>; CLAUDE.md).
-    /// <para>La acción del ancla (Q, o Y / Triángulo en el mando): agarrado, se ata al ancla libre más cercana a menos de
-    /// <see cref="PitonTuning.tetherRadius"/> o, si no hay, clava una nueva en la pared, a la altura del pecho; atado, se
-    /// suelta. Los rechazos se avisan en pantalla (<see cref="Notice"/>).</para>
+    /// Anclas con cuerda en red (S4 · B5, issue #88; GDD 4.2, 4.5 y 4.6; ADR-002 y ADR-023). El anfitrión es dueño de las
+    /// anclas: lleva el contador por encuentro, quién está atado a cuál, valida clavar y atarse con lo que sabe del
+    /// escalador (<see cref="IClimberView"/>) y las agota (<see cref="PitonHost"/>). Cada cliente es dueño de su movimiento
+    /// y su aliento: ve en la lista a qué ancla está atado y se lo dice a su motor (<see cref="ClimberMotor.SetTether"/>),
+    /// que cumple la cuerda, y paga el aliento de atarse. De la cuerda solo viajan los extremos (el ancla y quién está
+    /// atado) y el evento de tensión; cada máquina la dibuja (<see cref="RopeLine"/>; CLAUDE.md).
+    /// <para>La acción del ancla (Q, o Y / Triángulo en el mando): agarrado, se ata al ancla más cercana a menos de
+    /// <see cref="PitonTuning.tetherRadius"/>, aunque ya tenga atados, o, si no hay, clava una nueva en la pared, a la altura
+    /// del pecho; atado, se suelta (colgado, con impulso hacia donde apunta). Los rechazos se avisan en pantalla
+    /// (<see cref="Notice"/>).</para>
+    /// <para>Cordada (GDD 4.2): con 2 o más atados a la misma ancla, el que cae solo queda colgando si otro de los atados
+    /// sigue agarrado; si no, sigue cayendo y queda desatado. Lo decide el dueño de cada escalador con lo que ve de los
+    /// demás (<see cref="ClimberMotor.RopeBears"/>), como el resto de su movimiento (ADR-002).</para>
     /// </summary>
     [DisallowMultipleComponent]
     public class Pitons : NetworkBehaviour
@@ -27,9 +31,12 @@ namespace ANDES.Rope
         bool logEvents = true;
 
         NetworkList<PitonState> list;
+        NetworkList<RopeTie> ties;
         readonly NetworkVariable<byte> placed = new();
         readonly Dictionary<ushort, PitonVisual> visuals = new();
-        readonly List<ushort> stale = new();
+        readonly Dictionary<ulong, RopeLine> ropes = new();
+        readonly List<ushort> staleVisuals = new();
+        readonly List<ulong> staleRopes = new();
         PitonHost host;
         bool ownsTuning;
 
@@ -62,10 +69,71 @@ namespace ANDES.Rope
         /// <summary>Índice del ancla a la que está atado ese cliente, o -1.</summary>
         public int IndexTetheredTo(ulong clientId)
         {
+            int t = TieOf(clientId);
+            return t >= 0 ? IndexOf(ties[t].Piton) : -1;
+        }
+
+        /// <summary>Cuántos están atados a esa ancla.</summary>
+        public int TiesOn(ushort id)
+        {
+            int n = 0;
+            if (ties == null) return n;
+            for (int t = 0; t < ties.Count; t++)
+                if (ties[t].Piton == id)
+                    n++;
+            return n;
+        }
+
+        /// <summary>El ancla más cercana a <paramref name="chest"/> a menos del radio para atarse, o -1.</summary>
+        public int IndexInReach(Vector3 chest)
+        {
+            int near = -1;
+            float best = tuning.tetherRadius;
             for (int i = 0; i < Count; i++)
-                if (list[i].Tethered == clientId)
-                    return i;
-            return -1;
+            {
+                float d = Vector3.Distance(WorldPosition(list[i]), chest);
+                if (d > best) continue;
+                best = d;
+                near = i;
+            }
+            return near;
+        }
+
+        /// <summary>
+        /// Ese cliente sostiene la cordada: está agarrado y otro atado a su ancla cuelga de ella (GDD 4.2; se marca en
+        /// pantalla y sobre él, GDD 8).
+        /// </summary>
+        public bool IsHolding(ulong clientId)
+        {
+            int t = TieOf(clientId);
+            if (t < 0) return false;
+            IClimberView climber = ClimberRegistry.Find(clientId);
+            if (climber == null || !climber.TryGetGrip(out _, out _)) return false;
+            ushort id = ties[t].Piton;
+            for (int k = 0; k < ties.Count; k++)
+            {
+                RopeTie other = ties[k];
+                if (other.Piton == id && other.Climber != clientId && StateOf(other.Climber) == ClimberState.Hang)
+                    return true;
+            }
+            return false;
+        }
+
+        /// <summary>
+        /// La cuerda de esa ancla sostiene a <paramref name="clientId"/> si cae: sola sostiene a uno; con 2 o más atados,
+        /// solo si otro de ellos sigue agarrado (GDD 4.2).
+        /// </summary>
+        public bool Bears(ushort id, ulong clientId)
+        {
+            if (TiesOn(id) <= 1) return true;
+            for (int k = 0; k < ties.Count; k++)
+            {
+                RopeTie other = ties[k];
+                if (other.Piton != id || other.Climber == clientId) continue;
+                IClimberView climber = ClimberRegistry.Find(other.Climber);
+                if (climber != null && climber.TryGetGrip(out _, out _)) return true;
+            }
+            return false;
         }
 
         /// <summary>El ancla en mundo con la pose de este frame (la parte en que se clavó puede moverse).</summary>
@@ -83,6 +151,7 @@ namespace ANDES.Rope
                 ownsTuning = true;
             }
             list = new NetworkList<PitonState>(); // antes del spawn, como pide NGO
+            ties = new NetworkList<RopeTie>();
         }
 
         public override void OnNetworkSpawn()
@@ -105,6 +174,8 @@ namespace ANDES.Rope
             ForgetLocal();
             foreach (PitonVisual v in visuals.Values) v.Destroy();
             visuals.Clear();
+            foreach (RopeLine r in ropes.Values) r.Destroy();
+            ropes.Clear();
             host = null;
         }
 
@@ -137,13 +208,14 @@ namespace ANDES.Rope
         }
 
         // -------------------------------------------------------------------------------------------------------------
-        // Dueño local: aplica su atado y lee la acción del ancla.
+        // Dueño local: aplica su atado, la regla de la cordada y lee la acción del ancla.
 
         void UpdateLocal()
         {
             if (!FindLocal()) return;
             ulong me = NetworkManager.LocalClientId;
-            int mine = IndexTetheredTo(me);
+            int tie = TieOf(me);
+            int mine = tie >= 0 ? IndexOf(ties[tie].Piton) : -1;
             ushort id = mine >= 0 ? list[mine].Id : (ushort)0;
             if (id != applied)
             {
@@ -158,17 +230,19 @@ namespace ANDES.Rope
                     IClimbSurface surface = Resolve(p.Surface);
                     if (surface == null) return; // la parte aún no está aquí: se espera
                     localMotor.SetTether(surface, p.LocalPosition, tuning.ropeLength);
-                    if (!p.TetherByPlacing) localMotor.Breath.TrySpend(tuning.tetherCost); // atarse cuesta (GDD 4.6)
+                    if (!ties[tie].ByPlacing) localMotor.Breath.TrySpend(tuning.tetherCost); // atarse cuesta (GDD 4.6)
                     applied = id;
                 }
             }
-            if (localInput.AnchorPressedThisFrame) OnAnchorPressed(me, mine);
+            if (applied != 0) localMotor.RopeBears = Bears(applied, me);
+            if (localInput.AnchorPressedThisFrame) OnAnchorPressed(mine);
         }
 
-        void OnAnchorPressed(ulong me, int mine)
+        void OnAnchorPressed(int mine)
         {
             if (mine >= 0)
             {
+                localMotor.ReleaseRope(); // colgado, sale con el vaivén y el impulso hacia donde apunta el stick
                 UntetherRpc(); // soltarse es una acción deliberada
                 return;
             }
@@ -178,18 +252,9 @@ namespace ANDES.Rope
                 return;
             }
 
-            // Un ancla libre cerca: atarse a ella antes que gastar otra.
+            // Un ancla cerca, tenga o no atados: atarse a ella antes que gastar otra (la cordada, GDD 4.2).
             Vector3 chest = localMotor.RopeChest;
-            int near = -1;
-            float best = tuning.tetherRadius;
-            for (int i = 0; i < Count; i++)
-            {
-                if (list[i].HasTether) continue;
-                float d = Vector3.Distance(WorldPosition(list[i]), chest);
-                if (d > best) continue;
-                best = d;
-                near = i;
-            }
+            int near = IndexInReach(chest);
             if (near >= 0)
             {
                 if (!localMotor.Breath.CanPay(tuning.tetherCost))
@@ -206,7 +271,8 @@ namespace ANDES.Rope
                 return;
             }
 
-            // Clavar una nueva en la pared agarrada, a la altura del pecho.
+            // Clavar una nueva en la pared agarrada, a la altura del pecho y un poco fuera de ella: la cuerda sale del
+            // aire, no de dentro de la pared, y así puede rodear lo que tenga delante.
             ClimbAnchor grip = localMotor.Anchor;
             if (grip.Surface is not NetworkBehaviour held || !held.IsSpawned)
             {
@@ -214,8 +280,9 @@ namespace ANDES.Rope
                 return;
             }
             Vector3 normal = grip.WorldRotation * Vector3.back; // la cara agarrada mira hacia el escalador
-            Vector3 wall = chest - normal * localMotor.ClimbTuning.surfaceOffset;
-            PlaceRpc(new NetworkBehaviourReference(held), grip.Surface.Frame.InverseTransformPoint(wall));
+            float depth = Mathf.Max(0f, localMotor.ClimbTuning.surfaceOffset - tuning.anchorStandOff);
+            Vector3 point = chest - normal * depth;
+            PlaceRpc(new NetworkBehaviourReference(held), grip.Surface.Frame.InverseTransformPoint(point));
         }
 
         bool FindLocal()
@@ -227,7 +294,11 @@ namespace ANDES.Rope
             localView = view;
             localMotor = component.GetComponent<ClimberMotor>();
             localInput = component.GetComponent<ClimberInput>();
-            if (localMotor != null) localMotor.RopeCaught += OnRopeCaught;
+            if (localMotor != null)
+            {
+                localMotor.RopeCaught += OnRopeCaught;
+                localMotor.RopeLost += OnRopeLost;
+            }
             return localMotor != null && localInput != null;
         }
 
@@ -236,6 +307,7 @@ namespace ANDES.Rope
             if (localMotor != null)
             {
                 localMotor.RopeCaught -= OnRopeCaught;
+                localMotor.RopeLost -= OnRopeLost;
                 if (applied != 0) localMotor.ClearTether();
             }
             localMotor = null;
@@ -253,7 +325,14 @@ namespace ANDES.Rope
         // Su cuerda se tensó al caer: los demás lo ven en su cuerda (CLAUDE.md: se replica el evento de tensión).
         void OnRopeCaught()
         {
-            if (applied != 0) TensionRpc(applied);
+            if (applied != 0) TensionRpc();
+        }
+
+        // En cordada nadie lo sostuvo: el motor ya lo soltó; el anfitrión lo desata.
+        void OnRopeLost()
+        {
+            UntetherRpc();
+            Notify("Nadie sostiene la cordada: caes");
         }
 
         // -------------------------------------------------------------------------------------------------------------
@@ -277,15 +356,15 @@ namespace ANDES.Rope
             ulong who = rpcParams.Receive.SenderClientId;
             int i = host.IndexOf(id);
             float distance = i >= 0 ? DistanceTo(ClimberRegistry.Find(who), host.Pitons[i]) : float.PositiveInfinity;
-            PitonResult result = host.TryTether(who, id, distance, tuning.tetherRadius + tuning.hostSlack);
-            Answer(who, result, $"el cliente {who} se ata al ancla {id}");
+            PitonResult result = host.TryTether(who, id, distance, tuning.tetherRadius + tuning.hostSlack, Now);
+            Answer(who, result, $"el cliente {who} se ata al ancla {id} ({host.TiesOn(id)} atados)");
         }
 
         [Rpc(SendTo.Server)]
         void UntetherRpc(RpcParams rpcParams = default)
         {
             ulong who = rpcParams.Receive.SenderClientId;
-            if (host == null || !host.Untether(who)) return;
+            if (host == null || !host.Untether(who, Now)) return;
             Publish();
             if (logEvents) Debug.Log($"[{nameof(Pitons)}] t={Now:0.00} · el cliente {who} se suelta.", this);
         }
@@ -294,12 +373,12 @@ namespace ANDES.Rope
         void RejectRpc(PitonResult result, RpcParams rpcParams = default) => Notify(PitonHost.Describe(result));
 
         [Rpc(SendTo.Server)]
-        void TensionRpc(ushort id) => TensionEveryoneRpc(id);
+        void TensionRpc(RpcParams rpcParams = default) => TensionEveryoneRpc(rpcParams.Receive.SenderClientId);
 
         [Rpc(SendTo.Everyone)]
-        void TensionEveryoneRpc(ushort id)
+        void TensionEveryoneRpc(ulong climber)
         {
-            if (visuals.TryGetValue(id, out PitonVisual v)) v.Snap();
+            if (ropes.TryGetValue(climber, out RopeLine r)) r.Snap();
         }
 
         void Answer(ulong who, PitonResult result, string done)
@@ -346,48 +425,100 @@ namespace ANDES.Rope
 
         void OnRespawned(ulong clientId)
         {
-            if (host != null && host.Untether(clientId)) Publish();
+            if (host != null && host.Untether(clientId, Now)) Publish();
         }
 
         void Publish()
         {
             list.Clear();
             foreach (PitonState p in host.Pitons) list.Add(p);
+            ties.Clear();
+            foreach (RopeTie t in host.Ties) ties.Add(t);
             placed.Value = (byte)Mathf.Clamp(host.Placed, 0, byte.MaxValue);
         }
 
         // -------------------------------------------------------------------------------------------------------------
-        // Todas las máquinas: el ancla, su tiempo y la cuerda hasta quien está atado.
+        // Todas las máquinas: el ancla, su tiempo y la cuerda de cada atado.
 
         void UpdateVisuals(double now)
         {
-            stale.Clear();
-            foreach (ushort id in visuals.Keys) stale.Add(id);
             Camera view = Camera.main;
+            float dt = Time.deltaTime;
+
+            staleVisuals.Clear();
+            staleVisuals.AddRange(visuals.Keys);
             for (int i = 0; i < Count; i++)
             {
                 PitonState p = list[i];
-                stale.Remove(p.Id);
+                staleVisuals.Remove(p.Id);
                 if (!visuals.TryGetValue(p.Id, out PitonVisual v))
                 {
                     v = new PitonVisual(tuning);
                     visuals.Add(p.Id, v);
                 }
-                IClimberView climber = p.HasTether ? ClimberRegistry.Find(p.Tethered) : null;
-                Vector3? end = climber != null ? ChestOf(climber) : null;
-                v.Show(WorldPosition(p), end, (float)p.Remaining(now), (float)(p.ExpiresAt - p.PlacedAt), Time.deltaTime,
-                    view);
+                v.Show(WorldPosition(p), (float)p.Remaining(now), p.Lifetime, TiesOn(p.Id), view);
             }
-            foreach (ushort id in stale)
+            foreach (ushort id in staleVisuals)
             {
                 visuals[id].Destroy();
                 visuals.Remove(id);
             }
+
+            staleRopes.Clear();
+            staleRopes.AddRange(ropes.Keys);
+            for (int t = 0; t < ties.Count; t++)
+            {
+                RopeTie tie = ties[t];
+                int i = IndexOf(tie.Piton);
+                IClimberView climber = ClimberRegistry.Find(tie.Climber);
+                if (i < 0 || climber is not Component body) continue;
+                staleRopes.Remove(tie.Climber);
+                if (!ropes.TryGetValue(tie.Climber, out RopeLine rope))
+                {
+                    rope = new RopeLine(tuning);
+                    ropes.Add(tie.Climber, rope);
+                }
+                PitonState p = list[i];
+                bool mine = climber == localView && localMotor != null;
+                // En el dueño, sus apoyos y su pecho; en las copias, la cuerda los calcula con lo que ve.
+                Vector3 end = mine ? localMotor.RopeChest : climber.BodyCenter;
+                RopeWrap wrap = mine && localMotor.IsTethered ? localMotor.RopeWrap : null;
+                rope.Show(WorldPosition(p), end, wrap, WrapSettingsOf(body), body.transform, (float)p.Remaining(now),
+                    IsHolding(tie.Climber), dt, view);
+            }
+            foreach (ulong climber in staleRopes)
+            {
+                ropes[climber].Destroy();
+                ropes.Remove(climber);
+            }
         }
 
-        // El extremo de la cuerda en el escalador: el pecho del motor en el dueño, el centro del cuerpo en las copias.
-        Vector3 ChestOf(IClimberView climber) =>
-            climber == localView && localMotor != null ? localMotor.RopeChest : climber.BodyCenter;
+        int IndexOf(ushort id)
+        {
+            for (int i = 0; i < Count; i++)
+                if (list[i].Id == id)
+                    return i;
+            return -1;
+        }
+
+        int TieOf(ulong clientId)
+        {
+            if (ties == null) return -1;
+            for (int t = 0; t < ties.Count; t++)
+                if (ties[t].Climber == clientId)
+                    return t;
+            return -1;
+        }
+
+        // El estado de ese escalador tal como se ve aquí (el del motor en el dueño, el replicado en las copias).
+        static ClimberState? StateOf(ulong clientId) =>
+            ClimberRegistry.Find(clientId) is Component c && c.TryGetComponent(out ClimberSync sync) ? sync.State : null;
+
+        // Cómo se enrolla la cuerda: el mismo ajuste del escalador en todas las máquinas. Sin él, recta.
+        static RopeWrapSettings WrapSettingsOf(Component climber) =>
+            climber.TryGetComponent(out ClimberMotor motor) && motor.ClimbTuning != null
+                ? motor.ClimbTuning.RopeWrap
+                : new RopeWrapSettings(0, 0.1f, 0f);
 
         static IClimbSurface Resolve(NetworkBehaviourReference reference) =>
             reference.TryGet(out NetworkBehaviour behaviour) && behaviour is IClimbSurface surface && surface.IsUsable()

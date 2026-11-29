@@ -4,28 +4,20 @@ namespace ANDES.Rope
 {
     /// <summary>
     /// Lo que se ve de un ancla, solo local (S4 · B5, issue #88): un taco greybox clavado, un anillo que se vacía con su
-    /// tiempo, los segundos en texto y la cuerda hasta quien está atado, simulada con verlet en cada máquina (CLAUDE.md: la
-    /// cuerda no viaja por la red). Se lee sin color (GDD 8): en los últimos segundos la cuerda tiembla y el texto dice que
-    /// se suelta; al tensarse en una caída da un tirón visible. Sin colisionadores: nada de esto se agarra ni se pisa.
+    /// tiempo y los segundos en texto. La cuerda de cada atado la dibuja <see cref="RopeLine"/>. Se lee sin color (GDD 8):
+    /// en los últimos segundos el texto dice que se suelta, y con varios atados dice cuántos y lo rápido que se gasta. Sin
+    /// colisionadores: nada de esto se agarra ni se pisa.
     /// </summary>
     sealed class PitonVisual
     {
-        const int IgnoreRaycastLayer = 2;
-        const float Damping = 0.985f;
-        const float SnapSeconds = 0.3f;
+        internal const int IgnoreRaycastLayer = 2;
         const float FrayPulseHz = 5f;
 
         readonly PitonTuning tuning;
         readonly GameObject root;
-        readonly Transform marker;
         readonly Transform label;
         readonly LineRenderer ring;
-        readonly LineRenderer rope;
         readonly TextMesh text;
-        readonly Vector3[] points;
-        readonly Vector3[] previous;
-        bool ropeLive;
-        float snapUntil;
 
         public PitonVisual(PitonTuning tuning)
         {
@@ -33,50 +25,26 @@ namespace ANDES.Rope
             root = new GameObject("Ancla") { layer = IgnoreRaycastLayer };
 
             GameObject block = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            Object.DestroyImmediate(block.GetComponent<Collider>()); // ya: ningún rayo del agarre lo ve
+            Object.DestroyImmediate(block.GetComponent<Collider>()); // ya: ningún rayo del agarre ni de la cuerda lo ve
             block.name = "Taco";
             block.layer = IgnoreRaycastLayer;
-            marker = block.transform;
-            marker.SetParent(root.transform, false);
-            marker.localScale = new Vector3(0.12f, 0.12f, 0.25f);
+            block.transform.SetParent(root.transform, false);
+            block.transform.localScale = new Vector3(0.12f, 0.12f, 0.25f);
 
             ring = NewLine("Tiempo", root.transform, false);
             ring.widthMultiplier = 0.04f;
 
-            var labelObject = new GameObject("Segundos") { layer = IgnoreRaycastLayer };
-            label = labelObject.transform;
-            label.SetParent(root.transform, false);
-            text = labelObject.AddComponent<TextMesh>();
-            text.anchor = TextAnchor.LowerCenter;
-            text.alignment = TextAlignment.Center;
-            text.fontSize = 48;
-            text.characterSize = 0.02f;
-            Font font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-            if (font != null)
-            {
-                text.font = font;
-                labelObject.GetComponent<MeshRenderer>().sharedMaterial = font.material;
-            }
-
-            rope = NewLine("Cuerda", root.transform, true);
-            int segments = Mathf.Max(2, tuning.ropeSegments);
-            points = new Vector3[segments + 1];
-            previous = new Vector3[segments + 1];
-            rope.positionCount = points.Length;
-            rope.enabled = false;
+            label = NewLabel("Segundos", root.transform, out text);
         }
 
         /// <summary>
-        /// Coloca el ancla y su cuerda para este frame. <paramref name="end"/>: el extremo en el escalador atado, o null si
-        /// nadie está atado. <paramref name="remaining"/> y <paramref name="lifetime"/>: segundos que le quedan y que dura.
+        /// Coloca el ancla para este frame. <paramref name="remaining"/> y <paramref name="lifetime"/>: segundos que le
+        /// quedan y que dura a ritmo 1; <paramref name="tied"/>: cuántos están atados (con 2 o más se gasta más rápido).
         /// </summary>
-        public void Show(Vector3 anchor, Vector3? end, float remaining, float lifetime, float deltaTime, Camera view)
+        public void Show(Vector3 anchor, float remaining, float lifetime, int tied, Camera view)
         {
             root.transform.position = anchor;
-            bool fraying = remaining <= tuning.warningSeconds;
-            float pulse = fraying ? 0.5f + 0.5f * Mathf.Sin(Time.time * FrayPulseHz * 2f * Mathf.PI) : 0f;
-            Color color = fraying ? Color.Lerp(tuning.ropeColor, tuning.frayColor, 0.5f + 0.5f * pulse) : tuning.ropeColor;
-
+            Color color = Tint(tuning, remaining, out _);
             if (view != null)
             {
                 Quaternion facing = Quaternion.LookRotation(view.transform.forward, view.transform.up);
@@ -85,36 +53,9 @@ namespace ANDES.Rope
             }
             DrawRing(lifetime > 0f ? remaining / lifetime : 0f, color);
             label.localPosition = Vector3.up * (tuning.ringRadius + 0.08f);
-            text.text = fraying ? $"¡Se suelta! {remaining:0.0} s" : $"{Mathf.CeilToInt(remaining)} s";
+            string time = remaining <= tuning.warningSeconds ? $"¡Se suelta! {remaining:0.0} s" : $"{Mathf.CeilToInt(remaining)} s";
+            text.text = tied >= 2 ? $"{time}\ncordada de {tied} · ×{tied}" : time;
             text.color = color;
-
-            if (end == null)
-            {
-                rope.enabled = false;
-                ropeLive = false;
-                return;
-            }
-            Simulate(anchor, end.Value, deltaTime);
-            rope.enabled = true;
-            rope.SetPositions(points);
-            float width = tuning.ropeWidth * (1f + 0.6f * pulse);
-            if (Time.time < snapUntil) width *= 2f; // el tirón de la caída
-            rope.widthMultiplier = width;
-            rope.startColor = color;
-            rope.endColor = color;
-        }
-
-        /// <summary>La cuerda se tensó al parar una caída (evento replicado): tirón visible y cuerda recta.</summary>
-        public void Snap()
-        {
-            snapUntil = Time.time + SnapSeconds;
-            if (!ropeLive) return;
-            Vector3 a = points[0], b = points[^1];
-            for (int i = 1; i < points.Length - 1; i++)
-            {
-                points[i] = Vector3.Lerp(a, b, i / (float)(points.Length - 1));
-                previous[i] = points[i];
-            }
         }
 
         public void Destroy()
@@ -122,48 +63,19 @@ namespace ANDES.Rope
             if (root != null) Object.Destroy(root);
         }
 
-        // Verlet con los extremos fijos: el ancla y el escalador. El largo de cada tramo es el de la cuerda repartido, o la
-        // distancia si alguna copia remota la estira un poco (la regla la cumple el dueño).
-        void Simulate(Vector3 anchor, Vector3 end, float deltaTime)
+        /// <summary>
+        /// El color del ancla y de su cuerda con el tiempo que le queda: en los últimos segundos late hacia el color de
+        /// rotura (<paramref name="pulse"/> de 0 a 1; el texto lo dice también, GDD 8).
+        /// </summary>
+        internal static Color Tint(PitonTuning tuning, float remaining, out float pulse)
         {
-            int last = points.Length - 1;
-            if (!ropeLive)
+            if (remaining > tuning.warningSeconds)
             {
-                for (int i = 0; i <= last; i++)
-                {
-                    points[i] = Vector3.Lerp(anchor, end, i / (float)last);
-                    previous[i] = points[i];
-                }
-                ropeLive = true;
+                pulse = 0f;
+                return tuning.ropeColor;
             }
-            float dt = Mathf.Min(deltaTime, 1f / 30f);
-            Vector3 fall = Physics.gravity * (dt * dt);
-            for (int i = 1; i < last; i++)
-            {
-                Vector3 p = points[i];
-                points[i] += (p - previous[i]) * Damping + fall;
-                previous[i] = p;
-            }
-            points[0] = anchor;
-            points[last] = end;
-            float segment = Mathf.Max(tuning.ropeLength, Vector3.Distance(anchor, end)) / last;
-            for (int k = 0; k < tuning.ropeIterations; k++)
-            {
-                for (int i = 0; i < last; i++)
-                {
-                    Vector3 delta = points[i + 1] - points[i];
-                    float d = delta.magnitude;
-                    if (d <= segment || d < 1e-5f) continue; // la cuerda se afloja, no se estira
-                    Vector3 fix = delta * ((d - segment) / d);
-                    if (i == 0) points[i + 1] -= fix;
-                    else if (i + 1 == last) points[i] += fix;
-                    else
-                    {
-                        points[i] += fix * 0.5f;
-                        points[i + 1] -= fix * 0.5f;
-                    }
-                }
-            }
+            pulse = 0.5f + 0.5f * Mathf.Sin(Time.time * FrayPulseHz * 2f * Mathf.PI);
+            return Color.Lerp(tuning.ropeColor, tuning.frayColor, 0.5f + 0.5f * pulse);
         }
 
         // Arco que empieza arriba y se vacía en el sentido contrario a las agujas: lo que le queda al ancla.
@@ -189,7 +101,7 @@ namespace ANDES.Rope
             ring.endColor = color;
         }
 
-        static LineRenderer NewLine(string name, Transform parent, bool world)
+        internal static LineRenderer NewLine(string name, Transform parent, bool world)
         {
             var go = new GameObject(name) { layer = IgnoreRaycastLayer };
             go.transform.SetParent(parent, false);
@@ -200,6 +112,24 @@ namespace ANDES.Rope
             line.receiveShadows = false;
             line.sharedMaterial = LineMaterial();
             return line;
+        }
+
+        internal static Transform NewLabel(string name, Transform parent, out TextMesh text)
+        {
+            var labelObject = new GameObject(name) { layer = IgnoreRaycastLayer };
+            labelObject.transform.SetParent(parent, false);
+            text = labelObject.AddComponent<TextMesh>();
+            text.anchor = TextAnchor.LowerCenter;
+            text.alignment = TextAlignment.Center;
+            text.fontSize = 48;
+            text.characterSize = 0.02f;
+            Font font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            if (font != null)
+            {
+                text.font = font;
+                labelObject.GetComponent<MeshRenderer>().sharedMaterial = font.material;
+            }
+            return labelObject.transform;
         }
 
         static Material lineMaterial;

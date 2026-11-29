@@ -14,7 +14,8 @@ namespace ANDES.Rope
         [Tooltip("Anclas por encuentro para todo el grupo. La siguiente se rechaza con aviso; el reinicio las devuelve.")]
         [Min(0)] public int maxPerEncounter = 3;
 
-        [Tooltip("Segundos que dura un ancla desde que se clava. Al agotarse, quien cuelga de ella cae.")]
+        [Tooltip("Segundos que dura un ancla desde que se clava, con uno atado o ninguno; con n atados se gasta n veces más " +
+                 "rápido (GDD 4.2). Al agotarse, quien cuelga de ella cae.")]
         [Min(1f)] public float lifetimeSeconds = 60f;
 
         [Tooltip("Segundos antes de agotarse en que avisa: la cuerda se deshilacha y se lee en texto.")]
@@ -23,7 +24,7 @@ namespace ANDES.Rope
         [Tooltip("Largo fijo de la cuerda, en metros: atado se trepa libre dentro de él y no se va más lejos.")]
         [Min(1f)] public float ropeLength = 8f;
 
-        [Tooltip("Distancia máxima (m) del pecho a un ancla para atarse a ella.")]
+        [Tooltip("Distancia máxima (m) del pecho a un ancla para atarse a ella, tenga o no otros atados (cordada).")]
         [Min(0.1f)] public float tetherRadius = 1.5f;
 
         [Tooltip("Aliento que cuesta atarse a un ancla ya clavada. Clavar la propia no cuesta.")]
@@ -36,6 +37,10 @@ namespace ANDES.Rope
 
         [Tooltip("Distancia máxima (m) entre el pecho del escalador y el punto donde dice clavar el ancla.")]
         [Min(0.1f)] public float placeReach = 2f;
+
+        [Tooltip("Metros que el ancla queda fuera de la pared: la cuerda sale del aire y no de dentro de la pared, y así " +
+                 "puede rodear lo que tenga delante. Mayor que ClimbTuning.ropeUnwrapRadius.")]
+        [Min(0f)] public float anchorStandOff = 0.15f;
 
         [Header("Presentación local")]
         [Tooltip("Segmentos de la cuerda simulada (verlet). Solo se ve; no viaja por la red.")]
