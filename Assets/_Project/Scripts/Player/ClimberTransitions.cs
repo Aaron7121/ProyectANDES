@@ -31,6 +31,14 @@ namespace ANDES.Player
         /// se paga de golpe al saltar; en el vuelo ni se gasta ni se recupera.
         /// </summary>
         WallJump,
+
+        /// <summary>
+        /// Colgado de la cuerda de un ancla (S4 · B5, issue #88; GDD 4.2): cayó atado y la cuerda se tensó. Se balancea
+        /// bajo el ancla sin herirse, recupera aliento y puede subir por la cuerda o agarrarse a lo que tenga delante. Lo
+        /// lleva el motor, no <see cref="ClimberTransitions.Next"/>: sin cuerda vuelve a caer. Va al final porque el valor
+        /// viaja por la red.
+        /// </summary>
+        Hang,
     }
 
     /// <summary>

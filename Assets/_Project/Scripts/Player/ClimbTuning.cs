@@ -135,6 +135,22 @@ namespace ANDES.Player
         [Tooltip("Velocidad hacia arriba con que sale lanzado, en m/s (propuesto).")]
         [Min(0f)] public float shakeLaunchUpSpeed = 4f;
 
+        [Header("Colgado de la cuerda de un ancla (S4 · B5, issue #88; GDD 4.2 y 4.6)")]
+        [Tooltip("Aliento por segundo que recupera colgado de la cuerda sin subir (GDD 4.6: 30). Subir por la cuerda " +
+                 "cuesta lo mismo que trepar.")]
+        [Min(0f)] public float ropeHangRecoveryPerSecond = 30f;
+
+        [Tooltip("Amortiguación del balanceo colgado, por segundo: con 0,6 un vaivén pierde casi la mitad de la velocidad " +
+                 "en un segundo. Más alto, se para antes.")]
+        [Min(0f)] public float ropeSwingDamping = 0.6f;
+
+        [Tooltip("Metros de cuerda que quedan al subir hasta arriba: más cerca del ancla no se sube. Desde ahí se agarra " +
+                 "a la pared con el agarre.")]
+        [Min(0.2f)] public float ropeTopLength = 1.2f;
+
+        [Tooltip("Inclinación del stick hacia arriba (0 a 1) a partir de la cual sube por la cuerda.")]
+        [Range(0.1f, 1f)] public float ropeClimbInput = 0.5f;
+
         /// <summary>Los números del aliento como los usa <see cref="Breath"/>.</summary>
         public BreathRates BreathRates =>
             new(maxBreath, climbCostPerSecond, hangCostPerSecond, restRecoveryPerSecond, exhaustionRecoveryFraction,

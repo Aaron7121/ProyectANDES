@@ -5,7 +5,7 @@ using UnityEngine.InputSystem;
 namespace ANDES.Player
 {
     /// <summary>
-    /// Entrada del escalador con Input System (S1 · B2, issue #28): acciones Move, Look, Jump, Grab, Sprint y Activate
+    /// Entrada del escalador con Input System (S1 · B2, issue #28): acciones Move, Look, Jump, Grab, Sprint, Activate, Anchor y Restart
     /// (S4 · B1, issue #82) del mapa Player de AndesControls. Solo el dueño activa las acciones; en las copias de los
     /// demás jugadores todo lee cero.
     /// Grab, Sprint y Jump dan el estado crudo del botón; el motor lo pasa por <see cref="PressIntent"/> (agarre, B4 y
@@ -24,7 +24,7 @@ namespace ANDES.Player
         ControlPreferences preferences;
 
         InputActionMap playerMap;
-        InputAction move, look, jump, grab, sprint, activate;
+        InputAction move, look, jump, grab, sprint, activate, anchorAction, restart;
 
         /// <summary>True solo en la copia del jugador local, con las acciones activas.</summary>
         public bool IsActive => playerMap is { enabled: true };
@@ -82,6 +82,15 @@ namespace ANDES.Player
         /// <summary>True en el frame en que se pulsa activar.</summary>
         public bool ActivatePressedThisFrame => IsActive && activate.WasPressedThisFrame();
 
+        /// <summary>
+        /// True en el frame en que se pulsa la acción del ancla (S4 · B5, issue #88): agarrado, clava un ancla o se ata a
+        /// la cercana; atado, se suelta. Una pulsación, nunca repetida (GDD 8).
+        /// </summary>
+        public bool AnchorPressedThisFrame => IsActive && anchorAction != null && anchorAction.WasPressedThisFrame();
+
+        /// <summary>True en el frame en que se pulsa reiniciar (S4 · B4, issue #85: en la pantalla de fin, el anfitrión).</summary>
+        public bool RestartPressedThisFrame => IsActive && restart != null && restart.WasPressedThisFrame();
+
         public override void OnNetworkSpawn()
         {
             if (!IsOwner) return;
@@ -99,6 +108,8 @@ namespace ANDES.Player
             grab = playerMap.FindAction("Grab", throwIfNotFound: true);
             sprint = playerMap.FindAction("Sprint", throwIfNotFound: true);
             activate = playerMap.FindAction("Activate", throwIfNotFound: true);
+            anchorAction = playerMap.FindAction("Anchor", throwIfNotFound: true);
+            restart = playerMap.FindAction("Restart", throwIfNotFound: true);
 
             // Cada mando, a un solo jugador del PC: hasta asignarle uno, este jugador solo usa teclado y ratón.
             gamepads.Changed += ApplyDevices;

@@ -140,7 +140,7 @@ namespace ANDES.Player
             if (deltaTime <= 0f) return previous;
 
             ClimberAnimationSignals next = previous;
-            bool climbing = state == ClimberState.Climb;
+            bool climbing = state is ClimberState.Climb or ClimberState.Hang; // colgado de la cuerda, la pose de escalar
             bool grounded = IsGrounded(state);
             bool airborne = IsAirborne(state);
             bool wasAirborne = !previous.Grounded && !previous.Climbing;

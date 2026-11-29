@@ -150,6 +150,16 @@ namespace ANDES.Player
         /// <summary>True si no está agotado y el aliento actual alcanza para pagar <paramref name="amount"/> de golpe.</summary>
         public bool CanPay(float amount) => !Exhausted && amount <= Current;
 
+        /// <summary>
+        /// Recupera a <paramref name="perSecond"/> durante <paramref name="deltaTime"/>, con la misma regla del agotamiento
+        /// que <see cref="Tick"/>. Lo usa colgar de la cuerda de un ancla (S4 · B5, issue #88), que recupera más rápido
+        /// que estar de pie.
+        /// </summary>
+        public void RecoverAt(float perSecond, float deltaTime)
+        {
+            if (perSecond > 0f && deltaTime > 0f) Recover(perSecond * deltaTime);
+        }
+
         /// <summary>Llena el aliento y quita el agotamiento.</summary>
         public void Refill()
         {

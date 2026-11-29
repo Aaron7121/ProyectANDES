@@ -181,6 +181,10 @@ namespace ANDES.Player
         NetworkBehaviour OwnerBase(out bool gripped)
         {
             gripped = false;
+            // Colgado de un ancla (S4 · B5): en el espacio de la parte en que está clavada, para que los demás lo vean ir
+            // con ella como lo ve el dueño.
+            if (motor.State == ClimberState.Hang)
+                return motor.TetherSurface is NetworkBehaviour rope && rope.IsSpawned ? rope : null;
             if (ClimberTransitions.IsAttached(motor.State))
             {
                 ClimbAnchor anchor = motor.Anchor;
