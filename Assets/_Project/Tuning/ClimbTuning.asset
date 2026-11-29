@@ -55,7 +55,7 @@ MonoBehaviour:
   ropeReleaseLift: 3
   ropeLayers:
     serializedVersion: 2
-    m_Bits: 4294967291
+    m_Bits: 51
   ropeWrapOffset: 0.12
   ropeUnwrapRadius: 0.08
   ropeCornerLength: 0.6
