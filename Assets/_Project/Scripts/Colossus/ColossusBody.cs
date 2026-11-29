@@ -153,6 +153,9 @@ namespace ANDES.Colossus
             if (initialized) return;
             initialized = true;
 
+            // Tamaño (28 nov 2026): antes de guardar la pose de reposo y medir nada.
+            Resize(tuning != null ? tuning.Size : 1f);
+
             rest = new Quaternion[ColossusSkeleton.Count];
             restPositions = new Vector3[ColossusSkeleton.Count];
             offsets = new Quaternion[ColossusSkeleton.Count];
@@ -235,6 +238,21 @@ namespace ANDES.Colossus
             if (p != ColossusPhase.Awaken && p != ColossusPhase.Chaos && p != ColossusPhase.Walk) return false;
             ResolutionPending = true;
             StepHost(ServerClock.Now());
+            return true;
+        }
+
+        /// <summary>
+        /// Solo el anfitrión (S4 · B3, issue #84): reinicia el encuentro con el coloso tumbado en Calma y una semilla
+        /// nueva, desde cualquier fase del encuentro, y olvida una Resolución pedida. Devuelve false fuera de ellas
+        /// (caminata del B2, pose de prueba o reposo).
+        /// </summary>
+        public bool RequestRestart()
+        {
+            if (!IsServer || States == null) return false;
+            uint seed = (uint)Random.Range(int.MinValue, int.MaxValue);
+            if (!states.TryRestart(state.Value, ServerClock.Now(), seed, out ColossusState next)) return false;
+            ResolutionPending = false;
+            state.Value = next;
             return true;
         }
 
@@ -450,6 +468,36 @@ namespace ANDES.Colossus
             for (int i = 0; i < pose.Length; i++) pose[i] = Quaternion.identity;
             SetBones(pose, Vector3.zero, 0f);
             return reach;
+        }
+
+        /// <summary>
+        /// Escala del coloso respecto del prefab (<see cref="ColossusTuning.size"/>), aplicada al inicializarse. Lo que se
+        /// guarda en el espacio local de un hueso a tamaño 1 (los puntos débiles) se multiplica por esto.
+        /// </summary>
+        public float Size { get; private set; } = 1f;
+
+        // Aleja los huesos de sus padres y agranda las cajas, todo respecto de la raíz. Los huesos siguen sin escala
+        // (ADR-017): el espacio local de un hueso mide en metros, así que la replicación de los escaladores no cambia.
+        // Sale del asset, así que es igual en todas las máquinas.
+        void Resize(float k)
+        {
+            if (Mathf.Approximately(k, 1f)) return;
+            Size = k;
+            var boneSet = new HashSet<Transform>();
+            foreach (Transform bone in bones)
+            {
+                if (bone == null) continue;
+                boneSet.Add(bone);
+                bone.localPosition *= k;
+            }
+            var shapes = new HashSet<Transform>();
+            foreach (Collider c in GetComponentsInChildren<Collider>(true))
+            {
+                Transform t = c.transform;
+                if (t == transform || boneSet.Contains(t) || !shapes.Add(t)) continue;
+                t.localPosition *= k;
+                t.localScale *= k;
+            }
         }
 
         Dictionary<Transform, int> BoneOwners()

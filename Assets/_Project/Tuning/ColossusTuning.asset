@@ -13,6 +13,7 @@ MonoBehaviour:
   m_Name: ColossusTuning
   m_EditorClassIdentifier: ANDES.Colossus::ANDES.Colossus.ColossusTuning
   startPhase: 3
+  size: 1.5
   lieHipHeight: 2.5
   lieNeck: 55
   lieHead: -50

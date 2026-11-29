@@ -355,12 +355,13 @@ namespace ANDES.Tests
 
         // Instancia el prefab en una escena de vista previa (no toca la escena abierta), con un ColossusTuning nuevo. Lo
         // usan también las pruebas de la sonda (SurfaceMeterTests).
-        internal static void WithColossus(Action<ColossusBody, BoxCollider[]> test)
+        internal static void WithColossus(Action<ColossusBody, BoxCollider[]> test, float size = 1f)
         {
             var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(PrefabPath);
             Assert.IsNotNull(prefab, PrefabPath);
             Scene preview = EditorSceneManager.NewPreviewScene();
             var tuning = ScriptableObject.CreateInstance<ColossusTuning>();
+            tuning.size = size;
             try
             {
                 var go = (GameObject)PrefabUtility.InstantiatePrefab(prefab, preview);

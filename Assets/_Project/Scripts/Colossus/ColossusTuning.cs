@@ -15,6 +15,14 @@ namespace ANDES.Colossus
                  "en la pose del prefab.")]
         public ColossusPhase startPhase = ColossusPhase.Calm;
 
+        [Header("Tamaño")]
+        [Tooltip("Escala del coloso respecto del prefab: 1 es el greybox de 10 m hasta la cadera. Multiplica las cajas y " +
+                 "los huesos, los puntos débiles y los metros de este asset que miden el cuerpo o su recorrido (cadera " +
+                 "tumbada, agacharse en la Sacudida, circuito y zancada). Los topes de velocidad y aceleración no cambian: " +
+                 "un coloso más grande gira más despacio para cumplirlos. Lo lee al spawnear; para probar otro, sal del " +
+                 "Play. Joel pidió el 28 nov 2026 un coloso más grande.")]
+        [Range(0.5f, 3f)] public float size = 1f;
+
         [Header("Máquina de estados (B3): tumbado")]
         [Tooltip("Altura de la cadera con el coloso tumbado, en metros. De pie está a lo que miden las patas (8,5 m en el " +
                  "prefab); el vientre queda medio metro más abajo. Las pezuñas se quedan bajo las caderas.")]
@@ -207,6 +215,9 @@ namespace ANDES.Colossus
         [Tooltip("Aceleración angular máxima de cada giro, en °/s².")]
         [Min(0.01f)] public float maxAngularAcceleration = 10f;
 
+        /// <summary>Escala del coloso, nunca menor que 0,1 (<see cref="size"/>).</summary>
+        public float Size => Mathf.Max(0.1f, size);
+
         public MotionLimits Limits => new()
         {
             MaxLinearSpeed = maxLinearSpeed,
@@ -218,9 +229,9 @@ namespace ANDES.Colossus
 
         public ColossusCircuitParams CircuitParams => new()
         {
-            StraightLength = straightLength,
-            TurnRadius = turnRadius,
-            TransitionLength = transitionLength,
+            StraightLength = straightLength * Size,
+            TurnRadius = turnRadius * Size,
+            TransitionLength = transitionLength * Size,
             TurnRight = turnRight,
         };
 
@@ -235,7 +246,7 @@ namespace ANDES.Colossus
             SettleSeconds = settleSeconds,
             HipSwing = walkHipSwing,
             KneeBend = walkKneeBend,
-            StrideLength = strideLength,
+            StrideLength = strideLength * Size,
             NeckLower = neckLower,
             HeadLower = headLower,
             NeckNod = restNeckNod,
@@ -248,7 +259,7 @@ namespace ANDES.Colossus
         /// <see cref="ColossusStates.LimitSeconds"/>).</summary>
         public ColossusLieParams LieParams => new()
         {
-            HipHeight = lieHipHeight,
+            HipHeight = lieHipHeight * Size,
             NeckLie = lieNeck,
             HeadLie = lieHead,
             AlertLift = awakenNeckLift,
@@ -268,7 +279,7 @@ namespace ANDES.Colossus
             TelegraphSeconds = shakeTelegraphSeconds,
             ShakeSeconds = shakeSeconds,
             RecoverySeconds = shakeRecoverySeconds,
-            Crouch = shakeCrouch,
+            Crouch = shakeCrouch * Size,
             Tremble = shakeTremble,
             TrembleFrequency = shakeTrembleFrequency,
             Sway = shakeSway,
