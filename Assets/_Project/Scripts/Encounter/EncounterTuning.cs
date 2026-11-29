@@ -75,6 +75,15 @@ namespace ANDES.Encounter
                  "de ida y vuelta al anfitrión.")]
         [Min(0.05f)] public float requestTimeout = 0.5f;
 
+        [Header("Encuentro (S4 · B3, issue #84; GDD 4.4 y 5.1)")]
+        [Tooltip("Metros del centro del cuerpo de un escalador a la cabeza del coloso a los que el coloso despierta, en " +
+                 "Calma (D1: 10 m). F5 sigue despertándolo para depurar.")]
+        [Min(0f)] public float awakenRadius = 10f;
+
+        [Tooltip("Segundos que se ve el resultado (victoria o derrota) antes de la pantalla de fin: los que tarda el coloso " +
+                 "en tumbarse, más o menos.")]
+        [Min(0f)] public float resultSeconds = 6f;
+
         [Header("Presentación local")]
         [Tooltip("Pulsos por segundo en reposo.")]
         [Min(0f)] public float idlePulseHz = 0.6f;

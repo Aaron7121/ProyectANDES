@@ -95,10 +95,15 @@ namespace ANDES.Encounter
         /// <summary>Centro del punto en mundo, con la pose del coloso de este frame.</summary>
         public Vector3 PointPosition(int index)
         {
-            WeakPointDefinition point = tuning.points[index];
-            Transform bone = body.Bone(point.bone);
-            return bone != null ? bone.TransformPoint(point.center) : transform.position;
+            Transform bone = body.Bone(tuning.points[index].bone);
+            return bone != null ? bone.TransformPoint(LocalCenter(index)) : transform.position;
         }
+
+        /// <summary>
+        /// Centro del punto en el espacio local de su hueso, con el tamaño del coloso (<see cref="ColossusBody.Size"/>):
+        /// el asset guarda el del coloso a tamaño 1.
+        /// </summary>
+        public Vector3 LocalCenter(int index) => tuning.points[index].center * (body != null ? body.Size : 1f);
 
         void Awake()
         {
@@ -218,6 +223,20 @@ namespace ANDES.Encounter
         }
 
         /// <summary>
+        /// Solo el anfitrión, al reiniciar el encuentro (S4 · B3, issue #84): apunta el encuentro si estaba en Caos y deja
+        /// los puntos en reposo, sin peticiones ni victoria.
+        /// </summary>
+        public void ServerRestart(double now)
+        {
+            if (!IsServer || host == null) return;
+            if (wasChaos) EndEncounter(now);
+            wasChaos = false;
+            host.Reset();
+            victoryAt.Value = -1.0;
+            for (int i = 0; i < states.Count; i++) states[i] = default;
+        }
+
+        /// <summary>
         /// Solo el anfitrión: el escalador pide cargar el punto, lo mismo que llega por red cuando lo pide su cliente. Las
         /// reglas se comprueban igual. Para las pruebas PlayMode (y futuros bots).
         /// </summary>
@@ -245,7 +264,7 @@ namespace ANDES.Encounter
             bool gripping = climber.TryGetGrip(out Transform frame, out Vector3 localCenter);
             Transform bone = body.Bone(point.bone);
             bool onPart = gripping && bone != null && frame == bone;
-            if (onPart) distance = Vector3.Distance(localCenter, point.center); // huesos sin escala (ADR-017)
+            if (onPart) distance = Vector3.Distance(localCenter, LocalCenter(index)); // huesos sin escala (ADR-017)
 
             ColossusPhase phase = ColossusStates.PhaseAt(body.State, body.SampleTime);
             return WeakPointRules.Check(phase, body.CurrentShake.Stage, climber.IsIncapacitated, gripping, onPart,
@@ -411,7 +430,8 @@ namespace ANDES.Encounter
                                    $"{tuning.points[i].bone}.", this);
                     continue;
                 }
-                visuals[i] = new WeakPointVisual(bone, tuning.points[i], pieceMaterial, ringMaterial, tuning);
+                visuals[i] = new WeakPointVisual(bone, tuning.points[i], LocalCenter(i), pieceMaterial, ringMaterial,
+                    tuning);
             }
         }
 

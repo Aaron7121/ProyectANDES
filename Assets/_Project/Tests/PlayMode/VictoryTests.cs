@@ -108,7 +108,7 @@ namespace ANDES.Tests
             for (int i = 0; i < encounterTuning.PointCount; i++)
             {
                 WeakPointDefinition point = encounterTuning.points[i];
-                var climber = new FakeClimber(100UL + (ulong)i, body.Bone(point.bone), point.center);
+                var climber = new FakeClimber(100UL + (ulong)i, body.Bone(point.bone), weakPoints.LocalCenter(i));
                 climbers.Add(climber);
                 ClimberRegistry.Add(climber);
             }
