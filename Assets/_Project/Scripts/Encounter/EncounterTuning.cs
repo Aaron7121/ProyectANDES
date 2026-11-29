@@ -1,0 +1,115 @@
+using System;
+using ANDES.Colossus;
+using UnityEngine;
+
+namespace ANDES.Encounter
+{
+    /// <summary>Forma de un punto débil: cada uno se distingue por forma, no solo por color (GDD 8).</summary>
+    public enum WeakPointShape : byte
+    {
+        Sphere,
+        Cube,
+        Cylinder,
+    }
+
+    /// <summary>Un punto débil de un coloso: en qué hueso está, dónde y con qué forma (S4 · B1, issue #82).</summary>
+    [Serializable]
+    public struct WeakPointDefinition
+    {
+        [Tooltip("Nombre que se lee en el rótulo y en el registro.")]
+        public string name;
+
+        [Tooltip("Hueso del coloso que lo lleva; hay que estar agarrado a esa parte para activarlo.")]
+        public ColossusBone bone;
+
+        [Tooltip("Centro en el espacio local del hueso (m). Debe quedar sobre la superficie de su Forma.")]
+        public Vector3 center;
+
+        [Tooltip("Forma de la pieza que lo marca.")]
+        public WeakPointShape shape;
+
+        [Tooltip("Diámetro de la pieza (m).")]
+        public float size;
+
+        public WeakPointDefinition(string name, ColossusBone bone, Vector3 center, WeakPointShape shape, float size)
+        {
+            this.name = name;
+            this.bone = bone;
+            this.center = center;
+            this.shape = shape;
+            this.size = size;
+        }
+    }
+
+    /// <summary>
+    /// Ajustes del encuentro de un coloso (S4 · B1, issue #82). Los valores salen del GDD (4.4 y 4.6, D1, issue #81) y son
+    /// iniciales: se ajustan en el playtest. Cuántos puntos hay y dónde es un parámetro de cada coloso, no una regla
+    /// (decidido por Joel el 26 nov 2026). Mismo asset en todas las máquinas.
+    /// </summary>
+    [CreateAssetMenu(fileName = "EncounterTuning", menuName = "ANDES/Encuentro/Encounter Tuning")]
+    public class EncounterTuning : ScriptableObject
+    {
+        [Header("Activar un punto débil (GDD 4.4 y 4.6)")]
+        [Tooltip("Distancia máxima (m) del centro del cuerpo al centro del punto, agarrado a la parte que lo lleva.")]
+        [Min(0f)] public float activationRadius = 1.5f;
+
+        [Tooltip("Segundos que hay que mantener la activación sin que se corte.")]
+        [Min(0.1f)] public float chargeSeconds = 2f;
+
+        [Tooltip("Segundos que un punto sigue activo tras cargarse: la ventana de sincronía. El B2 (issue #83) decide " +
+                 "con ella la victoria y el enganche.")]
+        [Min(0.1f)] public float activeSeconds = 3f;
+
+        [Tooltip("Distancia (m) del escalador local a la que un punto se revela, en cualquier fase.")]
+        [Min(0f)] public float revealRadius = 5f;
+
+        [Tooltip("Segundos que espera el cliente a ver su carga empezar antes de darla por rechazada. Cubre el viaje " +
+                 "de ida y vuelta al anfitrión.")]
+        [Min(0.05f)] public float requestTimeout = 0.5f;
+
+        [Header("Presentación local")]
+        [Tooltip("Pulsos por segundo en reposo.")]
+        [Min(0f)] public float idlePulseHz = 0.6f;
+
+        [Tooltip("Pulsos por segundo mientras alguien lo carga.")]
+        [Min(0f)] public float chargePulseHz = 2.5f;
+
+        [Tooltip("Cuánto crece y encoge al pulsar, en fracción del tamaño.")]
+        [Range(0f, 0.5f)] public float pulseAmplitude = 0.15f;
+
+        [Tooltip("Tamaño del punto activo, en fracción de su tamaño: activo deja de pulsar y crece.")]
+        [Min(1f)] public float activeScale = 1.35f;
+
+        [Tooltip("Grosor del anillo de progreso (m).")]
+        [Min(0.005f)] public float ringWidth = 0.07f;
+
+        [Tooltip("Separación (m) entre el borde del punto y el anillo.")]
+        [Min(0f)] public float ringGap = 0.25f;
+
+        [Tooltip("Segmentos del anillo completo.")]
+        [Range(12, 128)] public int ringSegments = 48;
+
+        public Color idleColor = new(0.85f, 0.85f, 0.8f);
+        public Color chargeColor = new(1f, 0.7f, 0.15f);
+        public Color activeColor = new(0.3f, 0.9f, 1f);
+
+        [Header("Puntos débiles de este coloso")]
+        [Tooltip("Uno por punto, en este orden en red. Valores iniciales: pata, lomo y cabeza (GDD 5.1).")]
+        public WeakPointDefinition[] points = DefaultPoints();
+
+        /// <summary>Cuántos puntos tiene este coloso.</summary>
+        public int PointCount => points?.Length ?? 0;
+
+        /// <summary>
+        /// Los 3 puntos del coloso de prueba (GDD 5.1), sobre las caras de las Formas del prefab, en el espacio de su hueso:
+        /// la cara exterior del segmento bajo de la pata trasera izquierda, a unos 2,25 m del suelo; el costado derecho del
+        /// lomo, 1 m por debajo de su borde (arriba es plano y hay que estar agarrado); y la frente.
+        /// </summary>
+        public static WeakPointDefinition[] DefaultPoints() => new[]
+        {
+            new WeakPointDefinition("Pata", ColossusBone.HindLeftLower, new Vector3(-0.99f, -2f, 0f), WeakPointShape.Cube, 0.8f),
+            new WeakPointDefinition("Lomo", ColossusBone.Spine, new Vector3(3.5f, 1f, 0f), WeakPointShape.Cylinder, 0.8f),
+            new WeakPointDefinition("Cabeza", ColossusBone.Head, new Vector3(0f, 1f, 4.25f), WeakPointShape.Sphere, 0.8f),
+        };
+    }
+}

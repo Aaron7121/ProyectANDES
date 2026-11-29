@@ -1,0 +1,45 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e4c9c06c1ba2428bac7e944d87ce6a58, type: 3}
+  m_Name: EncounterTuning
+  m_EditorClassIdentifier: ANDES.Encounter::ANDES.Encounter.EncounterTuning
+  activationRadius: 1.5
+  chargeSeconds: 2
+  activeSeconds: 3
+  revealRadius: 5
+  requestTimeout: 0.5
+  idlePulseHz: 0.6
+  chargePulseHz: 2.5
+  pulseAmplitude: 0.15
+  activeScale: 1.35
+  ringWidth: 0.07
+  ringGap: 0.25
+  ringSegments: 48
+  idleColor: {r: 0.85, g: 0.85, b: 0.8, a: 1}
+  chargeColor: {r: 1, g: 0.7, b: 0.15, a: 1}
+  activeColor: {r: 0.3, g: 0.9, b: 1, a: 1}
+  points:
+  - name: Pata
+    bone: 10
+    center: {x: -0.99, y: -2, z: 0}
+    shape: 1
+    size: 0.8
+  - name: Lomo
+    bone: 1
+    center: {x: 3.5, y: 1, z: 0}
+    shape: 2
+    size: 0.8
+  - name: Cabeza
+    bone: 4
+    center: {x: 0, y: 1, z: 4.25}
+    shape: 0
+    size: 0.8

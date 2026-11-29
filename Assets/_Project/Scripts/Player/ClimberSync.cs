@@ -1,4 +1,5 @@
 using System;
+using ANDES.Core;
 using Unity.Netcode;
 using UnityEngine;
 
@@ -11,9 +12,11 @@ namespace ANDES.Player
     /// Los demás interpolan en el espacio de esa base y luego pasan a mundo con su propia copia de la superficie, así que
     /// el retraso de red no despega al escalador de algo que se mueve. El aliento va en otra variable, también escrita
     /// solo por el dueño (<see cref="BreathSnapshot"/>).
+    /// <para>Es también lo que otros módulos leen del escalador (<see cref="IClimberView"/>, ADR-021), en
+    /// <c>ClimberSync.View.cs</c>.</para>
     /// </summary>
     [RequireComponent(typeof(ClimberMotor), typeof(CharacterController))]
-    public class ClimberSync : NetworkBehaviour
+    public partial class ClimberSync : NetworkBehaviour
     {
         [SerializeField, Tooltip("Asset ReplicationTuning (Assets/_Project/Tuning): búfer de interpolación de los " +
                                  "compañeros (S2-4, issue #56). Sin asignar, los valores iniciales.")]
@@ -103,11 +106,13 @@ namespace ANDES.Player
         {
             motor = GetComponent<ClimberMotor>();
             body = GetComponent<CharacterController>();
+            AwakeView();
             if (tuning == null) tuning = ScriptableObject.CreateInstance<ReplicationTuning>(); // valores iniciales
         }
 
         public override void OnNetworkSpawn()
         {
+            ClimberRegistry.Add(this);
             if (IsOwner)
             {
                 // El escalador propio de un cliente aparece tras el ajuste inicial de la hora (ConnectionApproved): desde
@@ -122,13 +127,18 @@ namespace ANDES.Player
         public override void OnNetworkDespawn()
         {
             pose.OnValueChanged -= OnPoseChanged;
+            ClimberRegistry.Remove(this);
         }
 
         // Después del motor (Update) y de lo que mueva las superficies.
         void LateUpdate()
         {
             if (!IsSpawned) return;
-            if (IsOwner) Publish();
+            if (IsOwner)
+            {
+                TickActivate();
+                Publish();
+            }
             else Follow();
         }
 

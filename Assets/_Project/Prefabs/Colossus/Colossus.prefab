@@ -1831,6 +1831,7 @@ GameObject:
   - component: {fileID: 6947473101554385563}
   - component: {fileID: 1927395197453121904}
   - component: {fileID: 4719502366120734017}
+  - component: {fileID: 8010243882458397700}
   m_Layer: 0
   m_Name: Colossus
   m_TagString: Untagged
@@ -1935,6 +1936,23 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: e789671b1ef64df5a929e2cdb6fc6c4f, type: 3}
   m_Name: 
   m_EditorClassIdentifier: ANDES.Colossus::ANDES.Colossus.ColossusRumble
+--- !u!114 &8010243882458397700
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5628659951482349553}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4c1315bf4b7b43b2b387b8b158f7cab3, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: ANDES.Encounter::ANDES.Encounter.WeakPoints
+  ShowTopMostFoldoutHeaderGroup: 1
+  tuning: {fileID: 11400000, guid: 8eda3d53cf043924ea9a476642661e6a, type: 2}
+  pieceMaterial: {fileID: 0}
+  ringMaterial: {fileID: 0}
+  logEvents: 1
 --- !u!1 &5777028139557434650
 GameObject:
   m_ObjectHideFlags: 0
