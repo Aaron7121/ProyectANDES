@@ -21,6 +21,7 @@ GameObject:
   - component: {fileID: 2109847840263548500}
   - component: {fileID: 6063885800086903843}
   - component: {fileID: 4417825309162847615}
+  - component: {fileID: 6133459438503097582}
   m_Layer: 0
   m_Name: Climber
   m_TagString: Untagged
@@ -199,6 +200,19 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: d1ce3b24465d21843b81f53caf4f855b, type: 3}
   m_Name: 
   m_EditorClassIdentifier: ANDES.UI::ANDES.UI.LifeIndicator
+  visible: 1
+--- !u!114 &6133459438503097582
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2023663144180931878}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 38aa522f17424c6fb2496f5133bcf9fd, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: ANDES.UI::ANDES.UI.EncounterHud
   visible: 1
 --- !u!114 &2109847840263548500
 MonoBehaviour:
