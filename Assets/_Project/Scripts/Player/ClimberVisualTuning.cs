@@ -16,9 +16,13 @@ namespace ANDES.Player
                  "la misma aceleración.")]
         [Min(0.1f)] public float pendulumLength = 0.9f;
 
-        [Tooltip("Cuánto siente el cuerpo la aceleración del punto de agarre (1 = físico). Sube para exagerar el " +
-                 "balanceo cuando el coloso arranca, frena o se sacude.")]
-        [Min(0f)] public float inertiaScale = 1f;
+        [Tooltip("Cuánto siente el cuerpo la aceleración del punto de agarre (1 = físico). Por encima de 1 exagera el " +
+                 "balanceo cuando el coloso arranca, frena o se sacude, como Wander en Shadow of the Colossus.")]
+        [Min(0f)] public float inertiaScale = 1.5f;
+
+        [Tooltip("Cuánto siente el cuerpo el giro brusco de lo que agarra (aceleración angular; 1 = físico). Es lo que " +
+                 "lo lanza de lado cuando el coloso se ladea o gira. Por encima de 1, exagerado.")]
+        [Min(0f)] public float turnInertiaScale = 1.8f;
 
         [Tooltip("Rigidez (1/s²) con que el cuerpo vuelve a la pose del clip en braced: los pies empujan la pared.")]
         [Min(0f)] public float bracedStiffness = 120f;
@@ -30,19 +34,57 @@ namespace ANDES.Player
         [Min(0f)] public float bracedDamping = 14f;
 
         [Tooltip("Amortiguación (1/s) en free hang. Baja = sigue oscilando un rato tras el empujón.")]
-        [Min(0f)] public float freeHangDamping = 2.5f;
+        [Min(0f)] public float freeHangDamping = 1.8f;
 
         [Tooltip("Grados máximos que el cuerpo se separa de la pared (pies hacia fuera) en braced.")]
-        [Range(0f, 60f)] public float bracedMaxPitch = 12f;
+        [Range(0f, 60f)] public float bracedMaxPitch = 18f;
 
         [Tooltip("Grados máximos de lado a lado en braced.")]
-        [Range(0f, 60f)] public float bracedMaxRoll = 10f;
+        [Range(0f, 60f)] public float bracedMaxRoll = 15f;
 
         [Tooltip("Grados máximos que el cuerpo se separa de la pared en free hang. 90 = colgar recto bajo un techo.")]
         [Range(0f, 120f)] public float freeHangMaxPitch = 100f;
 
         [Tooltip("Grados máximos de lado a lado en free hang.")]
-        [Range(0f, 90f)] public float freeHangMaxRoll = 45f;
+        [Range(0f, 90f)] public float freeHangMaxRoll = 55f;
+
+        [Header("Giro sobre el eje del cuerpo (colgado de las manos)")]
+        [Tooltip("Rigidez (1/s²) con que el cuerpo vuelve a mirar a la pared en braced.")]
+        [Min(0f)] public float bracedTwistStiffness = 90f;
+
+        [Tooltip("Rigidez (1/s²) en free hang. Baja: el cuerpo gira sobre sí mismo y tarda en volver.")]
+        [Min(0f)] public float freeHangTwistStiffness = 10f;
+
+        [Tooltip("Amortiguación (1/s) del giro en braced.")]
+        [Min(0f)] public float bracedTwistDamping = 12f;
+
+        [Tooltip("Amortiguación (1/s) del giro en free hang.")]
+        [Min(0f)] public float freeHangTwistDamping = 2.5f;
+
+        [Tooltip("Grados máximos de giro en braced.")]
+        [Range(0f, 90f)] public float bracedMaxTwist = 15f;
+
+        [Tooltip("Grados máximos de giro en free hang.")]
+        [Range(0f, 120f)] public float freeHangMaxTwist = 60f;
+
+        [Header("Piernas (segundo péndulo, en free hang)")]
+        [Tooltip("Metros de la cadera al centro de masas de las piernas.")]
+        [Min(0.1f)] public float legLength = 0.5f;
+
+        [Tooltip("Rigidez (1/s²) con que las piernas vuelven a la pose del clip, además de la gravedad.")]
+        [Min(0f)] public float legStiffness = 15f;
+
+        [Tooltip("Amortiguación (1/s) de las piernas. Baja = siguen pataleando tras el golpe.")]
+        [Min(0f)] public float legDamping = 3f;
+
+        [Tooltip("Grados máximos hacia delante y atrás de las piernas respecto al cuerpo.")]
+        [Range(0f, 90f)] public float legMaxPitch = 50f;
+
+        [Tooltip("Grados máximos de lado de las piernas respecto al cuerpo.")]
+        [Range(0f, 90f)] public float legMaxRoll = 30f;
+
+        [Tooltip("Peso del balanceo de las piernas (0 a 1); se multiplica por la mezcla de free hang.")]
+        [Range(0f, 1f)] public float legWeight = 1f;
 
         [Tooltip("Segundos de suavizado de la aceleración del punto de agarre. Quita el temblor de derivar dos veces " +
                  "frame a frame.")]
@@ -50,6 +92,9 @@ namespace ANDES.Player
 
         [Tooltip("Tope de la aceleración que se le pasa al péndulo (m/s²), para que un tirón suelto no lo dispare.")]
         [Min(0f)] public float maxAcceleration = 60f;
+
+        [Tooltip("Tope de la aceleración angular que se le pasa al péndulo (rad/s²).")]
+        [Min(0f)] public float maxAngularAcceleration = 40f;
 
         [Tooltip("Segundos en que el balanceo vuelve a cero al dejar de escalar.")]
         [Min(0.01f)] public float releaseSeconds = 0.2f;
@@ -63,8 +108,13 @@ namespace ANDES.Player
         [Tooltip("Segundos de suavizado del pivote (punto medio de las manos del clip).")]
         [Min(0f)] public float pivotSmoothingSeconds = 0.1f;
 
+        [Tooltip("En free hang, el cuerpo se desplaza para que las manos del clip de colgar queden donde estaban las " +
+                 "del clip de braced (0 a 1). Así las manos no se mueven del agarre al cambiar de clip.")]
+        [Range(0f, 1f)] public float freeHangHandAnchor = 1f;
+
         [Header("Braced ↔ free hang")]
-        [Tooltip("Aceleración del punto de agarre (m/s²) a partir de la cual los pies se sueltan (free hang).")]
+        [Tooltip("Aceleración del punto de agarre (m/s²) a partir de la cual los pies se sueltan (free hang). El giro " +
+                 "cuenta como su aceleración angular por el largo del péndulo.")]
         [Min(0f)] public float freeHangEnterAcceleration = 10f;
 
         [Tooltip("Aceleración (m/s²) por debajo de la cual empieza a contar la vuelta a braced. Menor que la de " +
@@ -76,6 +126,10 @@ namespace ANDES.Player
 
         [Tooltip("Segundos de la mezcla entre braced y free hang.")]
         [Min(0.01f)] public float freeHangBlendSeconds = 0.25f;
+
+        [Tooltip("En plena Sacudida del coloso los pies se sueltan y el cuerpo cuelga de las manos (como Wander). " +
+                 "Es lo que se ve mientras no se puede trepar.")]
+        public bool freeHangWhileShaking = true;
 
         [Tooltip("Producto de la normal de la superficie con la vertical por debajo del cual es un techo y se cuelga en " +
                  "free hang (−0,3 en la clasificación del ADR-009, a validar).")]
@@ -111,6 +165,7 @@ namespace ANDES.Player
         {
             Length = pendulumLength,
             Inertia = inertiaScale,
+            TurnInertia = turnInertiaScale,
             BracedStiffness = bracedStiffness,
             FreeHangStiffness = freeHangStiffness,
             BracedDamping = bracedDamping,
@@ -119,6 +174,34 @@ namespace ANDES.Player
             BracedMaxRoll = bracedMaxRoll * Mathf.Deg2Rad,
             FreeHangMaxPitch = freeHangMaxPitch * Mathf.Deg2Rad,
             FreeHangMaxRoll = freeHangMaxRoll * Mathf.Deg2Rad,
+            BracedTwistStiffness = bracedTwistStiffness,
+            FreeHangTwistStiffness = freeHangTwistStiffness,
+            BracedTwistDamping = bracedTwistDamping,
+            FreeHangTwistDamping = freeHangTwistDamping,
+            BracedMaxTwist = bracedMaxTwist * Mathf.Deg2Rad,
+            FreeHangMaxTwist = freeHangMaxTwist * Mathf.Deg2Rad,
+            Wall = true,
+            MaxStep = maxStep,
+        };
+
+        /// <summary>
+        /// Los números del péndulo de las piernas: sin pared ni giro propio, siempre con gravedad (se pasa free hang 1).
+        /// Siente la aceleración de la cadera y el giro del cuerpo, así que el cuerpo y las piernas hacen un doble péndulo.
+        /// </summary>
+        public ClimberSwingSettings Legs => new()
+        {
+            Length = legLength,
+            Inertia = inertiaScale,
+            TurnInertia = turnInertiaScale,
+            BracedStiffness = legStiffness,
+            FreeHangStiffness = legStiffness,
+            BracedDamping = legDamping,
+            FreeHangDamping = legDamping,
+            BracedMaxPitch = legMaxPitch * Mathf.Deg2Rad,
+            BracedMaxRoll = legMaxRoll * Mathf.Deg2Rad,
+            FreeHangMaxPitch = legMaxPitch * Mathf.Deg2Rad,
+            FreeHangMaxRoll = legMaxRoll * Mathf.Deg2Rad,
+            Wall = false,
             MaxStep = maxStep,
         };
 

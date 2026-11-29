@@ -7,18 +7,21 @@ namespace ANDES.Tests
     /// <summary>
     /// AR1.3 (issue #58; ADR-009, capa 3): la parte pura de la capa procedural de <see cref="ClimberVisual"/>. El giro
     /// del balanceo lleva la dirección de reposo a la del cuerpo; en braced la inercia separa los pies de la pared sin
-    /// meterlos en ella y el resorte los devuelve; en free hang la gravedad cuelga el cuerpo bajo un techo; braced ↔ free
-    /// hang entra con la aceleración, se sostiene y sale; la aceleración del punto de agarre sale de tres poses de la
-    /// base; y la mano se lleva a la superficie por la normal. Los números se calculan a mano.
+    /// meterlos en ella y el resorte los devuelve; en free hang la gravedad cuelga el cuerpo bajo un techo; el giro
+    /// brusco de lo que agarra lanza el cuerpo al revés (de lado y sobre sí mismo); sin pared (las piernas) el péndulo
+    /// va a los dos lados; braced ↔ free hang entra con la aceleración, se sostiene y sale; la aceleración del punto de
+    /// agarre y la angular salen de tres poses de la base; y la mano se lleva a la superficie por la normal. Los números
+    /// se calculan a mano.
     /// </summary>
     public class ClimberSwingTests
     {
         const float Gravity = 20f;
 
-        static ClimberSwingSettings Settings(float freeHangStiffness = 4f) => new()
+        static ClimberSwingSettings Settings(float freeHangStiffness = 4f, bool wall = true) => new()
         {
             Length = 0.9f,
             Inertia = 1f,
+            TurnInertia = 1f,
             BracedStiffness = 120f,
             FreeHangStiffness = freeHangStiffness,
             BracedDamping = 14f,
@@ -27,6 +30,13 @@ namespace ANDES.Tests
             BracedMaxRoll = 10f * Mathf.Deg2Rad,
             FreeHangMaxPitch = 100f * Mathf.Deg2Rad,
             FreeHangMaxRoll = 45f * Mathf.Deg2Rad,
+            BracedTwistStiffness = 90f,
+            FreeHangTwistStiffness = 10f,
+            BracedTwistDamping = 12f,
+            FreeHangTwistDamping = 2.5f,
+            BracedMaxTwist = 15f * Mathf.Deg2Rad,
+            FreeHangMaxTwist = 60f * Mathf.Deg2Rad,
+            Wall = wall,
             MaxStep = 1f / 120f,
         };
 
@@ -39,10 +49,15 @@ namespace ANDES.Tests
         };
 
         static ClimberSwingState Run(ClimberSwingState state, Vector3 gravity, Vector3 acceleration, float freeHang,
-                                     in ClimberSwingSettings settings, float seconds, float dt = 1f / 60f)
+                                     in ClimberSwingSettings settings, float seconds, float dt = 1f / 60f) =>
+            Run(state, gravity, acceleration, Vector3.zero, freeHang, settings, seconds, dt);
+
+        static ClimberSwingState Run(ClimberSwingState state, Vector3 gravity, Vector3 acceleration, Vector3 angular,
+                                     float freeHang, in ClimberSwingSettings settings, float seconds,
+                                     float dt = 1f / 60f)
         {
             for (float t = 0f; t < seconds; t += dt)
-                state = ClimberSwingMath.Step(state, gravity, acceleration, freeHang, settings, dt);
+                state = ClimberSwingMath.Step(state, gravity, acceleration, angular, freeHang, settings, dt);
             return state;
         }
 
@@ -54,13 +69,15 @@ namespace ANDES.Tests
 
         // Giro
 
-        [TestCase(0f, 0f)]
-        [TestCase(0.4f, 0f)]
-        [TestCase(0f, -0.7f)]
-        [TestCase(1.2f, 0.5f)]
-        public void ElGiroLlevaElReposoALaDireccionDelCuerpo(float pitch, float roll)
+        [TestCase(0f, 0f, 0f)]
+        [TestCase(0.4f, 0f, 0f)]
+        [TestCase(0f, -0.7f, 0f)]
+        [TestCase(1.2f, 0.5f, 0f)]
+        [TestCase(0.3f, -0.2f, 0.8f)]
+        public void ElGiroLlevaElReposoALaDireccionDelCuerpo(float pitch, float roll, float twist)
         {
-            var state = new ClimberSwingState { Pitch = pitch, Roll = roll };
+            // El giro sobre el eje largo no cambia hacia dónde cuelga el cuerpo.
+            var state = new ClimberSwingState { Pitch = pitch, Roll = roll, Twist = twist };
             AreEqual(ClimberSwingMath.Body(pitch, roll), ClimberSwingMath.Rotation(state) * ClimberSwingMath.RestBody);
         }
 
@@ -127,6 +144,47 @@ namespace ANDES.Tests
             state = Run(state, Vector3.down * Gravity, Vector3.zero, 0f, Settings(), 2f);
             Assert.That(state.Pitch, Is.EqualTo(0f).Within(1e-3f));
             Assert.That(state.Roll, Is.EqualTo(0f).Within(1e-3f));
+        }
+
+        // Giro brusco de lo que agarra
+
+        [Test]
+        public void SiLaEstructuraSeLadea_ElCuerpoSeVaAlOtroLado()
+        {
+            // Aceleración angular de 2 rad/s² alrededor de Z (se ladea): el cuerpo gira al revés, -2/120 en braced.
+            ClimberSwingState state = Run(ClimberSwingState.Rest, Vector3.down * Gravity, Vector3.zero,
+                                          new Vector3(0f, 0f, 2f), 0f, Settings(), 2f);
+            Assert.That(state.Roll, Is.EqualTo(-2f / 120f).Within(0.002f));
+        }
+
+        [Test]
+        public void SiLaEstructuraGira_ElCuerpoGiraSobreSiMismoAlReves()
+        {
+            // 5 rad/s² alrededor de Y en free hang: -5/10 = -0,5 rad, dentro del tope de 60°.
+            ClimberSwingState state = Run(ClimberSwingState.Rest, Vector3.down * Gravity, Vector3.zero,
+                                          new Vector3(0f, 5f, 0f), 1f, Settings(), 10f);
+            Assert.That(state.Twist, Is.EqualTo(-0.5f).Within(0.01f));
+        }
+
+        [Test]
+        public void ElGiroSeExageraConLaInerciaDelGiro()
+        {
+            ClimberSwingSettings normal = Settings(), exaggerated = Settings();
+            exaggerated.TurnInertia = 2f;
+            var turn = new Vector3(0f, 0f, 2f);
+            ClimberSwingState a = Run(ClimberSwingState.Rest, Vector3.down * Gravity, Vector3.zero, turn, 0f, normal, 2f);
+            ClimberSwingState b = Run(ClimberSwingState.Rest, Vector3.down * Gravity, Vector3.zero, turn, 0f,
+                                      exaggerated, 2f);
+            Assert.That(b.Roll, Is.EqualTo(2f * a.Roll).Within(0.001f));
+        }
+
+        [Test]
+        public void SinPared_ElPenduloVaALosDosLados()
+        {
+            // Las piernas: el agarre acelera alejándose (-Z) y las piernas se van hacia la pared (Pitch negativo).
+            ClimberSwingState state = Run(ClimberSwingState.Rest, Vector3.down * Gravity, new Vector3(0f, 0f, -5f), 0f,
+                                          Settings(wall: false), 2f);
+            Assert.That(state.Pitch, Is.EqualTo(-0.0462f).Within(0.002f));
         }
 
         // Free hang
@@ -250,6 +308,25 @@ namespace ANDES.Tests
             Vector3 point = At(2).MultiplyPoint3x4(local);
             Assert.That(a.magnitude, Is.EqualTo(6f).Within(0.06f));
             Assert.That(Vector3.Dot(a.normalized, -point.normalized), Is.GreaterThan(0.99f));
+        }
+
+        [Test]
+        public void LaVelocidadAngularSaleDelGiroEntreDosOrientaciones()
+        {
+            Quaternion from = Quaternion.Euler(10f, 20f, 0f);
+            Quaternion to = Quaternion.AngleAxis(6f, Vector3.forward) * from;
+            Vector3 omega = ClimberSwingMath.AngularVelocity(from, to, 0.1f);
+            AreEqual(new Vector3(0f, 0f, 6f * Mathf.Deg2Rad / 0.1f), omega, 1e-3f);
+        }
+
+        [Test]
+        public void LaBaseQueEmpiezaAGirar_DaSuAceleracionAngular()
+        {
+            // Quieta, luego 1 rad/s alrededor de X: (1 - 0) / 0,1 = 10 rad/s².
+            Quaternion older = Quaternion.identity, previous = Quaternion.identity;
+            Quaternion current = Quaternion.AngleAxis(0.1f * Mathf.Rad2Deg, Vector3.right);
+            AreEqual(new Vector3(10f, 0f, 0f),
+                     ClimberSwingMath.AngularAcceleration(current, previous, older, 0.1f, 0.1f), 1e-2f);
         }
 
         // IK
