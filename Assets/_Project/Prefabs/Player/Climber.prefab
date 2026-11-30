@@ -214,6 +214,8 @@ MonoBehaviour:
   m_EditorClassIdentifier: ANDES.Player::ANDES.Player.ClimberVisual
   visual: {fileID: 3835414283687838213}
   tuning: {fileID: 11400000, guid: 56f3d5dc8f444654e96f19896d5e3cb9, type: 2}
+  proceduralTuning: {fileID: 11400000, guid: dacab9c67c8741cc829dd68c9126d958, type: 2}
+  animator: {fileID: 0}
 --- !u!114 &6063885800086903843
 MonoBehaviour:
   m_ObjectHideFlags: 0

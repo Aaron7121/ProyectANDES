@@ -1,0 +1,65 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 52b29bab40f441c3b43afbb82d3e2433, type: 3}
+  m_Name: ClimberVisualTuning
+  m_EditorClassIdentifier: ANDES.Player::ANDES.Player.ClimberVisualTuning
+  pendulumLength: 0.9
+  inertiaScale: 1.5
+  turnInertiaScale: 1.8
+  bracedStiffness: 120
+  freeHangStiffness: 4
+  bracedDamping: 14
+  freeHangDamping: 1.8
+  bracedMaxPitch: 18
+  bracedMaxRoll: 15
+  freeHangMaxPitch: 100
+  freeHangMaxRoll: 55
+  bracedTwistStiffness: 90
+  freeHangTwistStiffness: 10
+  bracedTwistDamping: 12
+  freeHangTwistDamping: 2.5
+  bracedMaxTwist: 15
+  freeHangMaxTwist: 60
+  legLength: 0.5
+  legStiffness: 15
+  legDamping: 3
+  legMaxPitch: 50
+  legMaxRoll: 30
+  legWeight: 1
+  accelerationSmoothingSeconds: 0.05
+  maxAcceleration: 60
+  maxAngularAcceleration: 40
+  releaseSeconds: 0.2
+  maxStep: 0.008333334
+  fallbackPivotHeight: 1.6
+  pivotSmoothingSeconds: 0.1
+  freeHangHandAnchor: 1
+  hangMoveSpeed: 0.15
+  hangSpeedSmoothingSeconds: 0.15
+  hangStillSeconds: 2
+  hangPoseBlendInSeconds: 0.3
+  hangPoseBlendOutSeconds: 0.12
+  hangOnlyWithFeetFree: 1
+  freeHangEnterAcceleration: 10
+  freeHangExitAcceleration: 5
+  freeHangHoldSeconds: 0.6
+  freeHangBlendSeconds: 0.25
+  freeHangWhileShaking: 1
+  ceilingDot: -0.3
+  probeBack: 0.3
+  probeReach: 0.5
+  handSurfaceOffset: 0.04
+  footSurfaceOffset: 0.06
+  maxCorrection: 0.35
+  ikBlendSeconds: 0.12
+  handWeight: 1
+  footWeight: 1
