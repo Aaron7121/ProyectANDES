@@ -59,6 +59,33 @@ namespace ANDES.Player
         public float Blend;
     }
 
+    /// <summary>
+    /// Qué clip se ve con los pies sueltos: el de escalar (0) o el de colgar (1). Se cuelga solo tras estar quieto un
+    /// rato corto; moviéndose, o recién parado, sigue la escalada con el balanceo procedural encima.
+    /// </summary>
+    public struct ClimberHangPoseState
+    {
+        /// <summary>Segundos seguidos quieto (por debajo de <see cref="ClimberHangPoseSettings.MoveSpeed"/>).</summary>
+        public float StillTime;
+
+        /// <summary>Peso del clip de colgar, de 0 a 1 (el float FreeHang del controlador).</summary>
+        public float Weight;
+    }
+
+    /// <summary>Los números de <see cref="ClimberSwingMath.StepHangPose"/> (salen de
+    /// <see cref="ClimberVisualTuning.HangPose"/>).</summary>
+    public struct ClimberHangPoseSettings
+    {
+        /// <summary>m/s por debajo de los cuales cuenta como quieto.</summary>
+        public float MoveSpeed;
+
+        /// <summary>Segundos quieto antes de pasar al clip de colgar.</summary>
+        public float StillSeconds;
+
+        /// <summary>Segundos de la mezcla entre escalar y colgar, en los dos sentidos.</summary>
+        public float BlendSeconds;
+    }
+
     /// <summary>Los números del paso entre braced y free hang (salen de <see cref="ClimberVisualTuning.Hang"/>).</summary>
     public struct ClimberHangSettings
     {
@@ -202,14 +229,21 @@ namespace ANDES.Player
         }
 
         /// <summary>
-        /// Cuánto de los brazos y el torso toma el clip de colgar (0 = el de escalar). Colgado y quieto, colgar; en
-        /// cuanto trepa a <paramref name="moveSpeed"/> m/s o más, los brazos vuelven al clip de escalar mano sobre mano
-        /// mientras las piernas siguen colgando (capa LegsHang del controlador). Así no flota al moverse en free hang.
+        /// Avanza el clip que se ve con los pies sueltos. Con <paramref name="freeHang"/> (la mezcla de free hang) y
+        /// quieto al menos <see cref="ClimberHangPoseSettings.StillSeconds"/>, va al clip de colgar; en cuanto se mueve
+        /// (<paramref name="speed"/> m/s respecto a la base) o apoya los pies, vuelve al de escalar. Los dos cambios
+        /// mezclan en <see cref="ClimberHangPoseSettings.BlendSeconds"/>.
         /// </summary>
-        public static float HangArms(float freeHang, float speed, float moveSpeed)
+        public static ClimberHangPoseState StepHangPose(ClimberHangPoseState state, float freeHang, float speed,
+                                                        in ClimberHangPoseSettings settings, float deltaTime)
         {
-            float moving = moveSpeed > 0f ? Mathf.Clamp01(speed / moveSpeed) : 1f;
-            return Mathf.Clamp01(freeHang) * (1f - moving);
+            if (deltaTime <= 0f) return state;
+            bool still = speed < settings.MoveSpeed;
+            state.StillTime = still ? state.StillTime + deltaTime : 0f;
+            float target = still && state.StillTime >= settings.StillSeconds ? Mathf.Clamp01(freeHang) : 0f;
+            state.Weight = Mathf.MoveTowards(state.Weight, target,
+                                             deltaTime / Mathf.Max(0.001f, settings.BlendSeconds));
+            return state;
         }
 
         /// <summary>

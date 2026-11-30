@@ -18,11 +18,11 @@ namespace ANDES.Player
     /// la pared, de lado a lado y girar sobre sí mismo. Ver <see cref="ClimberSwingMath"/>.</item>
     /// <item>Braced ↔ free hang: los pies se sueltan si no tienen pared delante, bajo un techo, en plena Sacudida o si
     /// el agarre acelera o gira más de un umbral; en free hang el cuerpo también cuelga por la gravedad y las piernas
-    /// son un segundo péndulo (doble péndulo, como Wander). Las piernas toman el clip de colgar por la capa
-    /// <c>LegsHang</c> del controlador (máscara de piernas, peso = la mezcla). Brazos y torso toman el de colgar solo
-    /// colgado y quieto (float <c>FreeHang</c>, <see cref="ClimberSwingMath.HangArms"/>); si trepa, siguen con el de
-    /// escalar, así que se mueve mano sobre mano con las piernas sueltas y no flota. Con los brazos del clip de colgar,
-    /// el cuerpo se desplaza para que las manos queden donde estaban.</item>
+    /// son un segundo péndulo (doble péndulo, como Wander).</item>
+    /// <item>Clip de colgar: con los pies sueltos y moviéndose se ve el clip de escalar entero, con el balanceo encima;
+    /// solo tras estar quieto un rato corto pasa a Hanging Idle (float <c>FreeHang</c> del controlador,
+    /// <see cref="ClimberSwingMath.StepHangPose"/>), y en cuanto se mueve vuelve a escalar. Con el clip de colgar, el
+    /// cuerpo se desplaza para que las manos queden donde estaban.</item>
     /// <item>IK de manos y pies con Animation Rigging (<see cref="ClimberLimbRig"/>): las manos se quedan en su agarre
     /// de la pose sin balanceo, así que los brazos absorben el balanceo; los pies, en braced, se llevan a la pared.
     /// </item>
@@ -82,7 +82,7 @@ namespace ANDES.Player
         bool hasGrip;
         Vector3 gripLocal;  // el mismo punto con el clip de braced: donde se quedan las manos en free hang
         float climbSpeed;   // m/s respecto a la base, suavizada
-        float hangArms;     // 0 = brazos del clip de escalar, 1 = del de colgar (float FreeHang del controlador)
+        ClimberHangPoseState hangPose; // clip de escalar (0) o de colgar (1): el float FreeHang del controlador
 
         // Las tres últimas poses de la base, para la aceleración del punto de agarre y la angular.
         Transform historyFrame;
@@ -104,7 +104,6 @@ namespace ANDES.Player
         // IK.
         ClimberLimbRig rig;
         bool hasFreeHangParameter;
-        int legsLayer = -1;
         Transform collidersFrame;
         readonly List<Collider> baseColliders = new();
         readonly List<Collider> scratch = new();
@@ -147,7 +146,6 @@ namespace ANDES.Player
             foreach (AnimatorControllerParameter parameter in animator.parameters)
                 if (parameter.nameHash == FreeHangId && parameter.type == AnimatorControllerParameterType.Float)
                     hasFreeHangParameter = true;
-            if (animator.runtimeAnimatorController != null) legsLayer = animator.GetLayerIndex("LegsHang");
         }
 
         void OnDisable()
@@ -225,19 +223,18 @@ namespace ANDES.Player
             bool climbing = state == ClimberState.Climb && frame != null;
             if (teleported) ResetProcedural();
 
-            // Brazos: en free hang, del clip de colgar si está quieto y del de escalar si trepa (no flota).
+            // Clip: con los pies sueltos, el de colgar solo tras un rato quieto; moviéndose, el de escalar.
             if (dt > 0f)
             {
                 float keepSpeed = t.hangSpeedSmoothingSeconds > 0f ? Mathf.Exp(-dt / t.hangSpeedSmoothingSeconds) : 0f;
                 climbSpeed = measuredSpeed + (climbSpeed - measuredSpeed) * keepSpeed;
-                float arms = ClimberSwingMath.HangArms(hang.Blend, climbing ? climbSpeed : 0f, t.hangMoveSpeed);
-                hangArms = Mathf.MoveTowards(hangArms, arms, dt / Mathf.Max(0.001f, t.hangArmsBlendSeconds));
+                hangPose = ClimberSwingMath.StepHangPose(hangPose, climbing ? hang.Blend : 0f, climbSpeed, t.HangPose,
+                                                         dt);
             }
 
-            // Pivote: las manos del clip. Con los brazos del clip de colgar, el cuerpo se desplaza para dejarlas donde
-            // estaban en braced.
+            // Pivote: las manos del clip. Con el clip de colgar, el cuerpo se desplaza para dejarlas donde estaban.
             Vector3 pivot = MeasurePivot(t, climbing, dt);
-            Vector3 anchor = hasGrip ? (gripLocal - pivot) * (hangArms * t.freeHangHandAnchor) : Vector3.zero;
+            Vector3 anchor = hasGrip ? (gripLocal - pivot) * (hangPose.Weight * t.freeHangHandAnchor) : Vector3.zero;
             position += rotation * anchor;
             pivot += anchor;
             Vector3 pivotWorld = position + rotation * pivot;
@@ -277,8 +274,8 @@ namespace ANDES.Player
         // -------------------------------------------------------------------------------------------------------------
         // Péndulo y braced ↔ free hang
 
-        // Punto medio de las manos del clip en el espacio de Visual (no depende de dónde esté Visual). En braced se
-        // guarda como agarre de referencia.
+        // Punto medio de las manos del clip en el espacio de Visual (no depende de dónde esté Visual). Mientras se ve
+        // el clip de escalar se guarda como agarre de referencia: ahí se quedan las manos con el de colgar.
         Vector3 MeasurePivot(ClimberVisualTuning t, bool climbing, float dt)
         {
             if (rig == null) return new Vector3(0f, t.fallbackPivotHeight, 0f);
@@ -290,7 +287,7 @@ namespace ANDES.Player
             hasPivot = true;
 
             if (!climbing) hasGrip = false;
-            else if (hang.Blend < 0.05f)
+            else if (hangPose.Weight < 0.05f)
             {
                 gripLocal = hasGrip ? pivotLocal + (gripLocal - pivotLocal) * keep : pivotLocal;
                 hasGrip = true;
@@ -378,17 +375,16 @@ namespace ANDES.Player
             hasGrip = false;
             feetOnWall = true;
             climbSpeed = 0f;
-            hangArms = 0f;
+            hangPose = default;
             rig?.Relax();
             ApplyAnimator();
         }
 
-        // Brazos (float FreeHang del árbol ClimbOrHang) y piernas (capa LegsHang) del clip de colgar.
+        // Clip de escalar o de colgar: float FreeHang del árbol ClimbOrHang.
         void ApplyAnimator()
         {
-            if (animator == null || !animator.isActiveAndEnabled) return;
-            if (hasFreeHangParameter) animator.SetFloat(FreeHangId, hangArms);
-            if (legsLayer >= 0) animator.SetLayerWeight(legsLayer, hang.Blend * Procedural.legsLayerWeight);
+            if (hasFreeHangParameter && animator != null && animator.isActiveAndEnabled)
+                animator.SetFloat(FreeHangId, hangPose.Weight);
         }
 
         // -------------------------------------------------------------------------------------------------------------

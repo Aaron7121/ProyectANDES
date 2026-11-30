@@ -9,7 +9,8 @@ namespace ANDES.Tests
     /// del balanceo lleva la dirección de reposo a la del cuerpo; en braced la inercia separa los pies de la pared sin
     /// meterlos en ella y el resorte los devuelve; en free hang la gravedad cuelga el cuerpo bajo un techo; el giro
     /// brusco de lo que agarra lanza el cuerpo al revés (de lado y sobre sí mismo); sin pared (las piernas) el péndulo
-    /// va a los dos lados; braced ↔ free hang entra con la aceleración, se sostiene y sale; la aceleración del punto de
+    /// va a los dos lados; braced ↔ free hang entra con la aceleración, se sostiene y sale; el clip de colgar solo
+    /// aparece quieto un rato con los pies sueltos; la aceleración del punto de
     /// agarre y la angular salen de tres poses de la base; y la mano se lleva a la superficie por la normal. Los números
     /// se calculan a mano.
     /// </summary>
@@ -274,27 +275,67 @@ namespace ANDES.Tests
             Assert.That(state.Blend, Is.EqualTo(0.6f).Within(1e-5f));
         }
 
-        // Free hang en movimiento: brazos del clip de escalar, piernas colgando
+        // Clip de colgar: solo quieto un rato con los pies sueltos
 
-        [Test]
-        public void ColgadoYQuieto_BrazosDelClipDeColgar()
+        static readonly ClimberHangPoseSettings Pose = new()
         {
-            Assert.That(ClimberSwingMath.HangArms(1f, 0f, 0.25f), Is.EqualTo(1f));
+            MoveSpeed = 0.15f,
+            StillSeconds = 0.35f,
+            BlendSeconds = 0.3f,
+        };
+
+        static ClimberHangPoseState RunPose(ClimberHangPoseState state, float freeHang, float speed, int frames,
+                                            float dt = 0.1f)
+        {
+            for (int i = 0; i < frames; i++) state = ClimberSwingMath.StepHangPose(state, freeHang, speed, Pose, dt);
+            return state;
         }
 
         [Test]
-        public void ColgadoYTrepando_BrazosDelClipDeEscalar()
+        public void ConLosPiesSueltosYMoviendose_SigueLaEscalada()
         {
-            Assert.That(ClimberSwingMath.HangArms(1f, 0.5f, 0.25f), Is.EqualTo(0f));
-            // A media velocidad, mitad y mitad; y con la mezcla de free hang a medias, la mitad de eso.
-            Assert.That(ClimberSwingMath.HangArms(1f, 0.125f, 0.25f), Is.EqualTo(0.5f).Within(1e-5f));
-            Assert.That(ClimberSwingMath.HangArms(0.5f, 0.125f, 0.25f), Is.EqualTo(0.25f).Within(1e-5f));
+            ClimberHangPoseState state = RunPose(default, 1f, 0.5f, 20);
+            Assert.That(state.Weight, Is.EqualTo(0f));
         }
 
         [Test]
-        public void EnBraced_NuncaBrazosDelClipDeColgar()
+        public void AlPararse_EsperaAntesDeColgar()
         {
-            Assert.That(ClimberSwingMath.HangArms(0f, 0f, 0.25f), Is.EqualTo(0f));
+            // 0,3 s quieto: aún no llega a 0,35 s, sigue la escalada.
+            ClimberHangPoseState state = RunPose(default, 1f, 0f, 3);
+            Assert.That(state.Weight, Is.EqualTo(0f));
+            // En el cuarto frame pasa de 0,35 s y empieza la mezcla: 0,1 / 0,3 por frame.
+            state = RunPose(state, 1f, 0f, 1);
+            Assert.That(state.Weight, Is.EqualTo(1f / 3f).Within(1e-4f));
+            state = RunPose(state, 1f, 0f, 2);
+            Assert.That(state.Weight, Is.EqualTo(1f).Within(1e-4f));
+        }
+
+        [Test]
+        public void AlVolverAMoverse_VuelveALaEscaladaSinEsperar()
+        {
+            ClimberHangPoseState state = RunPose(default, 1f, 0f, 10);
+            Assume.That(state.Weight, Is.EqualTo(1f));
+            state = RunPose(state, 1f, 0.5f, 1);
+            Assert.That(state.StillTime, Is.EqualTo(0f));
+            Assert.That(state.Weight, Is.EqualTo(2f / 3f).Within(1e-4f));
+        }
+
+        [Test]
+        public void QuietoPeroConLosPiesApoyados_NoCuelga()
+        {
+            ClimberHangPoseState state = RunPose(default, 0f, 0f, 20);
+            Assert.That(state.Weight, Is.EqualTo(0f));
+        }
+
+        [Test]
+        public void UnParonCorto_NoLlegaAColgar()
+        {
+            // Quieto 0,3 s, se mueve un frame y vuelve a pararse: el tiempo quieto empieza de nuevo.
+            ClimberHangPoseState state = RunPose(default, 1f, 0f, 3);
+            state = RunPose(state, 1f, 0.5f, 1);
+            state = RunPose(state, 1f, 0f, 3);
+            Assert.That(state.Weight, Is.EqualTo(0f));
         }
 
         // Aceleración del punto de agarre

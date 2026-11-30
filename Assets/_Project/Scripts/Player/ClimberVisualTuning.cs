@@ -112,19 +112,19 @@ namespace ANDES.Player
                  "del clip de braced (0 a 1). Así las manos no se mueven del agarre al cambiar de clip.")]
         [Range(0f, 1f)] public float freeHangHandAnchor = 1f;
 
-        [Header("Free hang en movimiento")]
-        [Tooltip("m/s de trepar a partir de los cuales, en free hang, brazos y torso usan del todo el clip de escalar " +
-                 "(mano sobre mano) en vez del de colgar. Las piernas siguen colgando.")]
-        [Min(0.01f)] public float hangMoveSpeed = 0.25f;
+        [Header("Clip de colgar (pies sueltos y quieto)")]
+        [Tooltip("m/s respecto a la base por debajo de los cuales el escalador cuenta como quieto.")]
+        [Min(0.01f)] public float hangMoveSpeed = 0.15f;
 
-        [Tooltip("Segundos de suavizado de la velocidad de trepar que decide los brazos.")]
+        [Tooltip("Segundos de suavizado de esa velocidad (quita el temblor de medirla frame a frame).")]
         [Min(0f)] public float hangSpeedSmoothingSeconds = 0.15f;
 
-        [Tooltip("Segundos en que los brazos pasan del clip de colgar al de escalar y al revés.")]
-        [Min(0.01f)] public float hangArmsBlendSeconds = 0.2f;
+        [Tooltip("Segundos quieto con los pies sueltos antes de pasar al clip de colgar. Antes, y moviéndose, se ve el " +
+                 "clip de escalar con el balanceo encima.")]
+        [Min(0f)] public float hangStillSeconds = 0.4f;
 
-        [Tooltip("Peso de la capa LegsHang del controlador (piernas del clip de colgar) en free hang (0 a 1).")]
-        [Range(0f, 1f)] public float legsLayerWeight = 1f;
+        [Tooltip("Segundos de la mezcla entre el clip de escalar y el de colgar, en los dos sentidos.")]
+        [Min(0.01f)] public float hangPoseBlendSeconds = 0.3f;
 
         [Header("Braced ↔ free hang")]
         [Tooltip("Aceleración del punto de agarre (m/s²) a partir de la cual los pies se sueltan (free hang). El giro " +
@@ -217,6 +217,14 @@ namespace ANDES.Player
             FreeHangMaxRoll = legMaxRoll * Mathf.Deg2Rad,
             Wall = false,
             MaxStep = maxStep,
+        };
+
+        /// <summary>Los números del clip de colgar, para <see cref="ClimberSwingMath.StepHangPose"/>.</summary>
+        public ClimberHangPoseSettings HangPose => new()
+        {
+            MoveSpeed = hangMoveSpeed,
+            StillSeconds = hangStillSeconds,
+            BlendSeconds = hangPoseBlendSeconds,
         };
 
         /// <summary>Los números del paso entre braced y free hang, para <see cref="ClimberSwingMath.StepHang"/>.</summary>
