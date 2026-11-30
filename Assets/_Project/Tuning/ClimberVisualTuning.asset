@@ -46,7 +46,9 @@ MonoBehaviour:
   hangMoveSpeed: 0.15
   hangSpeedSmoothingSeconds: 0.15
   hangStillSeconds: 0.4
-  hangPoseBlendSeconds: 0.3
+  hangPoseBlendInSeconds: 0.3
+  hangPoseBlendOutSeconds: 0.12
+  hangOnlyWithFeetFree: 0
   freeHangEnterAcceleration: 10
   freeHangExitAcceleration: 5
   freeHangHoldSeconds: 0.6

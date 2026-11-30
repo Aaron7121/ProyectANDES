@@ -9,8 +9,8 @@ namespace ANDES.Tests
     /// del balanceo lleva la dirección de reposo a la del cuerpo; en braced la inercia separa los pies de la pared sin
     /// meterlos en ella y el resorte los devuelve; en free hang la gravedad cuelga el cuerpo bajo un techo; el giro
     /// brusco de lo que agarra lanza el cuerpo al revés (de lado y sobre sí mismo); sin pared (las piernas) el péndulo
-    /// va a los dos lados; braced ↔ free hang entra con la aceleración, se sostiene y sale; el clip de colgar solo
-    /// aparece quieto un rato con los pies sueltos; la aceleración del punto de
+    /// va a los dos lados; braced ↔ free hang entra con la aceleración, se sostiene y sale; moviéndose siempre se ve
+    /// el clip de escalar y el de colgar solo aparece quieto un rato; la aceleración del punto de
     /// agarre y la angular salen de tres poses de la base; y la mano se lleva a la superficie por la normal. Los números
     /// se calculan a mano.
     /// </summary>
@@ -275,24 +275,25 @@ namespace ANDES.Tests
             Assert.That(state.Blend, Is.EqualTo(0.6f).Within(1e-5f));
         }
 
-        // Clip de colgar: solo quieto un rato con los pies sueltos
+        // Clip de colgar: moviéndose siempre escalar; quieto un rato, colgar
 
         static readonly ClimberHangPoseSettings Pose = new()
         {
             MoveSpeed = 0.15f,
             StillSeconds = 0.35f,
-            BlendSeconds = 0.3f,
+            BlendInSeconds = 0.3f,
+            BlendOutSeconds = 0.1f,
         };
 
-        static ClimberHangPoseState RunPose(ClimberHangPoseState state, float freeHang, float speed, int frames,
+        static ClimberHangPoseState RunPose(ClimberHangPoseState state, float allowed, float speed, int frames,
                                             float dt = 0.1f)
         {
-            for (int i = 0; i < frames; i++) state = ClimberSwingMath.StepHangPose(state, freeHang, speed, Pose, dt);
+            for (int i = 0; i < frames; i++) state = ClimberSwingMath.StepHangPose(state, allowed, speed, Pose, dt);
             return state;
         }
 
         [Test]
-        public void ConLosPiesSueltosYMoviendose_SigueLaEscalada()
+        public void Moviendose_SiempreLaEscalada()
         {
             ClimberHangPoseState state = RunPose(default, 1f, 0.5f, 20);
             Assert.That(state.Weight, Is.EqualTo(0f));
@@ -312,17 +313,26 @@ namespace ANDES.Tests
         }
 
         [Test]
-        public void AlVolverAMoverse_VuelveALaEscaladaSinEsperar()
+        public void AlVolverAMoverse_VuelveALaEscaladaEnseguida()
         {
+            // La salida dura 0,1 s: en un frame de 0,1 s ya está en el clip de escalar.
             ClimberHangPoseState state = RunPose(default, 1f, 0f, 10);
             Assume.That(state.Weight, Is.EqualTo(1f));
             state = RunPose(state, 1f, 0.5f, 1);
             Assert.That(state.StillTime, Is.EqualTo(0f));
-            Assert.That(state.Weight, Is.EqualTo(2f / 3f).Within(1e-4f));
+            Assert.That(state.Weight, Is.EqualTo(0f).Within(1e-4f));
         }
 
         [Test]
-        public void QuietoPeroConLosPiesApoyados_NoCuelga()
+        public void ConSoloPiesSueltos_ColgarSigueLaMezclaDeFreeHang()
+        {
+            // hangOnlyWithFeetFree: lo permitido es la mezcla de free hang (aquí, a medias).
+            ClimberHangPoseState state = RunPose(default, 0.5f, 0f, 20);
+            Assert.That(state.Weight, Is.EqualTo(0.5f).Within(1e-4f));
+        }
+
+        [Test]
+        public void SinEscalar_NoCuelga()
         {
             ClimberHangPoseState state = RunPose(default, 0f, 0f, 20);
             Assert.That(state.Weight, Is.EqualTo(0f));

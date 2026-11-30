@@ -112,19 +112,26 @@ namespace ANDES.Player
                  "del clip de braced (0 a 1). Así las manos no se mueven del agarre al cambiar de clip.")]
         [Range(0f, 1f)] public float freeHangHandAnchor = 1f;
 
-        [Header("Clip de colgar (pies sueltos y quieto)")]
+        [Header("Clip de colgar (quieto un momento)")]
         [Tooltip("m/s respecto a la base por debajo de los cuales el escalador cuenta como quieto.")]
         [Min(0.01f)] public float hangMoveSpeed = 0.15f;
 
         [Tooltip("Segundos de suavizado de esa velocidad (quita el temblor de medirla frame a frame).")]
         [Min(0f)] public float hangSpeedSmoothingSeconds = 0.15f;
 
-        [Tooltip("Segundos quieto con los pies sueltos antes de pasar al clip de colgar. Antes, y moviéndose, se ve el " +
-                 "clip de escalar con el balanceo encima.")]
+        [Tooltip("Segundos quieto antes de pasar del clip de escalar al de colgar. Moviéndose siempre se ve el de " +
+                 "escalar de cuerpo entero, con los pies apoyados o sueltos.")]
         [Min(0f)] public float hangStillSeconds = 0.4f;
 
-        [Tooltip("Segundos de la mezcla entre el clip de escalar y el de colgar, en los dos sentidos.")]
-        [Min(0.01f)] public float hangPoseBlendSeconds = 0.3f;
+        [Tooltip("Segundos de la mezcla al pasar a colgar.")]
+        [Min(0.01f)] public float hangPoseBlendInSeconds = 0.3f;
+
+        [Tooltip("Segundos de la mezcla al volver a escalar cuando se mueve. Corta, para que responda enseguida.")]
+        [Min(0.01f)] public float hangPoseBlendOutSeconds = 0.12f;
+
+        [Tooltip("Si está marcado, solo se cuelga quieto cuando además los pies están sueltos (sin pared delante, techo, " +
+                 "Sacudida). Sin marcar, se cuelga quieto en cualquier pared.")]
+        public bool hangOnlyWithFeetFree = false;
 
         [Header("Braced ↔ free hang")]
         [Tooltip("Aceleración del punto de agarre (m/s²) a partir de la cual los pies se sueltan (free hang). El giro " +
@@ -224,7 +231,8 @@ namespace ANDES.Player
         {
             MoveSpeed = hangMoveSpeed,
             StillSeconds = hangStillSeconds,
-            BlendSeconds = hangPoseBlendSeconds,
+            BlendInSeconds = hangPoseBlendInSeconds,
+            BlendOutSeconds = hangPoseBlendOutSeconds,
         };
 
         /// <summary>Los números del paso entre braced y free hang, para <see cref="ClimberSwingMath.StepHang"/>.</summary>

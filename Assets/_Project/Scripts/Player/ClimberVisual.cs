@@ -19,10 +19,11 @@ namespace ANDES.Player
     /// <item>Braced ↔ free hang: los pies se sueltan si no tienen pared delante, bajo un techo, en plena Sacudida o si
     /// el agarre acelera o gira más de un umbral; en free hang el cuerpo también cuelga por la gravedad y las piernas
     /// son un segundo péndulo (doble péndulo, como Wander).</item>
-    /// <item>Clip de colgar: con los pies sueltos y moviéndose se ve el clip de escalar entero, con el balanceo encima;
-    /// solo tras estar quieto un rato corto pasa a Hanging Idle (float <c>FreeHang</c> del controlador,
-    /// <see cref="ClimberSwingMath.StepHangPose"/>), y en cuanto se mueve vuelve a escalar. Con el clip de colgar, el
-    /// cuerpo se desplaza para que las manos queden donde estaban.</item>
+    /// <item>Clip de colgar: moviéndose siempre se ve el clip de escalar de cuerpo entero (con los pies apoyados o
+    /// sueltos, con el balanceo encima); solo tras estar quieto un rato corto pasa a Hanging Idle (float
+    /// <c>FreeHang</c> del controlador, <see cref="ClimberSwingMath.StepHangPose"/>), y en cuanto se mueve vuelve a
+    /// escalar. Con el clip de colgar las piernas cuelgan (sin IK de pies, con su péndulo) y el cuerpo se desplaza
+    /// para que las manos queden donde estaban.</item>
     /// <item>IK de manos y pies con Animation Rigging (<see cref="ClimberLimbRig"/>): las manos se quedan en su agarre
     /// de la pose sin balanceo, así que los brazos absorben el balanceo; los pies, en braced, se llevan a la pared.
     /// </item>
@@ -109,6 +110,9 @@ namespace ANDES.Player
         readonly List<Collider> scratch = new();
 
         ClimberVisualTuning Procedural => proceduralTuning != null ? proceduralTuning : defaults;
+
+        // Piernas sueltas: por free hang (los pies no tienen pared) o porque se ve el clip de colgar.
+        float LegsFree => Mathf.Max(hang.Blend, hangPose.Weight);
 
         /// <summary>Balanceo actual del cuerpo (radianes, en el espacio de la raíz). Solo lectura.</summary>
         public ClimberSwingState Swing => swing;
@@ -223,13 +227,13 @@ namespace ANDES.Player
             bool climbing = state == ClimberState.Climb && frame != null;
             if (teleported) ResetProcedural();
 
-            // Clip: con los pies sueltos, el de colgar solo tras un rato quieto; moviéndose, el de escalar.
+            // Clip: moviéndose, el de escalar; quieto un rato, el de colgar.
             if (dt > 0f)
             {
                 float keepSpeed = t.hangSpeedSmoothingSeconds > 0f ? Mathf.Exp(-dt / t.hangSpeedSmoothingSeconds) : 0f;
                 climbSpeed = measuredSpeed + (climbSpeed - measuredSpeed) * keepSpeed;
-                hangPose = ClimberSwingMath.StepHangPose(hangPose, climbing ? hang.Blend : 0f, climbSpeed, t.HangPose,
-                                                         dt);
+                float allowed = !climbing ? 0f : t.hangOnlyWithFeetFree ? hang.Blend : 1f;
+                hangPose = ClimberSwingMath.StepHangPose(hangPose, allowed, climbSpeed, t.HangPose, dt);
             }
 
             // Pivote: las manos del clip. Con el clip de colgar, el cuerpo se desplaza para dejarlas donde estaban.
@@ -431,7 +435,7 @@ namespace ANDES.Player
             }
 
             // Solo en free hang: en braced los pies están en la pared (IK).
-            float weight = hang.Blend * t.legWeight;
+            float weight = LegsFree * t.legWeight;
             if (weight <= 0.001f) return;
             Quaternion swingLegs = body * ClimberSwingMath.Rotation(legs) * Quaternion.Inverse(body);
             Quaternion applied = Quaternion.Slerp(Quaternion.identity, swingLegs, weight);
@@ -477,7 +481,7 @@ namespace ANDES.Player
                 // colgando para siempre.
                 if (!isHand && climbing && Probe(unswung, inward, t, out _)) anyFoot = true;
 
-                float limbWeight = isHand ? t.handWeight : t.footWeight * (1f - hang.Blend);
+                float limbWeight = isHand ? t.handWeight : t.footWeight * (1f - LegsFree);
                 float weight = Mathf.MoveTowards(rig.GetWeight(limb), reach ? limbWeight : 0f, blendStep);
                 rig.SetWeight(limb, weight);
                 if (reach) rig.SetTarget(limb, desired);
