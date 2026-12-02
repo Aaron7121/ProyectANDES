@@ -1,4 +1,5 @@
 using ANDES.Colossus;
+using ANDES.Core;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
@@ -23,6 +24,7 @@ namespace ANDES.Encounter
         ColossusBody body;
         WeakPoints weakPoints;
         EncounterDirector director;
+        string lastDecision; // la última decisión de la IA del coloso, recibida por el EventBus (ADR-025, ADR-026)
         GUIStyle style;
 
         void Awake()
@@ -31,6 +33,13 @@ namespace ANDES.Encounter
             weakPoints = GetComponent<WeakPoints>();
             director = GetComponent<EncounterDirector>();
         }
+
+        void OnEnable() => EventBus.Subscribe<ColossusDecided>(OnDecided);
+
+        void OnDisable() => EventBus.Unsubscribe<ColossusDecided>(OnDecided);
+
+        void OnDecided(ColossusDecided e) => lastDecision = $"{(e.Intent == ColossusIntent.Shake ? "Sacudida" : "Despertar")}" +
+                                                            $" por {e.Reason} (t={e.Time:0})";
 
         void Update()
         {
@@ -72,6 +81,11 @@ namespace ANDES.Encounter
                 text += $"\nEncuentro: {e.Phase} · {EncounterFlow.Clock(director.Elapsed)} · {e.Falls} caídas";
             }
             if (weakPoints != null && weakPoints.IsSpawned) text += "\n" + weakPoints.DebugText(time);
+            if (director != null && body.IsServer)
+            {
+                text += "\n" + director.Agent.DebugText();
+                if (lastDecision != null) text += "\nÚltima decisión: " + lastDecision;
+            }
 
             const float width = 320f;
             GUI.Box(new Rect(Screen.width - width - 10f, 10f, width, style.CalcHeight(new GUIContent(text), width)),

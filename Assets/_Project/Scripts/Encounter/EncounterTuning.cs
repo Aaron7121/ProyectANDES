@@ -84,6 +84,55 @@ namespace ANDES.Encounter
                  "en tumbarse, más o menos.")]
         [Min(0f)] public float resultSeconds = 6f;
 
+        [Header("IA del coloso: sentidos (ADR-026)")]
+        [Tooltip("Vista, la alternativa del GDD 13: además de la cercanía, despierta si alguien entra en su cono de " +
+                 "visión. Apagada por defecto: el GDD 5.1 decide el despertar por cercanía.")]
+        public bool useVision;
+
+        [Tooltip("Alcance de la vista desde la cabeza (m).")]
+        [Min(0f)] public float visionRadius = 20f;
+
+        [Tooltip("Medio ángulo del cono de visión (grados): 60 = ve 120° por delante.")]
+        [Range(0f, 180f)] public float visionHalfAngle = 60f;
+
+        [Tooltip("Tacto fino: metros del centro de un punto débil a los que siente a un escalador agarrado.")]
+        [Min(0f)] public float weakPointAlertRadius = 5f;
+
+        [Header("IA del coloso: Sacudida reactiva (ADR-026, propuesta)")]
+        [Tooltip("En Caos, además de la serie de la semilla, se sacude cuando se agita por los escaladores encima. Siempre " +
+                 "con su aviso. Cambia la regla del GDD 4.1 (solo semilla): propuesta pendiente de playtest.")]
+        public bool reactiveShake = true;
+
+        [Tooltip("Presión desde la que se agita: escaladores agarrados al coloso más el peso de los que están junto a un " +
+                 "punto débil.")]
+        [Min(0.1f)] public float pressureThreshold = 2f;
+
+        [Tooltip("Cuánto suma a la presión cada escalador junto a un punto débil, además de estar encima.")]
+        [Min(0f)] public float weakPointWeight = 1f;
+
+        [Tooltip("Segundos con la presión por encima del umbral hasta agitarse del todo y sacudirse.")]
+        [Min(0.1f)] public float agitationSeconds = 4f;
+
+        [Tooltip("Segundos que tarda en calmarse del todo sin presión.")]
+        [Min(0.1f)] public float calmDownSeconds = 8f;
+
+        [Tooltip("Segundos mínimos entre el aviso de una Sacudida y el de la reactiva siguiente, y desde que empieza el " +
+                 "Caos. Cada Sacudida ocupa 9 s (GDD 4.6): con 20 quedan 11 s para recuperar aliento.")]
+        [Min(0f)] public float minSecondsBetweenShakes = 20f;
+
+        [Tooltip("Si la próxima Sacudida de la semilla llega en menos de estos segundos, espera a esa en vez de adelantarla.")]
+        [Min(0f)] public float minAdvanceSeconds = 6f;
+
+        /// <summary>Los ajustes de la IA como los usan <see cref="ColossusSenses"/> y <see cref="ColossusBrain"/>.</summary>
+        public ColossusMindParams Mind => new ColossusMindParams
+        {
+            AwakenRadius = awakenRadius, UseVision = useVision, VisionRadius = visionRadius,
+            VisionHalfAngle = visionHalfAngle, ReactiveShake = reactiveShake, WeakPointAlertRadius = weakPointAlertRadius,
+            PressureThreshold = pressureThreshold, WeakPointWeight = weakPointWeight, AgitationSeconds = agitationSeconds,
+            CalmDownSeconds = calmDownSeconds, MinSecondsBetweenShakes = minSecondsBetweenShakes,
+            MinAdvanceSeconds = minAdvanceSeconds,
+        };
+
         [Header("Presentación local")]
         [Tooltip("Pulsos por segundo en reposo.")]
         [Min(0f)] public float idlePulseHz = 0.6f;

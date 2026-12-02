@@ -11,14 +11,14 @@ namespace ANDES.Encounter
     /// lleva con <see cref="EncounterFlow"/> y la replica como estado + hora de inicio, como el coloso (ADR-017).
     /// <list type="bullet">
     /// <item>Preparación: el coloso duerme en Calma y despierta cuando un escalador llega a
-    /// <see cref="EncounterTuning.awakenRadius"/> de su cabeza. F5 (<see cref="ColossusDebugKeys"/>) también lo
-    /// despierta, para depurar.</item>
-    /// <item>En curso: cuenta el tiempo y las caídas que hieren (<see cref="EncounterSignals.FallHurt"/>). Gana cuando
+    /// <see cref="EncounterTuning.awakenRadius"/> de su cabeza. Lo decide su IA (<see cref="ColossusAgent"/>, ADR-026).
+    /// F5 (<see cref="ColossusDebugKeys"/>) también lo despierta, para depurar.</item>
+    /// <item>En curso: cuenta el tiempo y las caídas que hieren (<see cref="ClimberFellHurt"/>, por el <see cref="EventBus"/>). Gana cuando
     /// <see cref="WeakPoints"/> declara la victoria; pierde si todos los escaladores quedan incapacitados a la vez.</item>
     /// <item>Victoria o Derrota: se ve el resultado <see cref="EncounterTuning.resultSeconds"/>; luego, el Fin.</item>
     /// <item>Reiniciar (<see cref="ServerRestart"/>, desde la pantalla de fin): el coloso vuelve a Calma, los puntos a
     /// reposo, los escaladores a su punto de aparición con vida y aliento llenos y las anclas a 3
-    /// (<see cref="EncounterSignals.Restarted"/>).</item>
+    /// (<see cref="EncounterRestarted"/>).</item>
     /// </list>
     /// </summary>
     [RequireComponent(typeof(ColossusBody), typeof(WeakPoints))]
@@ -29,10 +29,10 @@ namespace ANDES.Encounter
         bool logPhases = true;
 
         readonly NetworkVariable<EncounterState> state = new();
-        readonly List<Vector3> near = new();
         readonly List<bool> down = new();
         ColossusBody body;
         WeakPoints weakPoints;
+        ColossusAgent agent;
 
         /// <summary>El encuentro spawneado en esta máquina, o null. Lo lee la interfaz.</summary>
         public static EncounterDirector Current { get; private set; }
@@ -41,6 +41,9 @@ namespace ANDES.Encounter
         public EncounterState State => state.Value;
 
         public WeakPoints WeakPoints => weakPoints;
+
+        /// <summary>La IA del coloso (ADR-026). Solo piensa y actúa en el anfitrión; en los clientes no hace nada.</summary>
+        public ColossusAgent Agent => agent;
 
         public ColossusBody Body => body;
 
@@ -58,6 +61,7 @@ namespace ANDES.Encounter
         {
             body = GetComponent<ColossusBody>();
             weakPoints = GetComponent<WeakPoints>();
+            agent = new ColossusAgent(body, weakPoints);
         }
 
         public override void OnNetworkSpawn()
@@ -65,13 +69,15 @@ namespace ANDES.Encounter
             Current = this;
             if (!IsServer) return;
             state.Value = EncounterFlow.Prepare(NetworkManager.ServerTime.Time);
-            EncounterSignals.FallHurt += OnFallHurt;
+            EventBus.Subscribe<ClimberFellHurt>(OnFallHurt);
+            agent.Start();
         }
 
         public override void OnNetworkDespawn()
         {
             if (Current == this) Current = null;
-            EncounterSignals.FallHurt -= OnFallHurt;
+            EventBus.Unsubscribe<ClimberFellHurt>(OnFallHurt);
+            agent.Stop();
         }
 
         void Update()
@@ -80,12 +86,20 @@ namespace ANDES.Encounter
             double now = body.SampleTime;
             EncounterState s = state.Value;
             EncounterState next;
+
+            // IA del coloso (ADR-026): sensar, pensar y actuar, mientras el encuentro está en juego. En Calma despierta
+            // por cercanía; en Caos puede adelantar una Sacudida.
+            if (s.Phase is EncounterPhase.Preparation or EncounterPhase.InProgress)
+                agent.Step(now, Time.deltaTime, weakPoints.Tuning.Mind);
+
             switch (s.Phase)
             {
                 case EncounterPhase.Preparation:
                     ColossusPhase phase = ColossusStates.PhaseAt(body.State, now);
-                    bool awake = phase is ColossusPhase.Awaken or ColossusPhase.Chaos; // F5, en depuración
-                    if (!awake && phase == ColossusPhase.Calm && AnyClimberNearHead()) awake = body.RequestAwaken();
+                    // Despierto por la IA en este paso, o por F5 en depuración. El cambio de estado se programa un poco
+                    // por delante, así que también cuenta el estado pedido.
+                    bool awake = phase is ColossusPhase.Awaken or ColossusPhase.Chaos ||
+                                 body.State.Phase is ColossusPhase.Awaken or ColossusPhase.Chaos;
                     if (awake && EncounterFlow.TryBegin(s, now, out next)) Publish(next, "el coloso despierta");
                     break;
 
@@ -122,11 +136,11 @@ namespace ANDES.Encounter
             weakPoints.ServerRestart(now);
             body.RequestRestart();
             Publish(next, "reinicio");
-            EncounterSignals.RaiseRestarted(); // escaladores a su punto de aparición, anclas a 3
+            EventBus.Publish(new EncounterRestarted()); // escaladores a su punto de aparición, anclas a 3
             return true;
         }
 
-        void OnFallHurt(ulong clientId)
+        void OnFallHurt(ClimberFellHurt e)
         {
             if (EncounterFlow.TryCountFall(state.Value, out EncounterState next)) state.Value = next;
         }
@@ -141,15 +155,35 @@ namespace ANDES.Encounter
                           : ""), this);
         }
 
-        bool AnyClimberNearHead()
+        // Los rangos de los sentidos del coloso en la escena (ADR-026), con el coloso seleccionado: cercanía en amarillo,
+        // vista en azul (si está encendida) y tacto fino alrededor de cada punto débil en naranja.
+        void OnDrawGizmosSelected()
         {
-            Transform head = body.Bone(ColossusBone.Head);
-            if (head == null) return false;
-            near.Clear();
-            foreach (IClimberView climber in ClimberRegistry.All)
-                if (!climber.IsIncapacitated)
-                    near.Add(climber.BodyCenter);
-            return EncounterFlow.AnyWithin(near, head.position, weakPoints.Tuning.awakenRadius);
+            ColossusBody b = body != null ? body : GetComponent<ColossusBody>();
+            WeakPoints w = weakPoints != null ? weakPoints : GetComponent<WeakPoints>();
+            EncounterTuning t = w != null ? w.Tuning : null;
+            Transform head = b != null ? b.Bone(ColossusBone.Head) : null;
+            if (t == null || head == null) return;
+
+            Gizmos.color = new Color(1f, 0.85f, 0.1f, 0.6f);
+            Gizmos.DrawWireSphere(head.position, t.awakenRadius);
+            if (t.useVision)
+            {
+                Gizmos.color = new Color(0.2f, 0.6f, 1f, 0.7f);
+                const int rays = 12;
+                for (int i = 0; i < rays; i++)
+                {
+                    Quaternion around = Quaternion.AngleAxis(360f * i / rays, head.forward);
+                    Vector3 edge = around * (Quaternion.AngleAxis(t.visionHalfAngle, head.up) * head.forward);
+                    Gizmos.DrawLine(head.position, head.position + edge * t.visionRadius);
+                }
+            }
+            Gizmos.color = new Color(1f, 0.5f, 0.1f, 0.5f);
+            for (int i = 0; i < t.PointCount; i++)
+            {
+                Transform bone = b.Bone(t.points[i].bone);
+                if (bone != null) Gizmos.DrawWireSphere(bone.TransformPoint(t.points[i].center * b.Size), t.weakPointAlertRadius);
+            }
         }
 
         bool AllClimbersDown()
