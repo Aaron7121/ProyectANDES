@@ -21,7 +21,8 @@ namespace ANDES.Player
     /// (<see cref="BackJump"/>). En la Sacudida del coloso (S3 · B4, issue #70; ADR-020), quien está de pie sobre él
     /// sale lanzado y quien está agarrado aguanta sin trepar ni saltar, gastando aliento más rápido: la etapa la da la
     /// superficie (<see cref="IClimbSurface.Shake"/>) y la regla la aplica aquí cada dueño. Solo el dueño se mueve aquí
-    /// (ADR-002); las demás copias las mueve <see cref="ClimberSync"/> (C2, issue #32).
+    /// (ADR-002); las demás copias las mueve <see cref="ClimberSync"/> (C2, issue #32). El salto desde el suelo es
+    /// variable (ADR-024): soltar saltar mientras sube lo recorta (<see cref="JumpCut"/>).
     /// </summary>
     [RequireComponent(typeof(CharacterController), typeof(ClimberInput))]
     public partial class ClimberMotor : NetworkBehaviour
@@ -52,6 +53,11 @@ namespace ANDES.Player
         float groundedAt = float.NegativeInfinity;
         float jumpPressedAt = float.NegativeInfinity;
         bool onWalkableGround;
+
+        // Salto variable (ADR-024): el salto desde el suelo aún sube y se puede recortar al soltar saltar. La subida
+        // heredada de lo que se pisaba no se recorta: solo la del salto.
+        bool jumpCuttable;
+        float jumpBaseRise;
 
         // Correr (B10): la intención (mantener o alternar), si corrió en el último frame y si salió al aire corriendo.
         readonly PressIntent sprint = new();
@@ -492,6 +498,7 @@ namespace ANDES.Player
                     break;
 
                 case ClimberState.Fall:
+                    jumpCuttable = false; // Jump() lo enciende si este cambio es un salto desde el suelo
                     if (wasAttached)
                     {
                         // Se endereza girando sobre el pecho, no sobre los pies: en un voladizo, girar sobre los pies
@@ -562,11 +569,14 @@ namespace ANDES.Player
             velocity.y = Mathf.Sqrt(2f * tuning.gravity * tuning.jumpHeight);
             jumpPressedAt = float.NegativeInfinity;
             groundedAt = float.NegativeInfinity;
+            jumpCuttable = true;
+            jumpBaseRise = 0f; // InheritBaseVelocity la pone si sale de algo que sube
         }
 
         void SetState(ClimberState next)
         {
             if (next == State) return;
+            if (next != ClimberState.Fall) jumpCuttable = false;
             ClimberState previous = State;
             State = next;
             if (logStateChanges) Debug.Log($"[{nameof(ClimberMotor)} {OwnerClientId}] {previous} → {next}", this);
@@ -603,6 +613,7 @@ namespace ANDES.Player
             Vector3 horizontal = coasting
                 ? new Vector3(velocity.x, 0f, velocity.z)
                 : Accelerate(wish, Mathf.Max(speed, airLaunchSpeed), tuning.airAcceleration, dt);
+            CutJumpOnRelease();
             float vertical = Mathf.Max(velocity.y - tuning.gravity * dt, -tuning.maxFallSpeed);
             velocity = new Vector3(horizontal.x, vertical, horizontal.z);
             Face(wish, dt);
@@ -610,6 +621,22 @@ namespace ANDES.Player
             CollisionFlags hits = MoveBody(dt, airCarry * dt);
             if ((hits & CollisionFlags.Above) != 0 && velocity.y > 0f) velocity.y = 0f;
             if (body.isGrounded && velocity.y <= 0f) groundedAt = now;
+        }
+
+        // Salto variable (ADR-024): mientras el salto desde el suelo sube, soltar saltar recorta la subida que queda a la
+        // del salto mínimo (JumpCut). Una vez recortado, o pasado el punto más alto, ya no cambia nada.
+        void CutJumpOnRelease()
+        {
+            if (!jumpCuttable) return;
+            float rise = velocity.y - jumpBaseRise;
+            if (rise <= 0f)
+            {
+                jumpCuttable = false;
+                return;
+            }
+            if (!input.VariableJump || input.JumpHeld) return;
+            velocity.y = jumpBaseRise + JumpCut.Cut(rise, tuning.minJumpHeight, tuning.gravity);
+            jumpCuttable = false;
         }
 
         CollisionFlags MoveBody(float dt, Vector3 extra = default)
@@ -701,6 +728,7 @@ namespace ANDES.Player
             if (!tuning.inheritBaseVelocity) return;
             airCarry = new Vector3(baseVelocity.x, 0f, baseVelocity.z);
             velocity.y += baseVelocity.y;
+            if (jumpCuttable) jumpBaseRise = baseVelocity.y; // el salto variable recorta solo la subida propia
         }
 
         Vector3 Accelerate(Vector3 wish, float speed, float acceleration, float dt)

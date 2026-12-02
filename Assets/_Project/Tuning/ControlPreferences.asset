@@ -15,3 +15,5 @@ MonoBehaviour:
   gripMode: 0
   sprintMode: 0
   jumpChargeMode: 0
+  activateMode: 0
+  variableJump: 1

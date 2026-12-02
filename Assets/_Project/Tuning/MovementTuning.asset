@@ -19,6 +19,7 @@ MonoBehaviour:
   groundSnapSpeed: 2
   walkableSlopeLimit: 45
   jumpHeight: 1.2
+  minJumpHeight: 0.5
   gravity: 20
   maxFallSpeed: 30
   airAcceleration: 12

@@ -37,6 +37,12 @@ namespace ANDES.Player
         [Tooltip("Altura del salto, en metros.")]
         [Min(0f)] public float jumpHeight = 1.2f;
 
+        [Tooltip("Salto variable (Evaluación Sumativa I, ADR-024): altura del salto más corto, en metros, la que se " +
+                 "alcanza con un toque. Soltar saltar mientras sube recorta la subida a lo que falta para esta altura; " +
+                 "mantenerlo llega a Jump Height. Igual o mayor que Jump Height = sin salto variable. Solo el salto " +
+                 "desde el suelo: el salto en la pared tiene su carga (GDD 4.1).")]
+        [Min(0f)] public float minJumpHeight = 0.5f;
+
         [Tooltip("Gravedad, en m/s² (positiva).")]
         [Min(0.01f)] public float gravity = 20f;
 
