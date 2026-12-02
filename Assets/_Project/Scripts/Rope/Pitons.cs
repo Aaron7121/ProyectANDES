@@ -35,6 +35,10 @@ namespace ANDES.Rope
         readonly NetworkVariable<byte> placed = new();
         readonly Dictionary<ushort, PitonVisual> visuals = new();
         readonly Dictionary<ulong, RopeLine> ropes = new();
+
+        // Object Pooling (ADR-027): las anclas y las cuerdas dibujadas se reutilizan en vez de crearse y destruirse.
+        Pool<PitonVisual> visualPool;
+        Pool<RopeLine> ropePool;
         readonly List<ushort> staleVisuals = new();
         readonly List<ulong> staleRopes = new();
         PitonHost host;
@@ -157,25 +161,33 @@ namespace ANDES.Rope
         public override void OnNetworkSpawn()
         {
             Current = this;
+            visualPool ??= new Pool<PitonVisual>(() => new PitonVisual(tuning), v => v.SetActive(true),
+                v => v.SetActive(false), v => v.Destroy(), tuning.maxPooled);
+            ropePool ??= new Pool<RopeLine>(() => new RopeLine(tuning), r => r.Acquire(), r => r.Release(),
+                r => r.Destroy(), tuning.maxPooled);
+            visualPool.Prewarm(tuning.prewarmPitons);
+            ropePool.Prewarm(tuning.prewarmRopes);
             if (!IsServer) return;
             host = new PitonHost(tuning.maxPerEncounter);
             Publish();
-            EncounterSignals.Restarted += OnRestarted;
-            EncounterSignals.Respawned += OnRespawned;
+            EventBus.Subscribe<EncounterRestarted>(OnRestarted);
+            EventBus.Subscribe<ClimberRespawned>(OnClimberRespawned);
             NetworkManager.OnClientDisconnectCallback += OnRespawned;
         }
 
         public override void OnNetworkDespawn()
         {
             if (Current == this) Current = null;
-            EncounterSignals.Restarted -= OnRestarted;
-            EncounterSignals.Respawned -= OnRespawned;
+            EventBus.Unsubscribe<EncounterRestarted>(OnRestarted);
+            EventBus.Unsubscribe<ClimberRespawned>(OnClimberRespawned);
             if (NetworkManager != null) NetworkManager.OnClientDisconnectCallback -= OnRespawned;
             ForgetLocal();
-            foreach (PitonVisual v in visuals.Values) v.Destroy();
+            foreach (PitonVisual v in visuals.Values) visualPool?.Release(v);
             visuals.Clear();
-            foreach (RopeLine r in ropes.Values) r.Destroy();
+            foreach (RopeLine r in ropes.Values) ropePool?.Release(r);
             ropes.Clear();
+            visualPool?.Clear(); // al despawnear sí se destruye todo
+            ropePool?.Clear();
             host = null;
         }
 
@@ -415,13 +427,15 @@ namespace ANDES.Rope
             return Vector3.Distance(climber.BodyCenter, WorldPosition(p));
         }
 
-        void OnRestarted()
+        void OnRestarted(EncounterRestarted _)
         {
             if (host == null) return;
             host.Reset();
             Publish();
             if (logEvents) Debug.Log($"[{nameof(Pitons)}] Reinicio: {host.Left} anclas.", this);
         }
+
+        void OnClimberRespawned(ClimberRespawned e) => OnRespawned(e.ClientId);
 
         void OnRespawned(ulong clientId)
         {
@@ -453,14 +467,14 @@ namespace ANDES.Rope
                 staleVisuals.Remove(p.Id);
                 if (!visuals.TryGetValue(p.Id, out PitonVisual v))
                 {
-                    v = new PitonVisual(tuning);
+                    v = visualPool.Get();
                     visuals.Add(p.Id, v);
                 }
                 v.Show(WorldPosition(p), (float)p.Remaining(now), p.Lifetime, TiesOn(p.Id), view);
             }
             foreach (ushort id in staleVisuals)
             {
-                visuals[id].Destroy();
+                visualPool.Release(visuals[id]); // al pool, no a la basura (ADR-027)
                 visuals.Remove(id);
             }
 
@@ -475,7 +489,7 @@ namespace ANDES.Rope
                 staleRopes.Remove(tie.Climber);
                 if (!ropes.TryGetValue(tie.Climber, out RopeLine rope))
                 {
-                    rope = new RopeLine(tuning);
+                    rope = ropePool.Get();
                     ropes.Add(tie.Climber, rope);
                 }
                 PitonState p = list[i];
@@ -489,7 +503,7 @@ namespace ANDES.Rope
             }
             foreach (ulong climber in staleRopes)
             {
-                ropes[climber].Destroy();
+                ropePool.Release(ropes[climber]); // al pool, no a la basura (ADR-027)
                 ropes.Remove(climber);
             }
         }

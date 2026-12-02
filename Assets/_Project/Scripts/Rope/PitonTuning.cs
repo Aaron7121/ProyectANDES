@@ -42,6 +42,16 @@ namespace ANDES.Rope
                  "puede rodear lo que tenga delante. Mayor que ClimbTuning.ropeUnwrapRadius.")]
         [Min(0f)] public float anchorStandOff = 0.15f;
 
+        [Header("Pool de la cuerda y las anclas (ADR-027)")]
+        [Tooltip("Anclas dibujadas que se crean al cargar, apagadas, para no crearlas al clavar.")]
+        [Min(0)] public int prewarmPitons = 3;
+
+        [Tooltip("Cuerdas dibujadas que se crean al cargar: una por escalador (hasta 4).")]
+        [Min(0)] public int prewarmRopes = 4;
+
+        [Tooltip("Cuántas piezas de cada tipo se guardan apagadas como mucho; las que sobran se destruyen.")]
+        [Min(0)] public int maxPooled = 16;
+
         [Header("Presentación local")]
         [Tooltip("Segmentos de la cuerda simulada (verlet). Solo se ve; no viaja por la red.")]
         [Range(4, 48)] public int ropeSegments = 16;

@@ -53,7 +53,7 @@ namespace ANDES.Player
             {
                 life = new Life(tuning != null ? tuning.maxLife : 100f);
                 Publish();
-                EncounterSignals.Restarted += OnEncounterRestarted;
+                EventBus.Subscribe<EncounterRestarted>(OnEncounterRestarted);
             }
 
             if (IsOwner) motor.StateChanged += OnStateChanged;
@@ -62,7 +62,7 @@ namespace ANDES.Player
         public override void OnNetworkDespawn()
         {
             motor.StateChanged -= OnStateChanged;
-            EncounterSignals.Restarted -= OnEncounterRestarted;
+            EventBus.Unsubscribe<EncounterRestarted>(OnEncounterRestarted);
         }
 
         void Update()
@@ -117,7 +117,7 @@ namespace ANDES.Player
             float damage = tuning.FallDamageFor(Mathf.Clamp(height, 0f, 10000f));
             if (damage <= 0f) return;
             if (logDamage) Debug.Log($"[{nameof(ClimberLife)} {OwnerClientId}] Caída de {height:0.0} m.", this);
-            EncounterSignals.RaiseFallHurt(OwnerClientId); // la pantalla de fin cuenta las caídas (S4 · B4)
+            EventBus.Publish(new ClimberFellHurt { ClientId = OwnerClientId }); // la pantalla de fin cuenta las caídas (S4 · B4)
             Hurt(damage);
         }
 
@@ -132,7 +132,7 @@ namespace ANDES.Player
                 // Provisional (GDD 4.7, sección 13): se rellena y reaparece.
                 life.Refill();
                 RespawnRpc();
-                EncounterSignals.RaiseRespawned(OwnerClientId); // Rope lo desata de su ancla (S4 · B5)
+                EventBus.Publish(new ClimberRespawned { ClientId = OwnerClientId }); // Rope lo desata de su ancla (S4 · B5)
                 if (logDamage) Debug.Log($"[{nameof(ClimberLife)} {OwnerClientId}] Vida a cero: reaparece.", this);
             }
             Publish();
@@ -143,7 +143,7 @@ namespace ANDES.Player
 
         // Reinicio del encuentro (S4 · B3, issue #84): vida llena aquí y, en el dueño, a su punto de aparición con el
         // aliento lleno. En las dos ventanas, porque cada dueño mueve a su escalador.
-        void OnEncounterRestarted()
+        void OnEncounterRestarted(EncounterRestarted _)
         {
             if (life == null) return;
             life.Refill();
