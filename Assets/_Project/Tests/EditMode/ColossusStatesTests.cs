@@ -19,7 +19,8 @@ namespace ANDES.Tests
     /// </summary>
     public class ColossusStatesTests
     {
-        const double Lead = 0.3;
+        // float, como SwitchLeadSeconds en el código: 0.3f no es 0.3 exacto y las comparaciones a 1e-9 fallarían.
+        const float Lead = 0.3f;
 
         internal static ColossusWalkParams Walk() => new()
         {
