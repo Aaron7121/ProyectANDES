@@ -1,0 +1,46 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 397d674cef8a4eae9b7203ed8f2f4560, type: 3}
+  m_Name: VolcanoTuning
+  m_EditorClassIdentifier: ANDES.World::ANDES.World.VolcanoTuning
+  sunColor: {r: 1, g: 0.62, b: 0.42, a: 1}
+  sunIntensity: 1.1
+  sunEuler: {x: 38, y: -32, z: 0}
+  bloomIntensity: 0.9
+  bloomThreshold: 0.85
+  bloomScatter: 0.65
+  colorFilter: {r: 1, g: 0.94, b: 0.9, a: 1}
+  postExposure: 0.15
+  contrast: 18
+  saturation: 8
+  vignetteIntensity: 0.32
+  vignetteSmoothness: 0.45
+  vignetteColor: {r: 0.05, g: 0.02, b: 0.02, a: 1}
+  useAcesTonemapping: 1
+  emberRate: 140
+  ashRate: 320
+  vfxRadius: 22
+  wind: {x: 1.6, y: 0, z: 0.6}
+  emberColor: {r: 1, g: 0.58, b: 0.2, a: 1}
+  ashColor: {r: 0.55, g: 0.52, b: 0.5, a: 1}
+  textureSize: 256
+  rockSeed: 7
+  lavaSeed: 19
+  rockDark: {r: 0.16, g: 0.13, b: 0.12, a: 1}
+  rockLight: {r: 0.42, g: 0.34, b: 0.3, a: 1}
+  rockSmoothness: 0.08
+  lavaDark: {r: 0.12, g: 0.04, b: 0.03, a: 1}
+  lavaBaseColor: {r: 0.18, g: 0.05, b: 0.03, a: 1}
+  lavaHot: {r: 1, g: 0.55, b: 0.18, a: 1}
+  lavaEmission: 2.4
+  lavaCoverage: 0.45
+  lavaSmoothness: 0.3

@@ -12,7 +12,8 @@
         "ANDES.Bench",
         "ANDES.Encounter",
         "ANDES.Core",
-        "ANDES.World"
+        "ANDES.World",
+        "Unity.RenderPipelines.Core.Runtime"
     ],
     "includePlatforms": [
         "Editor"
