@@ -12,23 +12,24 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: d7d5917642e7f0847957642e34863f7b, type: 3}
   m_Name: MovementTuning
   m_EditorClassIdentifier: ANDES.Player::ANDES.Player.MovementTuning
-  walkSpeed: 4.5
+  walkSpeed: 3.99
   sprintSpeed: 7
   groundAcceleration: 40
   turnSpeed: 720
   groundSnapSpeed: 2
-  walkableSlopeLimit: 45
-  jumpHeight: 1.2
+  walkableSlopeLimit: 34.9
+  jumpHeight: 1.75
+  minJumpHeight: 0.5
   gravity: 20
   maxFallSpeed: 30
   airAcceleration: 12
   inheritBaseVelocity: 1
   coyoteTime: 0.12
   jumpBufferTime: 0.12
-  cameraDistance: 5.58
+  cameraDistance: 3.08
   cameraTargetHeight: 1.5
   cameraPositionDamping: {x: 0.1, y: 0.3, z: 0.1}
-  fieldOfView: 67
+  fieldOfView: 69.7
   pitchRange: {x: -20, y: 70}
   mouseSensitivity: 0.12
   stickSensitivity: 180

@@ -36,7 +36,7 @@ el compilador lo impide si no.
 
 | Módulo | Depende de |
 | --- | --- |
-| Core | — |
+| Core | — (también el bus de eventos local, `EventBus`, y el pool genérico, `Pool<T>`: ADR-025 y ADR-027) |
 | Net | Core |
 | Player | Core, Net |
 | Climb | Core, Player, Colossus |

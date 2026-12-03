@@ -63,6 +63,12 @@ namespace ANDES.Rope
             if (root != null) Object.Destroy(root);
         }
 
+        /// <summary>Lo enciende o lo apaga sin destruirlo: el pool de <see cref="Pitons"/> lo reutiliza (ADR-027).</summary>
+        public void SetActive(bool active)
+        {
+            if (root != null) root.SetActive(active);
+        }
+
         /// <summary>
         /// El color del ancla y de su cuerda con el tiempo que le queda: en los últimos segundos late hacia el color de
         /// rotura (<paramref name="pulse"/> de 0 a 1; el texto lo dice también, GDD 8).

@@ -21,6 +21,9 @@ MonoBehaviour:
   hostSlack: 1
   placeReach: 2
   anchorStandOff: 0.15
+  prewarmPitons: 3
+  prewarmRopes: 4
+  maxPooled: 16
   ropeSegments: 25
   ropeIterations: 15
   ropeWidth: 0.05

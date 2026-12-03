@@ -109,6 +109,27 @@ namespace ANDES.Rope
             if (root != null) Object.Destroy(root);
         }
 
+        /// <summary>Sale del pool de <see cref="Pitons"/> (ADR-027): se enciende para un atado nuevo.</summary>
+        public void Acquire()
+        {
+            if (root != null) root.SetActive(true);
+        }
+
+        /// <summary>
+        /// Vuelve al pool (ADR-027): se apaga y olvida el atado anterior (el verlet, los apoyos y el tirón), para que la
+        /// próxima vez empiece recta desde el ancla nueva y no desde donde quedó la otra cuerda.
+        /// </summary>
+        public void Release()
+        {
+            live = false;
+            hasLastEnd = false;
+            snapUntil = 0f;
+            ownWrap.Clear();
+            path.Clear();
+            if (line != null) line.positionCount = 0;
+            if (root != null) root.SetActive(false);
+        }
+
         // Verlet del tramo libre con los extremos fijos: el último apoyo (o el ancla) y el escalador. El largo de cada
         // tramo es el que queda de cuerda repartido, o la distancia si alguna copia remota la estira un poco (la regla la
         // cumple el dueño). Si el apoyo cambia, el primer punto salta a él y la restricción arrastra los demás. Al final,

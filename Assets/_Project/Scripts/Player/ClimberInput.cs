@@ -48,6 +48,12 @@ namespace ANDES.Player
         public bool JumpHeld => IsActive && jump.IsPressed();
 
         /// <summary>
+        /// Salto variable encendido en <see cref="ControlPreferences"/> (ADR-024). Apagado, soltar saltar no recorta el
+        /// salto. Se relee cada frame.
+        /// </summary>
+        public bool VariableJump => preferences == null || preferences.variableJump;
+
+        /// <summary>
         /// Modo de la carga del salto en la pared elegido en <see cref="ControlPreferences"/> (B9, issue #44). Se relee
         /// cada frame.
         /// </summary>

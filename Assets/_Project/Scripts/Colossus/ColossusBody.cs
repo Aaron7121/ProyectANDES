@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using ANDES.Core;
 using Unity.Netcode;
 using UnityEngine;
 
@@ -22,6 +23,8 @@ namespace ANDES.Colossus
     /// frame; con eso cada dueño aplica la regla a su escalador (el <c>Climbable</c> de cada hueso se lo pasa).</para>
     /// <para>Se mueve antes que nadie en el frame (orden -1000, como <see cref="MovingBody"/>) y sincroniza la física en el
     /// acto, para que el motor del escalador y ClimberSync vean ya la pose de este frame.</para>
+    /// <para>Al colocar la pose avisa por el EventBus de Core de los cambios de fase y de etapa de la Sacudida que ve
+    /// (<see cref="ColossusPhaseChanged"/>, <see cref="ColossusShakeStageChanged"/>; ADR-025), en todas las máquinas.</para>
     /// <para>Los hijos con <c>Climbable</c> deben estar activos al spawnear: NGO no registra los NetworkBehaviour de un
     /// hijo inactivo.</para>
     /// </summary>
@@ -54,6 +57,11 @@ namespace ANDES.Colossus
         ColossusShakeSample shakeNow = ColossusShake.None;
         double shakeSampledAt;
         bool initialized;
+
+        // Lo último publicado por el EventBus (ADR-025), para avisar solo de los cambios.
+        ColossusPhase seenPhase;
+        ColossusShakeStage seenStage;
+        bool seenAny;
 
         // Pose en función del avance (de 0 a 1) de una transición, para medir en el prefab cuánto recorre cada esquina.
         delegate void PoseAt(float s, Quaternion[] pose, out float drop);
@@ -212,6 +220,35 @@ namespace ANDES.Colossus
             if (IsServer) StepHost(SampleTime);
             ApplyPose(State, SampleTime);
             if (syncPhysics) Physics.SyncTransforms();
+            if (IsSpawned) PublishChanges(SampleTime);
+        }
+
+        // Eventos del coloso (ADR-025): cada máquina avisa, por el EventBus, de los cambios de fase y de etapa de la
+        // Sacudida que ve en su propia pose. Nada de esto viaja por la red.
+        void PublishChanges(double time)
+        {
+            ColossusPhase phase = ColossusStates.PhaseAt(State, time);
+            ColossusShakeStage stage = shakeNow.Stage;
+            if (!seenAny)
+            {
+                seenAny = true;
+                seenPhase = phase;
+                seenStage = stage;
+                return;
+            }
+            if (phase != seenPhase)
+            {
+                EventBus.Publish(new ColossusPhaseChanged { From = seenPhase, To = phase, Time = time });
+                seenPhase = phase;
+            }
+            if (stage != seenStage)
+            {
+                EventBus.Publish(new ColossusShakeStageChanged
+                {
+                    From = seenStage, To = stage, Start = shakeNow.Start, Time = time,
+                });
+                seenStage = stage;
+            }
         }
 
         /// <summary>
