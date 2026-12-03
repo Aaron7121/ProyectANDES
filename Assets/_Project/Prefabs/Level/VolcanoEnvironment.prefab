@@ -46,6 +46,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: ANDES.World::ANDES.World.VolcanoEnvironment
   tuning: {fileID: 11400000, guid: 6027644afa2742d79f2c1c883883dab9, type: 2}
   sun: {fileID: 0}
+  view: {fileID: 0}
   applyLight: 1
   applyPost: 1
   spawnVfx: 1

@@ -11,6 +11,7 @@ namespace ANDES.World
     {
         [SerializeField] VolcanoTuning tuning;
         [SerializeField] Light sun;
+        [SerializeField] Camera view;
         [SerializeField] bool applyLight = true;
         [SerializeField] bool applyPost = true;
         [SerializeField] bool spawnVfx = true;
@@ -25,6 +26,10 @@ namespace ANDES.World
         Color savedLightColor;
         float savedLightIntensity;
         Quaternion savedLightRotation;
+
+        UniversalAdditionalCameraData cameraData;
+        bool savedCameraPost;
+        bool addedCameraData;
 
         GameObject postObject;
         VolumeProfile postProfile;
@@ -76,7 +81,11 @@ namespace ANDES.World
             applied = true;
             VolcanoTuning t = Tuning;
             if (applyLight) ApplyLight(t);
-            if (applyPost) BuildPost(t);
+            if (applyPost)
+            {
+                ApplyCameraPost();
+                BuildPost(t);
+            }
             if (assignMaterials) BuildMaterials(t);
             if (spawnVfx) BuildVfx(t);
         }
@@ -87,6 +96,7 @@ namespace ANDES.World
             applied = false;
 
             RestoreLight();
+            RestoreCameraPost();
 
             if (postObject != null) DestroySafe(postObject);
             postObject = null;
@@ -127,6 +137,29 @@ namespace ANDES.World
             sun.intensity = savedLightIntensity;
             sun.transform.rotation = savedLightRotation;
             savedLight = false;
+        }
+
+        void ApplyCameraPost()
+        {
+            Camera camera = view != null ? view : Camera.main;
+            if (camera == null) return;
+            cameraData = camera.GetComponent<UniversalAdditionalCameraData>();
+            if (cameraData == null)
+            {
+                cameraData = camera.gameObject.AddComponent<UniversalAdditionalCameraData>();
+                addedCameraData = true;
+            }
+            savedCameraPost = cameraData.renderPostProcessing;
+            cameraData.renderPostProcessing = true;
+        }
+
+        void RestoreCameraPost()
+        {
+            if (cameraData == null) return;
+            cameraData.renderPostProcessing = savedCameraPost;
+            if (addedCameraData) DestroySafe(cameraData);
+            cameraData = null;
+            addedCameraData = false;
         }
 
         static Light ResolveSun()
