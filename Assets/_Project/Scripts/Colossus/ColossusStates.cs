@@ -35,6 +35,9 @@ namespace ANDES.Colossus
         /// <summary>Antelación con que el anfitrión programa cada cambio de estado, para que todas las máquinas cambien a
         /// la misma hora.</summary>
         public float SwitchLeadSeconds;
+
+        //Correccion de Bugs
+        public float TotalSeconds => Math.Max(0f, TelegraphSeconds) + Math.Max(0f, RiseSeconds) + Math.Max(0f, LieSeconds);
     }
 
     /// <summary>Transiciones con el coloso quieto en el sitio: el aviso del Despertar, levantarse y tumbarse.</summary>
