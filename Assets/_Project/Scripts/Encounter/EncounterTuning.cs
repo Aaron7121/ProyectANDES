@@ -56,9 +56,17 @@ namespace ANDES.Encounter
         [Tooltip("Segundos que hay que mantener la activación sin que se corte.")]
         [Min(0.1f)] public float chargeSeconds = 2f;
 
-        [Tooltip("Segundos que un punto sigue activo tras cargarse: la ventana de sincronía. El B2 (issue #83) decide " +
-                 "con ella la victoria y el enganche.")]
+        [Tooltip("Segundos que un punto sigue activo tras cargarse: la ventana de sincronía. El coloso cae cuando todos " +
+                 "los puntos están activos a la vez (B2, issue #83). Con 2 jugadores, 3 s solo se alcanza con el enganche.")]
         [Min(0.1f)] public float activeSeconds = 3f;
+
+        [Tooltip("Segundos que sigue activo un punto enganchado: con menos escaladores que puntos, el primero que se activa " +
+                 "con un enganche libre dura esto en vez de la ventana (GDD 4.4; B2, issue #83). Da para trepar de la " +
+                 "pata al lomo, recuperar aliento y aguantar una Sacudida; se ajusta en playtest.")]
+        [Min(0.1f)] public float engageSeconds = 30f;
+
+        /// <summary>Carga, ventana y enganche como los usa <see cref="WeakPointHost"/>.</summary>
+        public WeakPointTimes Times => new(chargeSeconds, activeSeconds, engageSeconds);
 
         [Tooltip("Distancia (m) del escalador local a la que un punto se revela, en cualquier fase.")]
         [Min(0f)] public float revealRadius = 5f;
@@ -66,6 +74,15 @@ namespace ANDES.Encounter
         [Tooltip("Segundos que espera el cliente a ver su carga empezar antes de darla por rechazada. Cubre el viaje " +
                  "de ida y vuelta al anfitrión.")]
         [Min(0.05f)] public float requestTimeout = 0.5f;
+
+        [Header("Encuentro (S4 · B3, issue #84; GDD 4.4 y 5.1)")]
+        [Tooltip("Metros del centro del cuerpo de un escalador a la cabeza del coloso a los que el coloso despierta, en " +
+                 "Calma (D1: 10 m). F5 sigue despertándolo para depurar.")]
+        [Min(0f)] public float awakenRadius = 10f;
+
+        [Tooltip("Segundos que se ve el resultado (victoria o derrota) antes de la pantalla de fin: los que tarda el coloso " +
+                 "en tumbarse, más o menos.")]
+        [Min(0f)] public float resultSeconds = 6f;
 
         [Header("Presentación local")]
         [Tooltip("Pulsos por segundo en reposo.")]

@@ -23,13 +23,13 @@ namespace ANDES.Encounter
         readonly WeakPointDefinition definition;
         bool shown = true;
 
-        public WeakPointVisual(Transform bone, in WeakPointDefinition definition, Material pieceMaterial,
-                               Material ringMaterial, EncounterTuning tuning)
+        public WeakPointVisual(Transform bone, in WeakPointDefinition definition, Vector3 localCenter,
+                               Material pieceMaterial, Material ringMaterial, EncounterTuning tuning)
         {
             this.definition = definition;
             root = new GameObject($"Punto débil · {definition.name}") { layer = IgnoreRaycastLayer };
             root.transform.SetParent(bone, false);
-            root.transform.localPosition = definition.center;
+            root.transform.localPosition = localCenter; // con el tamaño del coloso
 
             GameObject shape = GameObject.CreatePrimitive(definition.shape switch
             {

@@ -203,6 +203,24 @@ namespace ANDES.Colossus
         }
 
         /// <summary>
+        /// Reinicio del encuentro (S4 · B3, issue #84): de cualquier fase del encuentro a la Calma, tumbado en el inicio del
+        /// circuito, con la semilla nueva. Es un corte y no una transición: a la vez que el coloso, los escaladores vuelven
+        /// a su punto de aparición, así que nadie está encima para notar el salto. Empieza ya y la fase anterior también es
+        /// la Calma, como al spawnear: un cliente con la hora un poco por detrás ya la ve.
+        /// </summary>
+        public bool TryRestart(in ColossusState s, double now, uint seed, out ColossusState next)
+        {
+            next = s;
+            if (!Handles(s.Phase)) return false;
+            next = new ColossusState
+            {
+                Phase = ColossusPhase.Calm, StartTime = now, Seed = seed, FromPhase = ColossusPhase.Calm,
+                FromStartTime = now,
+            };
+            return true;
+        }
+
+        /// <summary>
         /// Solo para depurar (S3 · B4, la tecla F7): una Sacudida ya, programada
         /// <see cref="ColossusLieParams.SwitchLeadSeconds"/> por delante; la serie de la semilla sigue desde ella. Solo en
         /// Caos ya empezado, y si no hay ninguna en curso ni a punto de empezar: así nadie, ni un cliente con la hora un

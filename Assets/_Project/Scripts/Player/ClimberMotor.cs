@@ -24,7 +24,7 @@ namespace ANDES.Player
     /// (ADR-002); las demás copias las mueve <see cref="ClimberSync"/> (C2, issue #32).
     /// </summary>
     [RequireComponent(typeof(CharacterController), typeof(ClimberInput))]
-    public class ClimberMotor : NetworkBehaviour
+    public partial class ClimberMotor : NetworkBehaviour
     {
         [SerializeField, Tooltip("Asset MovementTuning con velocidades, salto y gravedad.")]
         MovementTuning tuning;
@@ -262,6 +262,15 @@ namespace ANDES.Player
             if (!breath.CanExert) sprint.Cancel(); // agotado, correr en modo alternar se apaga
             TickWallJumpCharge(dt);
 
+            // Colgado de la cuerda de un ancla (S4 · B5, issue #88): su propio paso, fuera de las transiciones normales.
+            if (State == ClimberState.Hang)
+            {
+                TickHang(dt, now);
+                Depenetrate();
+                RememberBase();
+                return;
+            }
+
             ClimberSignals signals = Sense(now);
             ClimberState next = ClimberTransitions.Next(State, signals);
             if (ClimberTransitions.IsGripLoss(State, next, signals)) GripLossCount++;
@@ -279,9 +288,10 @@ namespace ANDES.Player
                     break;
                 case ClimberState.Rest: TickGround(Vector3.zero, tuning.walkSpeed, dt, now); break;
                 case ClimberState.Fall: TickFall(dt, now); break;
-                case ClimberState.Climb: TickClimb(dt); break;
+                case ClimberState.Climb: TickClimbOnRope(dt); break;
                 case ClimberState.WallJump: TickWallJump(dt); break;
             }
+            KeepOnRope(now); // atado: no se aleja del ancla más que la cuerda, y al caer se queda colgado
             Depenetrate();
             RememberBase();
 
@@ -319,6 +329,7 @@ namespace ANDES.Player
             groundSurface = null;
             baseShake = SurfaceShake.None;
             bracing = false;
+            ForgetTether(); // al reaparecer o reiniciar no se lo lleva la cuerda que tenía
             SetState(ClimberState.Fall);
             TeleportCount = (byte)(TeleportCount == byte.MaxValue ? 1 : TeleportCount + 1);
         }
@@ -420,6 +431,11 @@ namespace ANDES.Player
             ClimbTuning t = climbTuning;
             Vector3 chest = transform.position + transform.up * t.gripHeight;
             if (ClimbProbe.TryFindGrip(chest, transform.forward, t.grabProbeRadius, t.grabReach, t.surfaceLayers,
+                                       transform, out gripCandidate)) return true;
+            // Colgado bajo un techo (un ancla clavada en él): las manos llegan por encima de la cabeza.
+            if (State == ClimberState.Hang &&
+                ClimbProbe.TryFindGrip(chest, Vector3.up, t.grabProbeRadius,
+                                       Mathf.Max(0f, body.height - t.gripHeight) + t.grabReach, t.surfaceLayers,
                                        transform, out gripCandidate)) return true;
             return ClimbProbe.TryFindGripBelow(chest, t.gripHeight + t.grabProbeRadius, t.surfaceLayers, transform,
                                                out gripCandidate);
@@ -607,6 +623,7 @@ namespace ANDES.Player
 
         void OnControllerColliderHit(ControllerColliderHit hit)
         {
+            if (State == ClimberState.Hang) StopAgainst(hit.normal); // colgado, el choque solo frena hacia la superficie
             bool below = hit.normal.y > 0.1f; // algo bajo los pies, no una pared ni un techo
             if (!below) return;
             IClimbSurface surface = hit.collider.GetComponentInParent<IClimbSurface>();
@@ -635,6 +652,11 @@ namespace ANDES.Player
 
             Vector3 displacement = basePoint.Displacement();
             baseVelocity = displacement / dt;
+            if (State == ClimberState.Hang)
+            {
+                baseCarry = displacement; // colgado, el ancla lo lleva con la parte en que está clavada (TickHang)
+                return;
+            }
             if (State is not (ClimberState.Walk or ClimberState.Rest)) return;
 
             baseCarry = displacement;
@@ -664,6 +686,10 @@ namespace ANDES.Player
             else if (State is ClimberState.Walk or ClimberState.Rest && body.isGrounded)
             {
                 surface = groundSurface;
+            }
+            else if (State == ClimberState.Hang)
+            {
+                surface = HangSurface; // la parte del último apoyo de la cuerda, o la del ancla
             }
             basePoint = surface.IsUsable() ? BasePoint.On(surface, transform.position) : default;
         }

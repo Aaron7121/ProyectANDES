@@ -15,8 +15,11 @@ MonoBehaviour:
   activationRadius: 1.5
   chargeSeconds: 2
   activeSeconds: 3
+  engageSeconds: 30
   revealRadius: 5
   requestTimeout: 0.5
+  awakenRadius: 10
+  resultSeconds: 6
   idlePulseHz: 0.6
   chargePulseHz: 2.5
   pulseAmplitude: 0.15

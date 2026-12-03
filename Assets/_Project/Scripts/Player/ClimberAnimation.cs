@@ -27,9 +27,13 @@ namespace ANDES.Player
         /// <summary>Agarrado a una superficie (Escalar).</summary>
         public bool Climbing;
 
+        /// <summary>Colgado de la cuerda de un ancla (S4 · B5, issue #88): trepar por la cuerda, o su pose quieta.</summary>
+        public bool OnRope;
+
         /// <summary>
         /// Multiplicador del ritmo: 1 hasta la velocidad del clip y en proporción por encima. Escalando lleva signo:
-        /// negativo cuando baja, y el clip de trepar va hacia atrás.
+        /// negativo cuando baja, y el clip de trepar va hacia atrás. En la cuerda, el del clip de trepar por ella al subir,
+        /// negativo al bajar y 0 colgado quieto.
         /// </summary>
         public float PlayRate;
 
@@ -77,6 +81,9 @@ namespace ANDES.Player
         public float MantleMinRise;
         public float MantleSignalSeconds;
 
+        /// <summary>Ritmo del clip de trepar por la cuerda subiendo a la velocidad de trepar, con el tope de ritmo.</summary>
+        public float RopeClimbRate;
+
         /// <summary>Velocidad con la que se llega tras caer <paramref name="height"/> metros desde quieto.</summary>
         public static float SpeedAfterDrop(float gravity, float height) =>
             Mathf.Sqrt(2f * Mathf.Max(0f, gravity) * Mathf.Max(0f, height));
@@ -102,6 +109,9 @@ namespace ANDES.Player
             ModelOffsetSeconds = animation.climbOffsetSeconds,
             MantleMinRise = animation.mantleMinRise,
             MantleSignalSeconds = animation.mantleSignalSeconds,
+            RopeClimbRate = climb != null
+                ? Mathf.Min(climb.climbSpeed / Mathf.Max(0.01f, animation.ropeClimbClipSpeed), Mathf.Max(1f, animation.maxPlayRate))
+                : 1f,
         };
     }
 
@@ -132,18 +142,21 @@ namespace ANDES.Player
         /// Avanza un frame. <paramref name="delta"/> es cuánto se movió la raíz respecto a su base, en ejes de mundo.
         /// Con <paramref name="measured"/> en falso (salto de pose: agarrarse, coronar, doblar una esquina) la velocidad
         /// no cambia, pero el salto sí cuenta para coronar. Con <paramref name="deltaTime"/> 0 devuelve lo anterior.
+        /// <paramref name="ropeClimb"/>: colgado de la cuerda, +1 si sube por ella, −1 si baja y 0 si no (lo replica el
+        /// dueño, porque la posición sola no distingue subir del vaivén).
         /// </summary>
         public static ClimberAnimationSignals Step(ClimberAnimationSignals previous, ClimberState state, Vector3 delta,
                                                    float deltaTime, in ClimberAnimationSettings settings,
-                                                   bool measured = true)
+                                                   bool measured = true, int ropeClimb = 0)
         {
             if (deltaTime <= 0f) return previous;
 
             ClimberAnimationSignals next = previous;
             bool climbing = state == ClimberState.Climb;
+            bool onRope = state == ClimberState.Hang;
             bool grounded = IsGrounded(state);
             bool airborne = IsAirborne(state);
-            bool wasAirborne = !previous.Grounded && !previous.Climbing;
+            bool wasAirborne = !previous.Grounded && !previous.Climbing && !previous.OnRope;
             Vector3 velocity = delta / deltaTime;
 
             if (measured)
@@ -157,6 +170,7 @@ namespace ANDES.Player
             // Caída: se mide desde que deja el suelo o la pared, y se guarda hasta el próximo despegue.
             if (airborne && !wasAirborne) next.FallSpeed = 0f;
             if (airborne && measured) next.FallSpeed = Mathf.Max(next.FallSpeed, -next.VerticalSpeed);
+            if (onRope) next.FallSpeed = 0f; // la cuerda cortó la caída: al tocar suelo colgado no es un golpe
             next.Falling = airborne && next.FallSpeed >= settings.FallingSpeed;
             next.HardLanding = next.FallSpeed >= settings.HardLandingSpeed;
 
@@ -168,7 +182,12 @@ namespace ANDES.Player
 
             next.Grounded = grounded;
             next.Climbing = climbing;
-            if (climbing)
+            next.OnRope = onRope;
+            if (onRope)
+            {
+                next.PlayRate = Mathf.Clamp(ropeClimb, -1, 1) * settings.RopeClimbRate;
+            }
+            else if (climbing)
             {
                 bool down = measured ? IsDescending(velocity) : previous.Climbing && previous.PlayRate < 0f;
                 next.PlayRate = (down ? -1f : 1f) * PlayRate(next.Speed, settings.ClimbClipSpeed, settings.MaxPlayRate);

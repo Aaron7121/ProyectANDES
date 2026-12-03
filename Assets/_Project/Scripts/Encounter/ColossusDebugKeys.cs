@@ -6,7 +6,8 @@ namespace ANDES.Encounter
 {
     /// <summary>
     /// Teclas de depuración de la máquina de estados del coloso (S3 · B3, issue #69): en el anfitrión, F5 lo despierta y
-    /// F6 lo resuelve. Sustituyen al disparador del encuentro y a la victoria, que llegan en el S4. F7 lanza una Sacudida
+    /// F6 lo resuelve sin victoria. El encuentro (B3, issue #84) despierta al coloso por cercanía; F5 queda para depurar. La victoria la
+    /// declara <see cref="WeakPoints"/> con los puntos activos a la vez (B2, issue #83). F7 lanza una Sacudida
     /// en Caos (B4, issue #70) sin esperar a la de la semilla. En todas las máquinas muestra un rótulo con la fase, los
     /// segundos que lleva y la Sacudida, para comparar ventanas: el estado se lee en texto, no solo en la pose ni en el
     /// sonido (GDD 8). Con <see cref="WeakPoints"/> en el coloso, añade el estado de cada punto débil y lo que el jugador
@@ -21,12 +22,14 @@ namespace ANDES.Encounter
 
         ColossusBody body;
         WeakPoints weakPoints;
+        EncounterDirector director;
         GUIStyle style;
 
         void Awake()
         {
             body = GetComponent<ColossusBody>();
             weakPoints = GetComponent<WeakPoints>();
+            director = GetComponent<EncounterDirector>();
         }
 
         void Update()
@@ -38,6 +41,9 @@ namespace ANDES.Encounter
             if (keyboard.f7Key.wasPressedThisFrame && !body.RequestShake())
                 Debug.Log($"[{nameof(ColossusDebugKeys)}] F7: solo en Caos y sin otra Sacudida en curso o a punto de " +
                           "empezar.", this);
+            if (director == null) return;
+            if (keyboard.f8Key.wasPressedThisFrame) director.ServerDefeat(); // hasta el B6 (todos incapacitados)
+            if (keyboard.f9Key.wasPressedThisFrame) director.ServerRestart(force: true);
         }
 
         void OnGUI()
@@ -58,6 +64,12 @@ namespace ANDES.Encounter
                 if (s.Phase == ColossusPhase.Calm) text += "\nF5: Despertar";
                 else if (s.Phase is ColossusPhase.Awaken or ColossusPhase.Walk) text += "\nF6: Resolución";
                 else if (s.Phase == ColossusPhase.Chaos) text += "\nF6: Resolución · F7: Sacudida ya";
+                if (director != null) text += "\nF8: Derrota · F9: Reiniciar";
+            }
+            if (director != null && director.IsSpawned)
+            {
+                EncounterState e = director.State;
+                text += $"\nEncuentro: {e.Phase} · {EncounterFlow.Clock(director.Elapsed)} · {e.Falls} caídas";
             }
             if (weakPoints != null && weakPoints.IsSpawned) text += "\n" + weakPoints.DebugText(time);
 

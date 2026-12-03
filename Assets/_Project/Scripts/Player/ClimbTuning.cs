@@ -135,6 +135,62 @@ namespace ANDES.Player
         [Tooltip("Velocidad hacia arriba con que sale lanzado, en m/s (propuesto).")]
         [Min(0f)] public float shakeLaunchUpSpeed = 4f;
 
+        [Header("Colgado de la cuerda de un ancla (S4 · B5, issue #88; GDD 4.2 y 4.6)")]
+        [Tooltip("Aliento por segundo que recupera colgado de la cuerda sin subir (GDD 4.6: 30). Subir por la cuerda " +
+                 "cuesta lo mismo que trepar.")]
+        [Min(0f)] public float ropeHangRecoveryPerSecond = 30f;
+
+        [Tooltip("Amortiguación del balanceo colgado, por segundo: con 0,6 un vaivén pierde casi la mitad de la velocidad " +
+                 "en un segundo. Más alto, se para antes.")]
+        [Min(0f)] public float ropeSwingDamping = 0.6f;
+
+        [Tooltip("Metros de cuerda que quedan al subir hasta arriba: más cerca del ancla no se sube. Desde ahí se agarra " +
+                 "a la pared con el agarre.")]
+        [Min(0.2f)] public float ropeTopLength = 1.2f;
+
+        [Tooltip("La cuerda se recoge sola mientras trepas o caminas. Si caes, se bloquea al bajar estos metros por " +
+                 "debajo de donde te soltaste y te deja colgado ahí: con el ancla al lado, a recuperar aliento y seguir. " +
+                 "Por encima del ancla caes hasta pasarla. Con el largo de la cuerda (8) caes hasta su final, como la " +
+                 "cuerda larga de antes. Colgado, bajar suelta cuerda hasta su largo (propuesto).")]
+        [Min(0f)] public float ropeCatchSlack = 0.5f;
+
+        [Tooltip("Colgado, el stick empuja el balanceo hacia donde apunta (según la cámara), en m/s². Con la " +
+                 "amortiguación da la velocidad del vaivén que se puede alcanzar.")]
+        [Min(0f)] public float ropeSwingAcceleration = 6f;
+
+        [Tooltip("Velocidad máxima del balanceo, en m/s.")]
+        [Min(0.5f)] public float ropeSwingMaxSpeed = 9f;
+
+        [Tooltip("Al soltarse colgado (la acción del ancla), impulso hacia donde apunta el stick, en m/s, sobre la " +
+                 "velocidad del balanceo. Sin stick, se suelta con la velocidad que lleva.")]
+        [Min(0f)] public float ropeReleaseBoost = 4f;
+
+        [Tooltip("Impulso hacia arriba al soltarse con el stick, en m/s.")]
+        [Min(0f)] public float ropeReleaseLift = 3f;
+
+        [Header("La cuerda rodea lo que toca (S4 · B5, issue #88; ADR-023)")]
+        [Tooltip("Capas en que la cuerda se apoya y se enrolla: el coloso, las paredes y el suelo. Los escaladores no " +
+                 "cuentan.")]
+        public LayerMask ropeLayers = ~(1 << 2); // todo menos Ignore Raycast
+
+        [Tooltip("Separación de la cuerda de la superficie que rodea, en metros: el apoyo queda fuera de ella.")]
+        [Min(0.01f)] public float ropeWrapOffset = 0.12f;
+
+        [Tooltip("Grosor con que se comprueba que la cuerda ya no toca para soltar un apoyo, en metros. Menor que la " +
+                 "separación; si no, la cuerda tiembla entre enrollada y suelta.")]
+        [Min(0f)] public float ropeUnwrapRadius = 0.08f;
+
+        [Tooltip("Metros de cuerda que quedan al subir hasta un apoyo (una arista del coloso). Desde ahí, seguir " +
+                 "subiendo rodea la arista hacia el ancla.")]
+        [Min(0.2f)] public float ropeCornerLength = 0.6f;
+
+        [Tooltip("Metros de cuerda que quedan al subir hasta un ancla clavada en un techo: la cabeza casi lo toca y las " +
+                 "manos lo alcanzan para agarrarse. Con el largo de arriba (1,2) el techo queda fuera de alcance.")]
+        [Min(0.2f)] public float ropeCeilingLength = 0.6f;
+
+        /// <summary>Cómo se enrolla la cuerda, para <see cref="RopeWrap"/>.</summary>
+        public RopeWrapSettings RopeWrap => new(ropeLayers, ropeWrapOffset, ropeUnwrapRadius);
+
         /// <summary>Los números del aliento como los usa <see cref="Breath"/>.</summary>
         public BreathRates BreathRates =>
             new(maxBreath, climbCostPerSecond, hangCostPerSecond, restRecoveryPerSecond, exhaustionRecoveryFraction,

@@ -359,6 +359,45 @@ namespace ANDES.Tests
             Assert.IsFalse(Step(walking, ClimberState.Walk, Vector3.up * 60f, measured: false).Mantling);
         }
 
+        // Cuerda (S4 · B5, issue #88)
+
+        [Test]
+        public void Cuerda_ColgadoTieneSuPropiaPose()
+        {
+            ClimberAnimationSignals signals = Run(ClimberState.Hang, new Vector3(2f, -1f, 0f), 0.5f);
+            Assert.IsTrue(signals.OnRope);
+            Assert.IsFalse(signals.Climbing, "colgado va con el clip de la cuerda, no con el de trepar por la pared");
+            Assert.IsFalse(signals.Grounded);
+            Assert.IsFalse(signals.Falling, "el vaivén no es caer");
+            Assert.AreEqual(0f, signals.ModelForward, Tolerance, "en la cuerda el modelo no se acerca a ninguna pared");
+        }
+
+        [Test]
+        public void Cuerda_SubeBajaOQuedaQuieto()
+        {
+            ClimberAnimationSettings settings = Settings;
+            settings.RopeClimbRate = 1.5f;
+            ClimberAnimationSignals hanging = Run(ClimberState.Hang, Vector3.zero, 0.2f);
+            float Rate(int ropeClimb) =>
+                ClimberAnimationRules.Step(hanging, ClimberState.Hang, Vector3.zero, Dt, settings, ropeClimb: ropeClimb)
+                                     .PlayRate;
+            Assert.AreEqual(1.5f, Rate(1), Tolerance, "subiendo, al ritmo del clip");
+            Assert.AreEqual(-1.5f, Rate(-1), Tolerance, "bajando, el clip hacia atrás");
+            Assert.AreEqual(0f, Rate(0), Tolerance, "colgado quieto, el clip parado");
+        }
+
+        [Test]
+        public void Cuerda_AlSoltarseLaCaidaSeMideDesdeAhi()
+        {
+            ClimberAnimationSignals fallen = Run(ClimberState.Fall, Vector3.down * 15f, 0.5f);
+            Assert.IsTrue(fallen.HardLanding, "antes de que la cuerda lo pare, ya caía rápido");
+            ClimberAnimationSignals hanging = Run(fallen, ClimberState.Hang, Vector3.zero, 0.5f);
+            Assert.IsFalse(hanging.HardLanding, "colgado, tocar suelo no es un aterrizaje duro");
+            ClimberAnimationSignals released = Step(hanging, ClimberState.Fall, Vector3.zero);
+            Assert.AreEqual(0f, released.FallSpeed, Tolerance, "la caída anterior la cortó la cuerda");
+            Assert.IsFalse(released.HardLanding);
+        }
+
         // Tiempo
 
         [Test]

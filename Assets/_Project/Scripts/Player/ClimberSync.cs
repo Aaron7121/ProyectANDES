@@ -52,6 +52,9 @@ namespace ANDES.Player
         /// </summary>
         public ClimberState State => IsOwner ? motor.State : shownState;
 
+        /// <summary>Colgado de la cuerda: +1 sube, −1 baja, 0 no (S4 · B5). En las copias, lo último recibido.</summary>
+        public int RopeClimb => IsOwner ? motor.RopeClimb : applied.RopeClimb;
+
         /// <summary>
         /// Solo en las copias: este frame se muestra el paso de una base a otra (el tramo entre la última pose en la base
         /// anterior y la primera en la nueva, un envío). Ahí no hay un espacio común en que medir.
@@ -168,6 +171,7 @@ namespace ANDES.Player
                 Rotation = rotation,
                 State = motor.State,
                 TeleportCount = motor.TeleportCount,
+                RopeClimb = (sbyte)motor.RopeClimb,
                 Time = NetworkManager.ServerTime.Time,
             };
             if (!next.SamePose(pose.Value)) pose.Value = next;
@@ -181,6 +185,10 @@ namespace ANDES.Player
         NetworkBehaviour OwnerBase(out bool gripped)
         {
             gripped = false;
+            // Colgado de un ancla (S4 · B5): en el espacio de la parte en que está clavada, para que los demás lo vean ir
+            // con ella como lo ve el dueño.
+            if (motor.State == ClimberState.Hang)
+                return motor.TetherSurface is NetworkBehaviour rope && rope.IsSpawned ? rope : null;
             if (ClimberTransitions.IsAttached(motor.State))
             {
                 ClimbAnchor anchor = motor.Anchor;

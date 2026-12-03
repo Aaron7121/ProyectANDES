@@ -329,6 +329,30 @@ namespace ANDES.Tests
         }
 
         [Test]
+        public void Anfitrion_ReiniciarVuelveALaCalmaDesdeCualquierFaseDelEncuentro()
+        {
+            ColossusStates st = States();
+            ColossusState chaos = Chaos(st, 20.0);
+            Assert.IsTrue(st.TryResolve(chaos, chaos.StartTime + 30.0, out ColossusState resolved));
+            ColossusState[] from = { Calm(3.0), Awakened(st, 0.0, 20.0), chaos, resolved };
+            foreach (ColossusState s in from)
+            {
+                Assert.IsTrue(st.TryRestart(s, 500.0, 7u, out ColossusState r), s.Phase.ToString());
+                Assert.AreEqual(ColossusPhase.Calm, r.Phase);
+                Assert.AreEqual(500.0, r.StartTime, "empieza ya");
+                Assert.AreEqual(ColossusPhase.Calm, r.FromPhase, "corte, sin transición: antes de la hora también es Calma");
+                Assert.AreEqual(500.0, r.FromStartTime);
+                Assert.AreEqual(7u, r.Seed, "semilla nueva");
+                Assert.AreEqual(ColossusPhase.Calm, ColossusStates.PhaseAt(r, 499.0));
+                Assert.IsTrue(st.TryAwaken(r, 510.0, out _), "desde la Calma del reinicio se puede despertar otra vez");
+            }
+
+            var walk = new ColossusState { Phase = ColossusPhase.Walk, FromPhase = ColossusPhase.Walk };
+            Assert.IsFalse(st.TryRestart(walk, 500.0, 7u, out ColossusState same), "la caminata del B2 no tiene encuentro");
+            Assert.AreEqual(walk, same);
+        }
+
+        [Test]
         public void Anfitrion_DespertarPasaACaosALaHoraExactaDelFinal()
         {
             ColossusStates st = States();

@@ -46,5 +46,11 @@ namespace ANDES.Player
 
         [Tooltip("Segundos que dura la señal de coronar: lo que tiene el Animator para entrar en la subida a la cornisa.")]
         [Min(0.02f)] public float mantleSignalSeconds = 0.2f;
+
+        [Header("Cuerda (S4 · B5)")]
+        [Tooltip("m/s a los que sube el clip de trepar por la cuerda (Rope Climb de Mixamo) en el modelo actual. Subiendo " +
+                 "por la cuerda a ClimbTuning.climbSpeed el clip va en proporción; bajando, hacia atrás; colgado quieto, " +
+                 "parado. Valor inicial estimado: medirlo en el cuy como los otros clips.")]
+        [Min(0.1f)] public float ropeClimbClipSpeed = 0.5f;
     }
 }

@@ -20,8 +20,12 @@ namespace ANDES.Encounter
     /// <para>Todas las máquinas: cada punto se revela a menos del radio de revelado del escalador local, con forma, pulso
     /// y anillo de progreso (<see cref="WeakPointVisual"/>), y su estado va en texto en el rótulo de
     /// <see cref="ColossusDebugKeys"/>.</para>
-    /// <para>Fuera de alcance aquí: la ventana de sincronía como condición de victoria y el enganche (B2, issue #83), la
-    /// máquina de estados del encuentro (B3, #84) y el HUD (B4, #85). Un punto activo se apaga al acabar su ventana.</para>
+    /// <para>Victoria y enganche (B2, issue #83): el coloso cae en el instante en que todos los puntos están activos a la
+    /// vez; el anfitrión pide entonces la Resolución (<see cref="ColossusBody.RequestResolution"/>) y publica la hora de
+    /// la victoria. Con menos escaladores que puntos, el primer punto que se activa con un enganche libre dura el lapso
+    /// del enganche (<see cref="WeakPointHost"/>). Los escaladores se cuentan en <see cref="ClimberRegistry"/>: uno por
+    /// jugador conectado.</para>
+    /// <para>Fuera de alcance aquí: la máquina de estados del encuentro (B3, #84) y el HUD (B4, #85).</para>
     /// </summary>
     [RequireComponent(typeof(ColossusBody))]
     [DisallowMultipleComponent]
@@ -42,9 +46,17 @@ namespace ANDES.Encounter
                                  "hora del servidor (datos para el playtest).")]
         bool logEvents = true;
 
+        [SerializeField, Tooltip("En el anfitrión, al salir de Caos añade una fila a BenchRuns/encuentros.csv: escaladores, " +
+                                 "puntos, victoria y en cuánto, activaciones, enganches y ventanas fallidas (GDD 4.4).")]
+        bool writeCsv = true;
+
         NetworkList<WeakPointState> states;
+        readonly NetworkVariable<double> victoryAt = new(-1.0); // hora del servidor de la victoria; negativa sin victoria
         ColossusBody body;
         WeakPointHost host;
+        bool wasChaos;
+        double chaosStartedAt;
+        int mostClimbers;
         Func<ulong, int, WeakPointBlock> checkClimber;
         WeakPointVisual[] visuals = Array.Empty<WeakPointVisual>();
         bool ownsTuning;
@@ -68,16 +80,30 @@ namespace ANDES.Encounter
         /// <summary>Estado del punto tal como lo publicó el anfitrión.</summary>
         public WeakPointState this[int index] => states[index];
 
+        /// <summary>
+        /// Todos los puntos estuvieron activos a la vez en este encuentro (B2, issue #83). Sigue así durante la Resolución
+        /// y se borra al volver a Caos.
+        /// </summary>
+        public bool Won => IsSpawned && victoryAt.Value >= 0.0;
+
+        /// <summary>Hora del servidor de la victoria (solo si <see cref="Won"/>).</summary>
+        public double WonAt => victoryAt.Value;
+
         public string PointName(int index) =>
             index >= 0 && index < tuning.PointCount ? tuning.points[index].name : $"Punto {index + 1}";
 
         /// <summary>Centro del punto en mundo, con la pose del coloso de este frame.</summary>
         public Vector3 PointPosition(int index)
         {
-            WeakPointDefinition point = tuning.points[index];
-            Transform bone = body.Bone(point.bone);
-            return bone != null ? bone.TransformPoint(point.center) : transform.position;
+            Transform bone = body.Bone(tuning.points[index].bone);
+            return bone != null ? bone.TransformPoint(LocalCenter(index)) : transform.position;
         }
+
+        /// <summary>
+        /// Centro del punto en el espacio local de su hueso, con el tamaño del coloso (<see cref="ColossusBody.Size"/>):
+        /// el asset guarda el del coloso a tamaño 1.
+        /// </summary>
+        public Vector3 LocalCenter(int index) => tuning.points[index].center * (body != null ? body.Size : 1f);
 
         void Awake()
         {
@@ -96,6 +122,8 @@ namespace ANDES.Encounter
             if (IsServer)
             {
                 host = new WeakPointHost(tuning.PointCount);
+                wasChaos = false;
+                victoryAt.Value = -1.0;
                 states.Clear();
                 for (int i = 0; i < tuning.PointCount; i++) states.Add(default);
                 NetworkManager.OnClientDisconnectCallback += OnClientDisconnect;
@@ -106,6 +134,8 @@ namespace ANDES.Encounter
         public override void OnNetworkDespawn()
         {
             if (NetworkManager != null) NetworkManager.OnClientDisconnectCallback -= OnClientDisconnect;
+            if (host != null && wasChaos) EndEncounter(body.SampleTime); // se cerró la partida en pleno Caos
+            wasChaos = false;
             host = null;
             requested = -1;
             waitRelease = false;
@@ -135,7 +165,21 @@ namespace ANDES.Encounter
         void StepHost(double now)
         {
             bool chaos = ColossusStates.PhaseAt(body.State, now) == ColossusPhase.Chaos;
-            if (!host.Tick(now, chaos, tuning.chargeSeconds, tuning.activeSeconds, checkClimber)) return;
+            if (chaos && !wasChaos)
+            {
+                // Encuentro nuevo.
+                victoryAt.Value = -1.0;
+                chaosStartedAt = now;
+                mostClimbers = 0;
+            }
+            if (chaos) mostClimbers = Math.Max(mostClimbers, ClimberRegistry.All.Count);
+            if (!chaos && wasChaos) EndEncounter(now); // antes de que el Tick ponga los datos a cero
+            wasChaos = chaos;
+
+            bool wasWon = host.Won;
+            bool changed = host.Tick(now, chaos, tuning.Times, ClimberRegistry.All.Count, checkClimber);
+            if (host.Won && !wasWon) Win();
+            if (!changed) return;
 
             for (int i = 0; i < host.Count && i < states.Count; i++)
             {
@@ -145,6 +189,66 @@ namespace ANDES.Encounter
                 if (logEvents) Log(i, previous, next, host.WasCut(i), host.CutReason(i), now);
                 states[i] = next;
             }
+        }
+
+        // Todos los puntos activos a la vez: el coloso cae (GDD 4.4). La Resolución empieza en cuanto la caminata lo permite.
+        void Win()
+        {
+            victoryAt.Value = host.WonAt;
+            bool resolving = body.RequestResolution();
+            if (!logEvents) return;
+            Debug.Log($"[{nameof(WeakPoints)}] t={host.WonAt:0.00} · ¡Victoria! Los {host.Count} puntos activos a la vez " +
+                      $"con {ClimberRegistry.All.Count} escaladores ({host.Activations} activaciones, {host.Engages} " +
+                      $"enganchadas, {host.FailedWindows} ventanas fallidas)." +
+                      (resolving ? "" : " El coloso no pudo pasar a Resolución."), this);
+        }
+
+        // Fin de Caos (victoria, F6 o fin de la partida): datos del encuentro en la consola y en el CSV. Un Caos sin ninguna
+        // activación no se apunta.
+        void EndEncounter(double now)
+        {
+            if (host.Activations == 0 && !host.Won) return;
+            var record = new EncounterRecord
+            {
+                Climbers = mostClimbers, Points = host.Count, Won = host.Won,
+                Seconds = (host.Won ? host.WonAt : now) - chaosStartedAt, Activations = host.Activations,
+                Engages = host.Engages, FailedWindows = host.FailedWindows, EngageHeldSeconds = host.EngageHeldSeconds,
+            };
+            string path = writeCsv ? EncounterLog.Append(record) : null;
+            if (!logEvents) return;
+            Debug.Log($"[{nameof(WeakPoints)}] t={now:0.00} · Fin de Caos " +
+                      (record.Won ? $"con victoria a los {record.Seconds:0.0} s" : $"sin victoria tras {record.Seconds:0.0} s") +
+                      $": {record.Climbers} escaladores, {record.Activations} activaciones, {record.Engages} enganchadas, " +
+                      $"{record.FailedWindows} ventanas fallidas." + (path != null ? $" Apuntado en {path}." : ""), this);
+        }
+
+        /// <summary>
+        /// Solo el anfitrión, al reiniciar el encuentro (S4 · B3, issue #84): apunta el encuentro si estaba en Caos y deja
+        /// los puntos en reposo, sin peticiones ni victoria.
+        /// </summary>
+        public void ServerRestart(double now)
+        {
+            if (!IsServer || host == null) return;
+            if (wasChaos) EndEncounter(now);
+            wasChaos = false;
+            host.Reset();
+            victoryAt.Value = -1.0;
+            for (int i = 0; i < states.Count; i++) states[i] = default;
+        }
+
+        /// <summary>
+        /// Solo el anfitrión: el escalador pide cargar el punto, lo mismo que llega por red cuando lo pide su cliente. Las
+        /// reglas se comprueban igual. Para las pruebas PlayMode (y futuros bots).
+        /// </summary>
+        public void ServerRequestCharge(ulong climber, int index)
+        {
+            if (IsServer) host?.Request(climber, index);
+        }
+
+        /// <summary>Solo el anfitrión: el escalador deja de pedir (ver <see cref="ServerRequestCharge"/>).</summary>
+        public void ServerStopCharge(ulong climber)
+        {
+            if (IsServer) host?.Release(climber);
         }
 
         WeakPointBlock CheckClimber(ulong climber, int index) =>
@@ -160,7 +264,7 @@ namespace ANDES.Encounter
             bool gripping = climber.TryGetGrip(out Transform frame, out Vector3 localCenter);
             Transform bone = body.Bone(point.bone);
             bool onPart = gripping && bone != null && frame == bone;
-            if (onPart) distance = Vector3.Distance(localCenter, point.center); // huesos sin escala (ADR-017)
+            if (onPart) distance = Vector3.Distance(localCenter, LocalCenter(index)); // huesos sin escala (ADR-017)
 
             ColossusPhase phase = ColossusStates.PhaseAt(body.State, body.SampleTime);
             return WeakPointRules.Check(phase, body.CurrentShake.Stage, climber.IsIncapacitated, gripping, onPart,
@@ -183,7 +287,8 @@ namespace ANDES.Encounter
             string what = next.Stage switch
             {
                 WeakPointStage.Charging => $"el cliente {next.Climber} empieza a cargarlo",
-                WeakPointStage.Active => $"activado por el cliente {next.Climber}, hasta {next.Until:0.00}",
+                WeakPointStage.Active => $"activado por el cliente {next.Climber}, hasta {next.Until:0.00}" +
+                                         (next.Engaged ? " (enganchado)" : ""),
                 _ when cut => $"carga del cliente {previous.Climber} cortada: " +
                               (reason == WeakPointBlock.None ? "dejó de pedirla" : WeakPointRules.Describe(reason)),
                 _ => previous.Stage == WeakPointStage.Active ? "se apaga" : "en reposo",
@@ -325,7 +430,8 @@ namespace ANDES.Encounter
                                    $"{tuning.points[i].bone}.", this);
                     continue;
                 }
-                visuals[i] = new WeakPointVisual(bone, tuning.points[i], pieceMaterial, ringMaterial, tuning);
+                visuals[i] = new WeakPointVisual(bone, tuning.points[i], LocalCenter(i), pieceMaterial, ringMaterial,
+                    tuning);
             }
         }
 
@@ -369,15 +475,16 @@ namespace ANDES.Encounter
                         text.Append($"cargando ({who}) · faltan {s.Remaining(time):0.0} s");
                         break;
                     case WeakPointStage.Active:
-                        text.Append($"ACTIVO ({who}) · {s.Remaining(time):0.0} s");
+                        text.Append(s.Engaged ? "ENGANCHADO" : "ACTIVO").Append($" ({who}) · {s.Remaining(time):0.0} s");
                         break;
                     default:
                         text.Append("en reposo");
                         break;
                 }
             }
+            if (Won) text.Append($"\n¡VICTORIA! Los {states.Count} puntos activos a la vez");
 
-            if (ClimberRegistry.Local != null)
+            if (ClimberRegistry.Local != null && !Won)
             {
                 if (requested >= 0)
                     text.Append($"\nActivando {PointName(requested)}…");

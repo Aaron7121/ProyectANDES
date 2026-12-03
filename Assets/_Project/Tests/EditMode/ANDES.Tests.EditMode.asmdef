@@ -12,6 +12,7 @@
         "ANDES.Bench",
         "ANDES.Encounter",
         "ANDES.Core",
+        "ANDES.Rope",
         "ANDES.World",
         "Unity.RenderPipelines.Core.Runtime"
     ],

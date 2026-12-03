@@ -21,3 +21,4 @@ MonoBehaviour:
   climbOffsetSeconds: 0.15
   mantleMinRise: 0.5
   mantleSignalSeconds: 0.2
+  ropeClimbClipSpeed: 0.207
