@@ -57,18 +57,18 @@ MonoBehaviour:
     parallax: 0.95
     haze: 0.8
     seed: 53
-  baseSink: 8
-  litColor: {r: 0.93, g: 0.43, b: 0.28, a: 1}
-  shadowColor: {r: 0.42, g: 0.16, b: 0.18, a: 1}
+  baseSink: 8.91
+  litColor: {r: 0.7509433, g: 0.41382113, b: 0.31029543, a: 1}
+  shadowColor: {r: 0.24528301, g: 0.1679957, b: 0.17385083, a: 1}
   sunDirection: {x: -0.4, y: 0.55, z: 0.75}
-  faceJitter: 0.08
+  faceJitter: 0.153
   skyTop: {r: 0.22, g: 0.58, b: 0.95, a: 1}
-  skyMiddle: {r: 0.78, g: 0.56, b: 0.86, a: 1}
-  skyHorizon: {r: 1, g: 0.52, b: 0.46, a: 1}
-  skyBottom: {r: 0.95, g: 0.6, b: 0.68, a: 1}
-  skyMiddleHeight: 0.28
-  cloudColor: {r: 1, g: 0.86, b: 0.92, a: 0.75}
-  cloudCoverage: 0.45
+  skyMiddle: {r: 0.56078434, g: 0.5690079, b: 0.85882354, a: 1}
+  skyHorizon: {r: 0.45882356, g: 0.8003966, b: 1, a: 1}
+  skyBottom: {r: 0.6, g: 0.61627245, b: 0.9490196, a: 1}
+  skyMiddleHeight: 0.223
+  cloudColor: {r: 1, g: 1, b: 1, a: 0.75}
+  cloudCoverage: 0.779
   applyFog: 1
-  fogRange: {x: 60, y: 650}
-  fogTowardMiddle: 0.25
+  fogRange: {x: 58.8, y: 650}
+  fogTowardMiddle: 0.182
