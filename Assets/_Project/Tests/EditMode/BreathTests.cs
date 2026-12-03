@@ -414,12 +414,14 @@ namespace ANDES.Tests
         }
 
         [Test]
-        public void ClimbTuning_PorDefecto_AferrarseGasta25PorSegundo()
+        public void ClimbTuning_PorDefecto_AferrarseGasta12PorSegundo()
         {
             var tuning = UnityEngine.ScriptableObject.CreateInstance<ClimbTuning>();
             try
             {
-                Assert.AreEqual(25f, tuning.BreathRates.BraceCost, Tolerance);
+                // Joel pidió el 28 nov 2026 que aferrarse gastara mucho menos (12, no 25); ver el tooltip de
+                // shakeGripCostPerSecond en ClimbTuning.
+                Assert.AreEqual(12f, tuning.BreathRates.BraceCost, Tolerance);
             }
             finally
             {

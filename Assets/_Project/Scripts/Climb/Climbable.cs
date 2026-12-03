@@ -22,6 +22,9 @@ namespace ANDES.Climb
         ColossusBody colossus;
         bool searched;
 
+        //Correccion de bug
+        bool founded;
+
         public Transform Frame => transform;
         public bool IsGrippable => isActiveAndEnabled && IsSpawned;
 

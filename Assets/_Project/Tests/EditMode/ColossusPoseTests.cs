@@ -33,6 +33,16 @@ namespace ANDES.Tests
             return offsets;
         }
 
+        // Ángulo entre dos giros en double: Quaternion.Angle usa acos en float y a pasos de ~0,2° pierde
+        // precisión y sobreestima un ~0,9 %, justo lo que el tope del 0,1 % no tolera.
+        static float Angle(Quaternion a, Quaternion b)
+        {
+            Quaternion q = b * Quaternion.Inverse(a);
+            double w = Math.Abs(q.w), x = q.x, y = q.y, z = q.z;
+            double s = Math.Sqrt(x * x + y * y + z * z);
+            return (float)(2.0 * Math.Atan2(s, w) * (180.0 / Math.PI));
+        }
+
         [Test]
         public void Esqueleto_IdsConsecutivosYPadresAntesQueHijos()
         {
@@ -127,19 +137,23 @@ namespace ANDES.Tests
             double window = Mathf.Max(p.StepPeriod, p.NeckPeriod, p.HeadPeriod) * 2.0;
             Quaternion[] previous = Pose(p, 0.0);
             float worstAngular = 0f, worstLinear = 0f;
+            int worstAngularBone = -1, worstLinearBone = -1;
             for (double t = dt; t <= window; t += dt)
             {
                 Quaternion[] current = Pose(p, t);
                 for (int i = 0; i < ColossusSkeleton.Count; i++)
                 {
-                    float angular = Quaternion.Angle(previous[i], current[i]) / (float)dt;
-                    worstAngular = Mathf.Max(worstAngular, angular);
-                    worstLinear = Mathf.Max(worstLinear, angular * Mathf.Deg2Rad * lever[i]);
+                    float angular = Angle(previous[i], current[i]) / (float)dt;
+                    if (angular > worstAngular) { worstAngular = angular; worstAngularBone = i; }
+                    float linear = angular * Mathf.Deg2Rad * lever[i];
+                    if (linear > worstLinear) { worstLinear = linear; worstLinearBone = i; }
                 }
                 previous = current;
             }
-            Assert.LessOrEqual(worstAngular, l.MaxAngularSpeed * (1f + Tolerance));
-            Assert.LessOrEqual(worstLinear, l.MaxLinearSpeed * (1f + Tolerance));
+            Assert.LessOrEqual(worstAngular, l.MaxAngularSpeed * (1f + Tolerance),
+                $"angular en {(ColossusBone)worstAngularBone}");
+            Assert.LessOrEqual(worstLinear, l.MaxLinearSpeed * (1f + Tolerance),
+                $"lineal en {(ColossusBone)worstLinearBone}");
         }
 
         [Test]

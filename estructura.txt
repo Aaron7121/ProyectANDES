@@ -1,0 +1,801 @@
+Listado de rutas de carpetas
+El número de serie del volumen es 0C77-A8F6
+C:.
+|   .gitattributes
+|   .gitignore
+|   CLAUDE.md
+|   estructura.txt
+|   README.md
+|   
++---.github
+|       pull_request_template.md
+|       
++---.vscode
+|       extensions.json
+|       launch.json
+|       settings.json
+|       
++---Assets
+|   |   Blocks.meta
+|   |   DefaultNetworkPrefabs.asset
+|   |   DefaultNetworkPrefabs.asset.meta
+|   |   InputSystem_Actions.inputactions
+|   |   InputSystem_Actions.inputactions.meta
+|   |   Resources.meta
+|   |   Samples.meta
+|   |   Scenes.meta
+|   |   Settings.meta
+|   |   _Project.meta
+|   |   
+|   +---Blocks
+|   |   |   Common.meta
+|   |   |   CommonSession.meta
+|   |   |   MultiplayerSession.meta
+|   |   |   
+|   |   +---Common
+|   |   |   |   BlocksPanelSettings.asset
+|   |   |   |   BlocksPanelSettings.asset.meta
+|   |   |   |   BlocksRuntimeTheme.tss
+|   |   |   |   BlocksRuntimeTheme.tss.meta
+|   |   |   |   Content.meta
+|   |   |   |   Prefabs.meta
+|   |   |   |   Runtime.meta
+|   |   |   |   
+|   |   |   +---Content
+|   |   |   |   |   composites.meta
+|   |   |   |   |   stylesheets.meta
+|   |   |   |   |   textures.meta
+|   |   |   |   |   
+|   |   |   |   +---composites
+|   |   |   |   |       card-component.uss
+|   |   |   |   |       card-component.uss.meta
+|   |   |   |   |       chat-message.uss
+|   |   |   |   |       chat-message.uss.meta
+|   |   |   |   |       chat-message.uxml
+|   |   |   |   |       chat-message.uxml.meta
+|   |   |   |   |       numeric-list-element.uss
+|   |   |   |   |       numeric-list-element.uss.meta
+|   |   |   |   |       
+|   |   |   |   +---stylesheets
+|   |   |   |   |       buttons.uss
+|   |   |   |   |       buttons.uss.meta
+|   |   |   |   |       copy-session--header.uss
+|   |   |   |   |       copy-session--header.uss.meta
+|   |   |   |   |       core.uss
+|   |   |   |   |       core.uss.meta
+|   |   |   |   |       icons.uss
+|   |   |   |   |       icons.uss.meta
+|   |   |   |   |       inputs.uss
+|   |   |   |   |       inputs.uss.meta
+|   |   |   |   |       labels.uss
+|   |   |   |   |       labels.uss.meta
+|   |   |   |   |       list-view.uss
+|   |   |   |   |       list-view.uss.meta
+|   |   |   |   |       modals.uss
+|   |   |   |   |       modals.uss.meta
+|   |   |   |   |       progressbar.uss
+|   |   |   |   |       progressbar.uss.meta
+|   |   |   |   |       scroll-view.uss
+|   |   |   |   |       scroll-view.uss.meta
+|   |   |   |   |       utilities.uss
+|   |   |   |   |       utilities.uss.meta
+|   |   |   |   |       
+|   |   |   |   \---textures
+|   |   |   |           icon_copy.png
+|   |   |   |           icon_copy.png.meta
+|   |   |   |           icon_machinegun.png
+|   |   |   |           icon_machinegun.png.meta
+|   |   |   |           icon_pistol.png
+|   |   |   |           icon_pistol.png.meta
+|   |   |   |           icon_rocketlauncher.png
+|   |   |   |           icon_rocketlauncher.png.meta
+|   |   |   |           icon_shotgun.png
+|   |   |   |           icon_shotgun.png.meta
+|   |   |   |           icon_triangle.png
+|   |   |   |           icon_triangle.png.meta
+|   |   |   |           icon_x.png
+|   |   |   |           icon_x.png.meta
+|   |   |   |           reticle_circularcross.png
+|   |   |   |           reticle_circularcross.png.meta
+|   |   |   |           reticle_cross.png
+|   |   |   |           reticle_cross.png.meta
+|   |   |   |           reticle_opencircular.png
+|   |   |   |           reticle_opencircular.png.meta
+|   |   |   |           reticle_reload_circle.png
+|   |   |   |           reticle_reload_circle.png.meta
+|   |   |   |           reticle_tcross.png
+|   |   |   |           reticle_tcross.png.meta
+|   |   |   |           thumbnail.png
+|   |   |   |           thumbnail.png.meta
+|   |   |   |           
+|   |   |   +---Prefabs
+|   |   |   |       UnityServices.prefab
+|   |   |   |       UnityServices.prefab.meta
+|   |   |   |       
+|   |   |   \---Runtime
+|   |   |           Blocks.Common.asmdef
+|   |   |           Blocks.Common.asmdef.meta
+|   |   |           BlocksTheme.cs
+|   |   |           BlocksTheme.cs.meta
+|   |   |           
+|   |   +---CommonSession
+|   |   |   |   Prefabs.meta
+|   |   |   |   Runtime.meta
+|   |   |   |   UI.meta
+|   |   |   |   
+|   |   |   +---Prefabs
+|   |   |   |       UnityServicesWithName.prefab
+|   |   |   |       UnityServicesWithName.prefab.meta
+|   |   |   |       
+|   |   |   +---Runtime
+|   |   |   |   |   Blocks.Sessions.Common.asmdef
+|   |   |   |   |   Blocks.Sessions.Common.asmdef.meta
+|   |   |   |   |   CopySessionCode.meta
+|   |   |   |   |   LeaveSession.meta
+|   |   |   |   |   PlayerCount.meta
+|   |   |   |   |   PlayerList.meta
+|   |   |   |   |   PlayerName.meta
+|   |   |   |   |   SessionInfo.meta
+|   |   |   |   |   SessionName.meta
+|   |   |   |   |   SessionSettings.cs
+|   |   |   |   |   SessionSettings.cs.meta
+|   |   |   |   |   SessionStatus.meta
+|   |   |   |   |   
+|   |   |   |   +---CopySessionCode
+|   |   |   |   |       CopySessionCodeElement.cs
+|   |   |   |   |       CopySessionCodeElement.cs.meta
+|   |   |   |   |       CopySessionCodeViewModel.cs
+|   |   |   |   |       CopySessionCodeViewModel.cs.meta
+|   |   |   |   |       
+|   |   |   |   +---LeaveSession
+|   |   |   |   |       LeaveSessionButton.cs
+|   |   |   |   |       LeaveSessionButton.cs.meta
+|   |   |   |   |       LeaveSessionViewModel.cs
+|   |   |   |   |       LeaveSessionViewModel.cs.meta
+|   |   |   |   |       
+|   |   |   |   +---PlayerCount
+|   |   |   |   |       PlayerCountLabel.cs
+|   |   |   |   |       PlayerCountLabel.cs.meta
+|   |   |   |   |       PlayerCountViewModel.cs
+|   |   |   |   |       PlayerCountViewModel.cs.meta
+|   |   |   |   |       
+|   |   |   |   +---PlayerList
+|   |   |   |   |       PlayerListViewElement.cs
+|   |   |   |   |       PlayerListViewElement.cs.meta
+|   |   |   |   |       PlayerListViewModel.cs
+|   |   |   |   |       PlayerListViewModel.cs.meta
+|   |   |   |   |       PlayerViewModel.cs
+|   |   |   |   |       PlayerViewModel.cs.meta
+|   |   |   |   |       
+|   |   |   |   +---PlayerName
+|   |   |   |   |       PlayerNameLabel.cs
+|   |   |   |   |       PlayerNameLabel.cs.meta
+|   |   |   |   |       PlayerNameViewModel.cs
+|   |   |   |   |       PlayerNameViewModel.cs.meta
+|   |   |   |   |       
+|   |   |   |   +---SessionInfo
+|   |   |   |   |       SessionInfoElement.cs
+|   |   |   |   |       SessionInfoElement.cs.meta
+|   |   |   |   |       SessionInfoViewModel.cs
+|   |   |   |   |       SessionInfoViewModel.cs.meta
+|   |   |   |   |       
+|   |   |   |   +---SessionName
+|   |   |   |   |       SessionNameLabel.cs
+|   |   |   |   |       SessionNameLabel.cs.meta
+|   |   |   |   |       SessionNameViewModel.cs
+|   |   |   |   |       SessionNameViewModel.cs.meta
+|   |   |   |   |       
+|   |   |   |   \---SessionStatus
+|   |   |   |           SessionStatusLabel.cs
+|   |   |   |           SessionStatusLabel.cs.meta
+|   |   |   |           SessionStatusViewModel.cs
+|   |   |   |           SessionStatusViewModel.cs.meta
+|   |   |   |           
+|   |   |   \---UI
+|   |   |           CurrentSession.uxml
+|   |   |           CurrentSession.uxml.meta
+|   |   |           SessionInfo.uxml
+|   |   |           SessionInfo.uxml.meta
+|   |   |           
+|   |   \---MultiplayerSession
+|   |       |   README.md
+|   |       |   README.md.meta
+|   |       |   Runtime.meta
+|   |       |   Scenes.meta
+|   |       |   Settings.meta
+|   |       |   UI.meta
+|   |       |   
+|   |       +---Runtime
+|   |       |   |   Blocks.Sessions.asmdef
+|   |       |   |   Blocks.Sessions.asmdef.meta
+|   |       |   |   CreateSession.meta
+|   |       |   |   JoinSessionByCode.meta
+|   |       |   |   QuickJoin.meta
+|   |       |   |   SessionBrowser.meta
+|   |       |   |   
+|   |       |   +---CreateSession
+|   |       |   |       CreateSessionElement.cs
+|   |       |   |       CreateSessionElement.cs.meta
+|   |       |   |       CreateSessionViewModel.cs
+|   |       |   |       CreateSessionViewModel.cs.meta
+|   |       |   |       
+|   |       |   +---JoinSessionByCode
+|   |       |   |       JoinSessionByCodeElement.cs
+|   |       |   |       JoinSessionByCodeElement.cs.meta
+|   |       |   |       JoinSessionByCodeViewModel.cs
+|   |       |   |       JoinSessionByCodeViewModel.cs.meta
+|   |       |   |       
+|   |       |   +---QuickJoin
+|   |       |   |       QuickJoinButton.cs
+|   |       |   |       QuickJoinButton.cs.meta
+|   |       |   |       QuickJoinSettings.cs
+|   |       |   |       QuickJoinSettings.cs.meta
+|   |       |   |       QuickJoinViewModel.cs
+|   |       |   |       QuickJoinViewModel.cs.meta
+|   |       |   |       
+|   |       |   \---SessionBrowser
+|   |       |           SessionBrowserElement.cs
+|   |       |           SessionBrowserElement.cs.meta
+|   |       |           SessionBrowserViewModel.cs
+|   |       |           SessionBrowserViewModel.cs.meta
+|   |       |           SessionInfoViewModel.cs
+|   |       |           SessionInfoViewModel.cs.meta
+|   |       |           
+|   |       +---Scenes
+|   |       |   |   JoinByBrowsing.meta
+|   |       |   |   JoinByBrowsing.unity
+|   |       |   |   JoinByBrowsing.unity.meta
+|   |       |   |   JoinByCode.meta
+|   |       |   |   JoinByCode.unity
+|   |       |   |   JoinByCode.unity.meta
+|   |       |   |   QuickJoin.meta
+|   |       |   |   QuickJoin.unity
+|   |       |   |   QuickJoin.unity.meta
+|   |       |   |   QuickJoinDebug.meta
+|   |       |   |   QuickJoinDebug.unity
+|   |       |   |   QuickJoinDebug.unity.meta
+|   |       |   |   
+|   |       |   +---JoinByBrowsing
+|   |       |   |       JoinByBrowsing.uxml
+|   |       |   |       JoinByBrowsing.uxml.meta
+|   |       |   |       
+|   |       |   +---JoinByCode
+|   |       |   |       JoinByCodeScene.uxml
+|   |       |   |       JoinByCodeScene.uxml.meta
+|   |       |   |       
+|   |       |   +---QuickJoin
+|   |       |   |       QuickJoin.uxml
+|   |       |   |       QuickJoin.uxml.meta
+|   |       |   |       
+|   |       |   \---QuickJoinDebug
+|   |       |           QuickJoinDebug.uxml
+|   |       |           QuickJoinDebug.uxml.meta
+|   |       |           
+|   |       +---Settings
+|   |       |       QuickJoinSettings.asset
+|   |       |       QuickJoinSettings.asset.meta
+|   |       |       SessionSettings.asset
+|   |       |       SessionSettings.asset.meta
+|   |       |       
+|   |       \---UI
+|   |               JoinSessionByCode.uxml
+|   |               JoinSessionByCode.uxml.meta
+|   |               JoinSessionByQuickJoin.uxml
+|   |               JoinSessionByQuickJoin.uxml.meta
+|   |               SessionBrowser.uxml
+|   |               SessionBrowser.uxml.meta
+|   |               
+|   +---Resources
+|   |       UnityPlayerAccountSettings.asset
+|   |       UnityPlayerAccountSettings.asset.meta
+|   |       
+|   +---Samples
+|   |   |   Netcode for GameObjects.meta
+|   |   |   
+|   |   \---Netcode for GameObjects
+|   |       |   2.13.3.meta
+|   |       |   
+|   |       \---2.13.3
+|   |           |   Bootstrap.meta
+|   |           |   
+|   |           \---Bootstrap
+|   |               |   Prefabs.meta
+|   |               |   Scenes.meta
+|   |               |   Scripts.meta
+|   |               |   
+|   |               +---Prefabs
+|   |               |       BootstrapPlayer.prefab
+|   |               |       BootstrapPlayer.prefab.meta
+|   |               |       
+|   |               +---Scenes
+|   |               |       Bootstrap.unity
+|   |               |       Bootstrap.unity.meta
+|   |               |       
+|   |               \---Scripts
+|   |                       Bootstrap.asmdef
+|   |                       Bootstrap.asmdef.meta
+|   |                       BootstrapManager.cs
+|   |                       BootstrapManager.cs.meta
+|   |                       BootstrapPlayer.cs
+|   |                       BootstrapPlayer.cs.meta
+|   |                       
+|   +---Scenes
+|   |       SampleScene.unity
+|   |       SampleScene.unity.meta
+|   |       Sandbox_Relay.unity
+|   |       Sandbox_Relay.unity.meta
+|   |       Sandbox_Session.unity
+|   |       Sandbox_Session.unity.meta
+|   |       
+|   +---Settings
+|   |       DefaultVolumeProfile.asset
+|   |       DefaultVolumeProfile.asset.meta
+|   |       Mobile_Renderer.asset
+|   |       Mobile_Renderer.asset.meta
+|   |       Mobile_RPAsset.asset
+|   |       Mobile_RPAsset.asset.meta
+|   |       PC_Renderer.asset
+|   |       PC_Renderer.asset.meta
+|   |       PC_RPAsset.asset
+|   |       PC_RPAsset.asset.meta
+|   |       PlayMode.meta
+|   |       SampleSceneProfile.asset
+|   |       SampleSceneProfile.asset.meta
+|   |       UniversalRenderPipelineGlobalSettings.asset
+|   |       UniversalRenderPipelineGlobalSettings.asset.meta
+|   |       
+|   \---_Project
+|       |   Art.meta
+|       |   Input.meta
+|       |   Prefabs.meta
+|       |   Sandbox.meta
+|       |   Scripts.meta
+|       |   Tests.meta
+|       |   Tuning.meta
+|       |   
+|       +---Art
+|       |   |   Climber.meta
+|       |   |   CuyClimber.fbx
+|       |   |   CuyClimber.fbx.meta
+|       |   |   Material.003.mat
+|       |   |   Material.003.mat.meta
+|       |   |   Material.004.mat
+|       |   |   Material.004.mat.meta
+|       |   |   Material.007.mat
+|       |   |   Material.007.mat.meta
+|       |   |   Material.mat
+|       |   |   Material.mat.meta
+|       |   |   
+|       |   \---Climber
+|       |       |   Animations.meta
+|       |       |   Climber.controller
+|       |       |   Climber.controller.meta
+|       |       |   Textures.meta
+|       |       |   
+|       |       +---Animations
+|       |       |       X Bot@Braced Hang.fbx
+|       |       |       X Bot@Braced Hang.fbx.meta
+|       |       |       X Bot@Breathing Idle.fbx
+|       |       |       X Bot@Breathing Idle.fbx.meta
+|       |       |       X Bot@Climbing Up Wall.fbx
+|       |       |       X Bot@Climbing Up Wall.fbx.meta
+|       |       |       X Bot@Climbing.fbx
+|       |       |       X Bot@Climbing.fbx.meta
+|       |       |       X Bot@Falling Idle.fbx
+|       |       |       X Bot@Falling Idle.fbx.meta
+|       |       |       X Bot@Hanging Idle.fbx
+|       |       |       X Bot@Hanging Idle.fbx.meta
+|       |       |       X Bot@Hard Landing.fbx
+|       |       |       X Bot@Hard Landing.fbx.meta
+|       |       |       X Bot@Jump.fbx
+|       |       |       X Bot@Jump.fbx.meta
+|       |       |       X Bot@Orc Idle.fbx
+|       |       |       X Bot@Orc Idle.fbx.meta
+|       |       |       X Bot@Orc Walk.fbx
+|       |       |       X Bot@Orc Walk.fbx.meta
+|       |       |       X Bot@Running Jump.fbx
+|       |       |       X Bot@Running Jump.fbx.meta
+|       |       |       X Bot@Running.fbx
+|       |       |       X Bot@Running.fbx.meta
+|       |       |       
+|       |       \---Textures
+|       |               CuyClimber_BaseColor.png
+|       |               CuyClimber_BaseColor.png.meta
+|       |               CuyClimber_MetallicSmoothness.png
+|       |               CuyClimber_MetallicSmoothness.png.meta
+|       |               CuyClimber_Normal.png
+|       |               CuyClimber_Normal.png.meta
+|       |               
+|       +---Input
+|       |       AndesControls.inputactions
+|       |       AndesControls.inputactions.meta
+|       |       
+|       +---Prefabs
+|       |   |   Colossus.meta
+|       |   |   Level.meta
+|       |   |   Player.meta
+|       |   |   
+|       |   +---Colossus
+|       |   |       Colossus.prefab
+|       |   |       Colossus.prefab.meta
+|       |   |       
+|       |   +---Level
+|       |   |       MovingPlatform.prefab
+|       |   |       MovingPlatform.prefab.meta
+|       |   |       PracticeWall.prefab
+|       |   |       PracticeWall.prefab.meta
+|       |   |       
+|       |   \---Player
+|       |           Climber.prefab
+|       |           Climber.prefab.meta
+|       |           ClimberCameraRig.prefab
+|       |           ClimberCameraRig.prefab.meta
+|       |           
+|       +---Sandbox
+|       |   |   Editor.meta
+|       |   |   New Material.mat
+|       |   |   New Material.mat.meta
+|       |   |   Prefabs.meta
+|       |   |   RelaySmokeTest.cs
+|       |   |   RelaySmokeTest.cs.meta
+|       |   |   Scenes.meta
+|       |   |   Scripts.meta
+|       |   |   Settings.meta
+|       |   |   
+|       |   +---Editor
+|       |   |       MovingPlatformBuilder.cs
+|       |   |       MovingPlatformBuilder.cs.meta
+|       |   |       MovingWallSpikeBuilder.cs
+|       |   |       MovingWallSpikeBuilder.cs.meta
+|       |   |       NetBenchSceneBuilder.cs
+|       |   |       NetBenchSceneBuilder.cs.meta
+|       |   |       PracticeWallBuilder.cs
+|       |   |       PracticeWallBuilder.cs.meta
+|       |   |       
+|       |   +---Prefabs
+|       |   |       ClimbTestWall.prefab
+|       |   |       ClimbTestWall.prefab.meta
+|       |   |       MovingWallSpike.prefab
+|       |   |       MovingWallSpike.prefab.meta
+|       |   |       Player Prefab.prefab
+|       |   |       Player Prefab.prefab.meta
+|       |   |       
+|       |   +---Scenes
+|       |   |       Sandbox_Bench.unity
+|       |   |       Sandbox_Bench.unity.meta
+|       |   |       Sandbox_Colossus.unity
+|       |   |       Sandbox_Colossus.unity.meta
+|       |   |       Sandbox_Moving.unity
+|       |   |       Sandbox_Moving.unity.meta
+|       |   |       
+|       |   +---Scripts
+|       |   |       MovingPlatformSpike.cs
+|       |   |       MovingPlatformSpike.cs.meta
+|       |   |       NetBenchBootstrap.cs
+|       |   |       NetBenchBootstrap.cs.meta
+|       |   |       PlatformJitterProbe.cs
+|       |   |       PlatformJitterProbe.cs.meta
+|       |   |       PlayerController.cs
+|       |   |       PlayerController.cs.meta
+|       |   |       
+|       |   \---Settings
+|       |           Latencia100ms.asset
+|       |           Latencia100ms.asset.meta
+|       |           
+|       +---Scripts
+|       |   |   Bench.meta
+|       |   |   Climb.meta
+|       |   |   Colossus.meta
+|       |   |   Core.meta
+|       |   |   Encounter.meta
+|       |   |   Net.meta
+|       |   |   Player.meta
+|       |   |   Rope.meta
+|       |   |   Signal.meta
+|       |   |   UI.meta
+|       |   |   
+|       |   +---Bench
+|       |   |       ANDES.Bench.asmdef
+|       |   |       ANDES.Bench.asmdef.meta
+|       |   |       BenchCriteria.cs
+|       |   |       BenchCriteria.cs.meta
+|       |   |       BenchProbe.cs
+|       |   |       BenchProbe.cs.meta
+|       |   |       BenchReport.cs
+|       |   |       BenchReport.cs.meta
+|       |   |       BenchSession.cs
+|       |   |       BenchSession.cs.meta
+|       |   |       BenchSummary.cs
+|       |   |       BenchSummary.cs.meta
+|       |   |       JerkMeter.cs
+|       |   |       JerkMeter.cs.meta
+|       |   |       SourceTrack.cs
+|       |   |       SourceTrack.cs.meta
+|       |   |       SurfaceMeter.cs
+|       |   |       SurfaceMeter.cs.meta
+|       |   |       
+|       |   +---Climb
+|       |   |       ANDES.Climb.asmdef
+|       |   |       ANDES.Climb.asmdef.meta
+|       |   |       Climbable.cs
+|       |   |       Climbable.cs.meta
+|       |   |       
+|       |   +---Colossus
+|       |   |       ANDES.Colossus.asmdef
+|       |   |       ANDES.Colossus.asmdef.meta
+|       |   |       BodyMotion.cs
+|       |   |       BodyMotion.cs.meta
+|       |   |       ColossusBody.cs
+|       |   |       ColossusBody.cs.meta
+|       |   |       ColossusBone.cs
+|       |   |       ColossusBone.cs.meta
+|       |   |       ColossusCircuit.cs
+|       |   |       ColossusCircuit.cs.meta
+|       |   |       ColossusPose.cs
+|       |   |       ColossusPose.cs.meta
+|       |   |       ColossusRumble.cs
+|       |   |       ColossusRumble.cs.meta
+|       |   |       ColossusShake.cs
+|       |   |       ColossusShake.cs.meta
+|       |   |       ColossusState.cs
+|       |   |       ColossusState.cs.meta
+|       |   |       ColossusStates.cs
+|       |   |       ColossusStates.cs.meta
+|       |   |       ColossusTuning.cs
+|       |   |       ColossusTuning.cs.meta
+|       |   |       ColossusWalk.cs
+|       |   |       ColossusWalk.cs.meta
+|       |   |       IMovingBase.cs
+|       |   |       IMovingBase.cs.meta
+|       |   |       MotionParams.cs
+|       |   |       MotionParams.cs.meta
+|       |   |       MotionTuning.cs
+|       |   |       MotionTuning.cs.meta
+|       |   |       MovingBody.cs
+|       |   |       MovingBody.cs.meta
+|       |   |       ServerClock.cs
+|       |   |       ServerClock.cs.meta
+|       |   |       
+|       |   +---Core
+|       |   |       ANDES.Core.asmdef
+|       |   |       ANDES.Core.asmdef.meta
+|       |   |       IClimberView.cs
+|       |   |       IClimberView.cs.meta
+|       |   |       
+|       |   +---Encounter
+|       |   |       ANDES.Encounter.asmdef
+|       |   |       ANDES.Encounter.asmdef.meta
+|       |   |       ColossusDebugKeys.cs
+|       |   |       ColossusDebugKeys.cs.meta
+|       |   |       EncounterTuning.cs
+|       |   |       EncounterTuning.cs.meta
+|       |   |       WeakPointHost.cs
+|       |   |       WeakPointHost.cs.meta
+|       |   |       WeakPointRules.cs
+|       |   |       WeakPointRules.cs.meta
+|       |   |       WeakPoints.cs
+|       |   |       WeakPoints.cs.meta
+|       |   |       WeakPointState.cs
+|       |   |       WeakPointState.cs.meta
+|       |   |       WeakPointVisual.cs
+|       |   |       WeakPointVisual.cs.meta
+|       |   |       
+|       |   +---Net
+|       |   |       ANDES.Net.asmdef
+|       |   |       ANDES.Net.asmdef.meta
+|       |   |       
+|       |   +---Player
+|       |   |       ANDES.Player.asmdef
+|       |   |       ANDES.Player.asmdef.meta
+|       |   |       AnimationTuning.cs
+|       |   |       AnimationTuning.cs.meta
+|       |   |       Breath.cs
+|       |   |       Breath.cs.meta
+|       |   |       ClimbAnchor.cs
+|       |   |       ClimbAnchor.cs.meta
+|       |   |       ClimberAnimation.cs
+|       |   |       ClimberAnimation.cs.meta
+|       |   |       ClimberAnimator.cs
+|       |   |       ClimberAnimator.cs.meta
+|       |   |       ClimberCamera.cs
+|       |   |       ClimberCamera.cs.meta
+|       |   |       ClimberCape.cs
+|       |   |       ClimberCape.cs.meta
+|       |   |       ClimberCapeMath.cs
+|       |   |       ClimberCapeMath.cs.meta
+|       |   |       ClimberCapeTuning.cs
+|       |   |       ClimberCapeTuning.cs.meta
+|       |   |       ClimberInput.cs
+|       |   |       ClimberInput.cs.meta
+|       |   |       ClimberLife.cs
+|       |   |       ClimberLife.cs.meta
+|       |   |       ClimberLimbRig.cs
+|       |   |       ClimberLimbRig.cs.meta
+|       |   |       ClimberMotor.cs
+|       |   |       ClimberMotor.cs.meta
+|       |   |       ClimberSwingMath.cs
+|       |   |       ClimberSwingMath.cs.meta
+|       |   |       ClimberSync.cs
+|       |   |       ClimberSync.cs.meta
+|       |   |       ClimberSync.View.cs
+|       |   |       ClimberSync.View.cs.meta
+|       |   |       ClimberTransitions.cs
+|       |   |       ClimberTransitions.cs.meta
+|       |   |       ClimberVisual.cs
+|       |   |       ClimberVisual.cs.meta
+|       |   |       ClimberVisualTuning.cs
+|       |   |       ClimberVisualTuning.cs.meta
+|       |   |       ClimbFrame.cs
+|       |   |       ClimbFrame.cs.meta
+|       |   |       ClimbProbe.cs
+|       |   |       ClimbProbe.cs.meta
+|       |   |       ClimbSnapshot.cs
+|       |   |       ClimbSnapshot.cs.meta
+|       |   |       ClimbTuning.cs
+|       |   |       ClimbTuning.cs.meta
+|       |   |       ControlPreferences.cs
+|       |   |       ControlPreferences.cs.meta
+|       |   |       GamepadClaim.cs
+|       |   |       GamepadClaim.cs.meta
+|       |   |       IClimbSurface.cs
+|       |   |       IClimbSurface.cs.meta
+|       |   |       Life.cs
+|       |   |       Life.cs.meta
+|       |   |       LifeTuning.cs
+|       |   |       LifeTuning.cs.meta
+|       |   |       MovementTuning.cs
+|       |   |       MovementTuning.cs.meta
+|       |   |       MovingBase.cs
+|       |   |       MovingBase.cs.meta
+|       |   |       PoseBuffer.cs
+|       |   |       PoseBuffer.cs.meta
+|       |   |       PressIntent.cs
+|       |   |       PressIntent.cs.meta
+|       |   |       ReplicationTuning.cs
+|       |   |       ReplicationTuning.cs.meta
+|       |   |       SpeedLimits.cs
+|       |   |       SpeedLimits.cs.meta
+|       |   |       WallJump.cs
+|       |   |       WallJump.cs.meta
+|       |   |       
+|       |   +---Rope
+|       |   |       ANDES.Rope.asmdef
+|       |   |       ANDES.Rope.asmdef.meta
+|       |   |       
+|       |   +---Signal
+|       |   |       ANDES.Signal.asmdef
+|       |   |       ANDES.Signal.asmdef.meta
+|       |   |       
+|       |   \---UI
+|       |           ANDES.UI.asmdef
+|       |           ANDES.UI.asmdef.meta
+|       |           BreathIndicator.cs
+|       |           BreathIndicator.cs.meta
+|       |           LifeIndicator.cs
+|       |           LifeIndicator.cs.meta
+|       |           
+|       +---Tests
+|       |   |   EditMode.meta
+|       |   |   Support.meta
+|       |   |   
+|       |   +---EditMode
+|       |   |       ANDES.Tests.EditMode.asmdef
+|       |   |       ANDES.Tests.EditMode.asmdef.meta
+|       |   |       BenchTests.cs
+|       |   |       BenchTests.cs.meta
+|       |   |       BodyMotionTests.cs
+|       |   |       BodyMotionTests.cs.meta
+|       |   |       BreathTests.cs
+|       |   |       BreathTests.cs.meta
+|       |   |       ClientClockTests.cs
+|       |   |       ClientClockTests.cs.meta
+|       |   |       ClimbAnchorTests.cs
+|       |   |       ClimbAnchorTests.cs.meta
+|       |   |       ClimberAnimationTests.cs
+|       |   |       ClimberAnimationTests.cs.meta
+|       |   |       ClimberCapeTests.cs
+|       |   |       ClimberCapeTests.cs.meta
+|       |   |       ClimberSwingTests.cs
+|       |   |       ClimberTransitionsTests.cs
+|       |   |       ClimberTransitionsTests.cs.meta
+|       |   |       ClimbFrameTests.cs
+|       |   |       ClimbFrameTests.cs.meta
+|       |   |       ClimbProbeTests.cs
+|       |   |       ClimbProbeTests.cs.meta
+|       |   |       ClimbSnapshotTests.cs
+|       |   |       ClimbSnapshotTests.cs.meta
+|       |   |       ColossusPoseTests.cs
+|       |   |       ColossusPoseTests.cs.meta
+|       |   |       ColossusShakeTests.cs
+|       |   |       ColossusShakeTests.cs.meta
+|       |   |       ColossusStatesTests.cs
+|       |   |       ColossusStatesTests.cs.meta
+|       |   |       ColossusWalkTests.cs
+|       |   |       ColossusWalkTests.cs.meta
+|       |   |       LifeTests.cs
+|       |   |       LifeTests.cs.meta
+|       |   |       MovingBaseTests.cs
+|       |   |       MovingBaseTests.cs.meta
+|       |   |       PoseBufferTests.cs
+|       |   |       PoseBufferTests.cs.meta
+|       |   |       PressIntentTests.cs
+|       |   |       PressIntentTests.cs.meta
+|       |   |       SurfaceMeterTests.cs
+|       |   |       SurfaceMeterTests.cs.meta
+|       |   |       WallJumpTests.cs
+|       |   |       WallJumpTests.cs.meta
+|       |   |       WeakPointTests.cs
+|       |   |       WeakPointTests.cs.meta
+|       |   |       
+|       |   \---Support
+|       |           ANDES.Tests.Support.asmdef
+|       |           ANDES.Tests.Support.asmdef.meta
+|       |           TestClimbSurface.cs
+|       |           TestClimbSurface.cs.meta
+|       |           
+|       \---Tuning
+|               AnimationTuning.asset
+|               AnimationTuning.asset.meta
+|               ClimberCapeTuning.asset
+|               ClimberCapeTuning.asset.meta
+|               ClimberVisualTuning.asset
+|               ClimberVisualTuning.asset.meta
+|               ClimbTuning.asset
+|               ClimbTuning.asset.meta
+|               ColossusTuning.asset
+|               ColossusTuning.asset.meta
+|               ControlPreferences.asset
+|               ControlPreferences.asset.meta
+|               EncounterTuning.asset
+|               EncounterTuning.asset.meta
+|               LifeTuning.asset
+|               LifeTuning.asset.meta
+|               MotionTuning.asset
+|               MotionTuning.asset.meta
+|               MovementTuning.asset
+|               MovementTuning.asset.meta
+|               ReplicationTuning.asset
+|               ReplicationTuning.asset.meta
+|               
++---Packages
+|       manifest.json
+|       packages-lock.json
+|       
+\---ProjectSettings
+    |   AudioManager.asset
+    |   ClusterInputManager.asset
+    |   DynamicsManager.asset
+    |   EditorBuildSettings.asset
+    |   EditorSettings.asset
+    |   GraphicsSettings.asset
+    |   InputManager.asset
+    |   MemorySettings.asset
+    |   MultiplayerManager.asset
+    |   NavMeshAreas.asset
+    |   PackageManagerSettings.asset
+    |   Physics2DSettings.asset
+    |   PresetManager.asset
+    |   ProjectSettings.asset
+    |   ProjectVersion.txt
+    |   QualitySettings.asset
+    |   SceneTemplateSettings.json
+    |   ShaderGraphSettings.asset
+    |   TagManager.asset
+    |   TimeManager.asset
+    |   UnityConnectSettings.asset
+    |   URPProjectSettings.asset
+    |   VersionControlSettings.asset
+    |   VFXManager.asset
+    |   VirtualProjectsConfig.json
+    |   XRSettings.asset
+    |   
+    \---Packages
+        +---com.unity.ai.assistant
+        |       Settings.json
+        |       
+        +---com.unity.multiplayer.tools
+        |       CustomColorSettings.asset
+        |       
+        \---com.unity.probuilder
+                Settings.json
+                

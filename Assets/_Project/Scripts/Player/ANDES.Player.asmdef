@@ -6,7 +6,8 @@
         "ANDES.Net",
         "Unity.Netcode.Runtime",
         "Unity.InputSystem",
-        "Unity.Cinemachine"
+        "Unity.Cinemachine",
+        "Unity.Animation.Rigging"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],
