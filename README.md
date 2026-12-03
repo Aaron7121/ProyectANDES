@@ -46,4 +46,5 @@ el compilador lo impide si no.
 | Signal | Core, Player, Net |
 | UI | todos |
 | Bench | Core, Net, Player, Colossus (medición del riesgo n.º 1; el juego no lo usa) |
+| World | — (horizonte por capas con paralaje, cielo y niebla; visual y local, ADR-028) |
 
