@@ -11,7 +11,8 @@
         "ANDES.Colossus",
         "ANDES.Bench",
         "ANDES.Encounter",
-        "ANDES.Core"
+        "ANDES.Core",
+        "ANDES.World"
     ],
     "includePlatforms": [
         "Editor"
