@@ -1,0 +1,52 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!21 &2100000
+Material:
+  serializedVersion: 8
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: GolemFlora
+  m_Shader: {fileID: 4800000, guid: fd877ac8e0a4b5e4bbf512d5e53a1db5, type: 3}
+  m_Parent: {fileID: 0}
+  m_ModifiedSerializedProperties: 0
+  m_ValidKeywords: []
+  m_InvalidKeywords: []
+  m_LightmapFlags: 4
+  m_EnableInstancingVariants: 0
+  m_DoubleSidedGI: 0
+  m_CustomRenderQueue: -1
+  stringTagMap: {}
+  disabledShaderPasses: []
+  m_LockedProperties: 
+  m_SavedProperties:
+    serializedVersion: 3
+    m_TexEnvs: []
+    m_Ints: []
+    m_Floats:
+    - _AccentAmount: 0.549
+    - _CarpetCoverage: 0.7
+    - _CarpetPatchScale: 0.5
+    - _ClumpHeight: 0.867
+    - _ClumpScale: 1.6
+    - _FurLength: 0.57
+    - _GrassAmount: 0.065
+    - _Gravity: 1
+    - _MinCoverage: 0
+    - _PatchScale: 0.35
+    - _ShellCount: 8
+    - _ShellIndex: 1
+    - _StrandDensity: 200
+    - _StrandThickness: 0.05
+    - _Translucency: 0.494
+    - _WindSpeed: 0.7
+    - _WindStrength: 0.373
+    m_Colors:
+    - _AccentColor: {r: 0.23773581, g: 0.15962104, b: 0.123353474, a: 1}
+    - _GrassColor: {r: 0.554717, g: 0.46013045, b: 0, a: 1}
+    - _MossColor: {r: 0.17592764, g: 0.2905661, b: 0.08278392, a: 1}
+    - _RootColor: {r: 0.049999982, g: 0.064999975, b: 0.03, a: 1}
+    - _TipColor: {r: 0.72, g: 0.6399999, b: 0.37999994, a: 1}
+  m_BuildTextureStacks: []
+  m_AllowLocking: 1
