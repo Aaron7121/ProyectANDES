@@ -42,11 +42,11 @@ namespace ANDES.Tests
         [Test] public void Caminar_QuietoEnSueloPisable_Descansa() => Assert.AreEqual(Rest, Next(Walk, Calm));
 
         [Test]
-        public void Caminar_QuietoEnPendienteDeMasDe45_NoDescansa()
+        public void PendienteNoPisable_CaeSinDescansarNiAterrizar([Values(Walk, Rest, Fall)] ClimberState from)
         {
             ClimberSignals s = Calm;
             s.OnWalkableGround = false;
-            Assert.AreEqual(Walk, Next(Walk, s));
+            Assert.AreEqual(Fall, Next(from, s));
         }
 
         [Test]
@@ -271,11 +271,12 @@ namespace ANDES.Tests
         }
 
         [Test]
-        public void Descansar_ElSueloDejaDeSerPisable_Camina()
+        public void Descansar_ElSueloDejaDeSerPisable_PuedeAgarrarse()
         {
             ClimberSignals s = Calm;
             s.OnWalkableGround = false;
-            Assert.AreEqual(Walk, Next(Rest, s));
+            s.GripReachable = true;
+            Assert.AreEqual(Climb, Next(Rest, s));
         }
 
         [Test]

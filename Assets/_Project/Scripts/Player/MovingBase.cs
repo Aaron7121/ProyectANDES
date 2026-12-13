@@ -65,17 +65,26 @@ namespace ANDES.Player
             return new Quaternion(twist.x / length, twist.y / length, twist.z / length, twist.w / length);
         }
 
-        /// <summary>
-        /// Resbalar sobre algo más empinado que lo pisable (versión simple con umbral, GDD 4.1; el deslizamiento por
-        /// fricción, tan θ = μ, queda para después): la gravedad proyectada en el plano acelera cuesta abajo, sin pasar de
-        /// <paramref name="maxSpeed"/>.
-        /// </summary>
-        public static Vector3 Slide(Vector3 current, Vector3 normal, float gravity, float dt, float maxSpeed)
+        /// <summary>Velocidad tangente al suelo conservando el rumbo del stick. Solo penaliza la subida.</summary>
+        public static Vector3 GroundVelocity(Vector3 wish, Vector3 normal, float speed, float limit, float uphillFraction)
+        {
+            if (normal.y <= 0f) return wish * speed;
+            Vector3 tangent = wish - Vector3.up * (Vector3.Dot(wish, normal) / normal.y);
+            Vector3 direction = tangent.normalized;
+            float grade = Mathf.InverseLerp(0f, Mathf.Sin(limit * Mathf.Deg2Rad), direction.y);
+            return direction * (wish.magnitude * speed * Mathf.Lerp(1f, uphillFraction, grade));
+        }
+
+        /// <summary>Gravedad sobre el plano. El impulso cuesta arriba no puede anular el deslizamiento.</summary>
+        public static Vector3 Slide(Vector3 current, Vector3 normal, float gravity, float dt, float maxSpeed,
+                                    float minSpeed = 0f)
         {
             if (normal.sqrMagnitude < 1e-8f) return current;
             normal.Normalize();
             Vector3 along = Vector3.ProjectOnPlane(Vector3.down * gravity, normal);
             Vector3 next = Vector3.ProjectOnPlane(current, normal) + along * dt;
+            Vector3 downhill = along.normalized;
+            next += downhill * Mathf.Max(0f, minSpeed - Vector3.Dot(next, downhill));
             return Vector3.ClampMagnitude(next, maxSpeed);
         }
     }

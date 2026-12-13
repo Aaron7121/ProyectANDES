@@ -12,7 +12,7 @@ namespace ANDES.Player
         /// <summary>Caminar: moviéndose de pie, con CharacterController. Sobre suelo pisable recupera aliento.</summary>
         Walk,
 
-        /// <summary>Caer: en el aire tras saltar, soltarse o salir de un borde. Ni gasta ni recupera aliento.</summary>
+        /// <summary>Caer: en el aire o deslizándose por una pendiente no pisable. Ni gasta ni recupera aliento.</summary>
         Fall,
 
         /// <summary>Escalar: agarrado a un Climbable empinado, quieto (colgar) o moviéndose (trepar). Gasta aliento.</summary>
@@ -66,8 +66,7 @@ namespace ANDES.Player
         public bool GripHeld;
 
         /// <summary>
-        /// Agarre activo, sin bloqueo tras soltarse, sin estar agotado, y hay un Climbable escalable al alcance delante
-        /// del pecho.
+        /// Agarre activo, sin bloqueo tras soltarse, sin estar agotado y con una superficie al alcance.
         /// </summary>
         public bool GripReachable;
 
@@ -133,23 +132,23 @@ namespace ANDES.Player
     /// frame, devuelve el siguiente. El motor aplica después los efectos de cada cambio. En cada estado las
     /// condiciones se evalúan en este orden y gana la primera:
     /// <code>
-    /// Caminar   → Caer       salta, o deja de tocar suelo
+    /// Caminar   → Caer       salta
     ///           → Escalar    agarre y Climbable al alcance
-    ///           → Caer       lo que pisa está en plena Sacudida: sale lanzado (S3 · B4)
+    ///           → Caer       pierde el apoyo pisable o sale lanzado en plena Sacudida (S3 · B4)
     ///           → Descansar  quieto sobre suelo pisable
     /// Caer      → Caer       salta en el tiempo coyote (el motor aplica el salto)
     ///           → Escalar    agarre y Climbable al alcance
-    ///           → Caminar    toca suelo y no sube
+    ///           → Caminar    toca suelo pisable y no sube
     /// Escalar   → Caer       la superficie desaparece, o salta sin dirección (soltarse; no aferrándose)
     ///           → Caminar    corona algo pisable no escalable, o baja hasta un suelo no escalable
     ///           → Caminar    suelta el agarre o se queda sin aliento con algo pisable bajo el pecho (de pie)
     ///           → Caer       suelta el agarre o se queda sin aliento sin nada donde ponerse de pie
     ///           → Salto      suelta la carga de un salto con dirección y puede pagarlo (B9, issue #44; no aferrándose)
     ///           → Caer       suelta la carga de un salto hacia abajo en una pared: sale hacia atrás (no aferrándose)
-    /// Descansar → Caer       salta, o deja de tocar suelo
+    /// Descansar → Caer       salta
     ///           → Escalar    agarre y Climbable al alcance
-    ///           → Caer       lo que pisa está en plena Sacudida: sale lanzado (S3 · B4)
-    ///           → Caminar    se mueve, o el suelo deja de ser pisable
+    ///           → Caer       pierde el apoyo pisable o sale lanzado en plena Sacudida (S3 · B4)
+    ///           → Caminar    se mueve sobre suelo pisable
     /// Salto     → Caer       la superficie desaparece
     ///           → Escalar    termina el vuelo agarrado
     ///           → Caer       termina el vuelo sin agarrarse (sin agarre, agotado o sin superficie al alcance)
@@ -164,16 +163,16 @@ namespace ANDES.Player
             switch (current)
             {
                 case ClimberState.Walk:
-                    if (s.Jump || !s.Grounded) return ClimberState.Fall;
+                case ClimberState.Rest:
+                    if (s.Jump) return ClimberState.Fall;
                     if (s.GripReachable) return ClimberState.Climb;
-                    if (s.Shaken) return ClimberState.Fall;
-                    if (s.OnWalkableGround && !s.HasMoveInput) return ClimberState.Rest;
-                    return ClimberState.Walk;
+                    if (s.Shaken || !s.Grounded || !s.OnWalkableGround) return ClimberState.Fall;
+                    return s.HasMoveInput ? ClimberState.Walk : ClimberState.Rest;
 
                 case ClimberState.Fall:
                     if (s.Jump) return ClimberState.Fall;
                     if (s.GripReachable) return ClimberState.Climb;
-                    if (s.Grounded && !s.Rising) return ClimberState.Walk;
+                    if (s.Grounded && s.OnWalkableGround && !s.Rising) return ClimberState.Walk;
                     return ClimberState.Fall;
 
                 case ClimberState.Climb:
@@ -184,13 +183,6 @@ namespace ANDES.Player
                     if (s.WallJump && canJump) return ClimberState.WallJump;
                     if (s.BackJump && canJump) return ClimberState.Fall;
                     return ClimberState.Climb;
-
-                case ClimberState.Rest:
-                    if (s.Jump || !s.Grounded) return ClimberState.Fall;
-                    if (s.GripReachable) return ClimberState.Climb;
-                    if (s.Shaken) return ClimberState.Fall;
-                    if (s.HasMoveInput || !s.OnWalkableGround) return ClimberState.Walk;
-                    return ClimberState.Rest;
 
                 case ClimberState.WallJump:
                     if (!s.AnchorValid) return ClimberState.Fall;

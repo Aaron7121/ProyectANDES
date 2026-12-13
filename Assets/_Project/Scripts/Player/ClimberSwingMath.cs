@@ -106,6 +106,16 @@ namespace ANDES.Player
         /// <summary>Dirección de las manos al centro de masas en reposo, en el espacio de la raíz: abajo.</summary>
         public static readonly Vector3 RestBody = Vector3.down;
 
+        /// <summary>Al detenerse las manos, los pies siguen de lado y se separan de la pared al frenar la caída.
+        /// Se aplica una sola vez. Los límites y el amortiguamiento son los del péndulo habitual.</summary>
+        public static ClimberSwingState Catch(ClimberSwingState state, Vector3 incoming, float length, float inertia)
+        {
+            float scale = inertia / Mathf.Max(0.01f, length);
+            state.PitchSpeed += Mathf.Max(0f, Mathf.Max(-incoming.y, -incoming.z)) * scale;
+            state.RollSpeed += incoming.x * scale;
+            return state;
+        }
+
         /// <summary>Dirección de las manos al centro de masas con este balanceo, en el espacio de la raíz.</summary>
         public static Vector3 Body(float pitch, float roll)
         {

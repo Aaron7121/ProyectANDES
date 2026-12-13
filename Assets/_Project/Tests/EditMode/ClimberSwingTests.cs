@@ -18,6 +18,15 @@ namespace ANDES.Tests
     {
         const float Gravity = 20f;
 
+        [Test]
+        public void AlAgarrarse_LaCaidaSeparaLosPiesYElImpulsoLateralConservaElSigno()
+        {
+            var state = ClimberSwingMath.Catch(default, new Vector3(-3f, -6f, 1f), 1f, 0.5f);
+            Assert.AreEqual(3f, state.PitchSpeed);
+            Assert.AreEqual(-1.5f, state.RollSpeed);
+            Assert.AreEqual(0f, ClimberSwingMath.Catch(default, Vector3.zero, 1f, 0.5f).PitchSpeed);
+        }
+
         static ClimberSwingSettings Settings(float freeHangStiffness = 4f, bool wall = true) => new()
         {
             Length = 0.9f,

@@ -20,6 +20,9 @@ namespace ANDES.Player
                  "balanceo cuando el coloso arranca, frena o se sacude, como Wander en Shadow of the Colossus.")]
         [Min(0f)] public float inertiaScale = 1.5f;
 
+        [Tooltip("Fracción de la velocidad de llegada que inicia el péndulo al agarrarse.")]
+        [Range(0f, 1f)] public float catchInertia = 0.55f;
+
         [Tooltip("Cuánto siente el cuerpo el giro brusco de lo que agarra (aceleración angular; 1 = físico). Es lo que " +
                  "lo lanza de lado cuando el coloso se ladea o gira. Por encima de 1, exagerado.")]
         [Min(0f)] public float turnInertiaScale = 1.8f;

@@ -33,7 +33,7 @@ namespace ANDES.Tests
         EncounterTuning encounterTuning;
         readonly List<FakeClimber> climbers = new();
 
-        // Un escalador agarrado al hueso del punto, con el centro del cuerpo en el centro del punto.
+        // Escalador agarrado al hueso, en una posición local dentro de la esfera de activación.
         sealed class FakeClimber : IClimberView
         {
             readonly Transform bone;
@@ -108,7 +108,9 @@ namespace ANDES.Tests
             for (int i = 0; i < encounterTuning.PointCount; i++)
             {
                 WeakPointDefinition point = encounterTuning.points[i];
-                var climber = new FakeClimber(100UL + (ulong)i, body.Bone(point.bone), weakPoints.LocalCenter(i));
+                Vector3 direction = i == 0 ? Vector3.left : i == 1 ? Vector3.up : Vector3.back;
+                Vector3 center = weakPoints.LocalCenter(i) + direction * (encounterTuning.activationRadius * 0.99f);
+                var climber = new FakeClimber(100UL + (ulong)i, body.Bone(point.bone), center);
                 climbers.Add(climber);
                 ClimberRegistry.Add(climber);
             }

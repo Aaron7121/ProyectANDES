@@ -257,19 +257,19 @@ namespace ANDES.Encounter
         }
 
         WeakPointBlock CheckClimber(ulong climber, int index) =>
-            Evaluate(ClimberRegistry.Find(climber), index, out _);
+            Evaluate(ClimberRegistry.Find(climber), index);
 
         // Las reglas del D1 para ese escalador y ese punto, con lo que sabe esta máquina.
-        WeakPointBlock Evaluate(IClimberView climber, int index, out float distance)
+        WeakPointBlock Evaluate(IClimberView climber, int index)
         {
-            distance = float.PositiveInfinity;
             if (climber == null || index < 0 || index >= tuning.PointCount) return WeakPointBlock.NotGripping;
 
             WeakPointDefinition point = tuning.points[index];
             bool gripping = climber.TryGetGrip(out Transform frame, out Vector3 localCenter);
             Transform bone = body.Bone(point.bone);
             bool onPart = gripping && bone != null && frame == bone;
-            if (onPart) distance = Vector3.Distance(localCenter, LocalCenter(index)); // huesos sin escala (ADR-017)
+            // Misma esfera en dueño y anfitrión. La pose local viaja con el hueso, sin usar la copia interpolada.
+            float distance = onPart ? Vector3.Distance(localCenter, LocalCenter(index)) : float.PositiveInfinity;
 
             ColossusPhase phase = ColossusStates.PhaseAt(body.State, body.SampleTime);
             return WeakPointRules.Check(phase, body.CurrentShake.Stage, climber.IsIncapacitated, gripping, onPart,
@@ -365,15 +365,21 @@ namespace ANDES.Encounter
                 Finish(me, $"No empezó la carga: {Reason(me, requested)}");
         }
 
-        string Reason(IClimberView me, int index)
+        WeakPointBlock LocalBlock(IClimberView me, int index)
         {
-            WeakPointBlock block = Evaluate(me, index, out _);
+            WeakPointBlock block = Evaluate(me, index);
             if (block == WeakPointBlock.None && index < states.Count)
             {
                 WeakPointState s = states[index];
                 if (s.Stage == WeakPointStage.Charging && s.Climber != me.OwnerClientId) block = WeakPointBlock.Taken;
                 else if (s.Stage == WeakPointStage.Active) block = WeakPointBlock.AlreadyActive;
             }
+            return block;
+        }
+
+        string Reason(IClimberView me, int index)
+        {
+            WeakPointBlock block = LocalBlock(me, index);
             return block == WeakPointBlock.None ? "el anfitrión no la aceptó" : WeakPointRules.Describe(block);
         }
 
@@ -393,30 +399,33 @@ namespace ANDES.Encounter
             requested = -1;
         }
 
-        // El punto revelado más cercano al escalador local y qué le impide cargarlo.
+        // Un signo ocupado, activo o de otra parte nunca oculta uno que sí se puede cargar.
+        float RevealRadius => Mathf.Max(tuning.activationRadius, tuning.revealRadius);
+
+        static Vector3 CenterNow(IClimberView me) =>
+            me.TryGetGrip(out Transform frame, out Vector3 local) && frame != null
+                ? frame.TransformPoint(local) : me.BodyCenter;
+
         void FindNearest(IClimberView me)
         {
             nearest = -1;
             nearestBlock = WeakPointBlock.NothingNear;
             if (me == null) return;
 
-            Vector3 center = me.BodyCenter;
-            float best = tuning.revealRadius * tuning.revealRadius;
+            Vector3 center = CenterNow(me);
+            float reveal = RevealRadius * RevealRadius;
+            float best = float.PositiveInfinity;
             int count = Mathf.Min(tuning.PointCount, states.Count);
             for (int i = 0; i < count; i++)
             {
                 float d = (PointPosition(i) - center).sqrMagnitude;
-                if (d > best) continue;
+                if (d > reveal) continue;
+                WeakPointBlock block = LocalBlock(me, i);
+                if (!WeakPointRules.PreferCandidate(block, d, nearestBlock, best)) continue;
                 best = d;
                 nearest = i;
+                nearestBlock = block;
             }
-            if (nearest < 0) return;
-
-            nearestBlock = Evaluate(me, nearest, out _);
-            if (nearestBlock != WeakPointBlock.None) return;
-            WeakPointState s = states[nearest];
-            if (s.Stage == WeakPointStage.Charging && s.Climber != me.OwnerClientId) nearestBlock = WeakPointBlock.Taken;
-            else if (s.Stage == WeakPointStage.Active) nearestBlock = WeakPointBlock.AlreadyActive;
         }
 
         // -------------------------------------------------------------------------------------------------------------
@@ -450,12 +459,13 @@ namespace ANDES.Encounter
         {
             IClimberView me = ClimberRegistry.Local;
             Camera view = Camera.main;
-            float reveal = tuning.revealRadius * tuning.revealRadius;
+            float reveal = RevealRadius * RevealRadius;
+            Vector3 center = me != null ? CenterNow(me) : default;
             for (int i = 0; i < visuals.Length; i++)
             {
                 if (visuals[i] == null) continue;
                 WeakPointState s = i < states.Count ? states[i] : default;
-                bool revealed = me != null && (PointPosition(i) - me.BodyCenter).sqrMagnitude <= reveal;
+                bool revealed = me != null && (PointPosition(i) - center).sqrMagnitude <= reveal;
                 visuals[i].Show(s, now, revealed, tuning, view);
             }
         }

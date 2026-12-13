@@ -49,6 +49,73 @@ namespace ANDES.Player
             return TryAsGrip(hit, out grip);
         }
 
+        /// <summary>Prioriza la intención frontal y luego el contacto visible más cercano alrededor del pecho.
+        /// Los barridos también funcionan sobre las mallas no convexas del coloso.</summary>
+        public static bool TryFindGripAround(Vector3 chest, Vector3 forward, float radius, float reach,
+                                             LayerMask layers, Transform self, out ClimbContact grip)
+        {
+            grip = default;
+            int count = Physics.OverlapSphereNonAlloc(chest, reach, Overlaps, layers, QueryTriggerInteraction.Ignore);
+            bool hasMesh = false;
+            bool checkedFront = false;
+            float best = float.PositiveInfinity;
+            for (int i = 0; i < count; i++)
+            {
+                Collider c = Overlaps[i];
+                if (IsSelf(c, self) || c.TryGetComponent(out ISmoothSurface _)) continue;
+                if (!c.GetComponentInParent<IClimbSurface>().IsUsable()) continue;
+                if (!checkedFront)
+                {
+                    checkedFront = true;
+                    if (TryFindGrip(chest, forward, radius, reach, layers, self, out grip)) return true;
+                }
+
+                // ClosestPoint solo admite primitivas y mallas convexas. Comprobar siempre el primer obstáculo.
+                if (c is not (BoxCollider or SphereCollider or CapsuleCollider or MeshCollider { convex: true }))
+                {
+                    hasMesh = true;
+                    continue;
+                }
+                Vector3 toSurface = c.ClosestPoint(chest) - chest;
+                if (toSurface.sqrMagnitude >= best ||
+                    !TryFollowSurface(chest, toSurface.normalized, reach, layers, self, out ClimbContact contact)) continue;
+                best = (contact.Point - chest).sqrMagnitude;
+                grip = contact;
+            }
+            if (!hasMesh) return best < float.PositiveInfinity;
+
+            for (int y = -1; y <= 1; y++)
+            for (int x = -1; x <= 1; x++)
+            for (int z = -1; z <= 1; z++)
+            {
+                if (x == 0 && y == 0 && z == 0) continue;
+                Vector3 direction = new Vector3(x, y, z).normalized;
+                if (!TrySphereCast(chest, direction, radius, reach, layers, self, out RaycastHit hit) ||
+                    !TryAsGrip(hit, out ClimbContact candidate)) continue;
+                // Un barrido oblicuo puede tocar fuera del radio aunque la misma cara esté al alcance.
+                if ((candidate.Point - chest).sqrMagnitude > reach * reach &&
+                    !TryFollowSurface(chest, -hit.normal, reach, layers, self, out candidate)) continue;
+                float d = (candidate.Point - chest).sqrMagnitude;
+                if (d >= best) continue;
+                best = d;
+                grip = candidate;
+            }
+            return best < float.PositiveInfinity;
+        }
+
+        /// <summary>Recupera el punto que viaja con la superficie solo si aún es el primer contacto visible.</summary>
+        public static bool TryRecoverGrip(Vector3 chest, BasePoint recent, Collider collider, float reach,
+                                          LayerMask layers, Transform self, out ClimbContact grip)
+        {
+            grip = default;
+            if (!recent.IsSet || collider == null) return false;
+            Vector3 delta = recent.Surface.Frame.TransformPoint(recent.Local) - chest;
+            if (delta.sqrMagnitude > reach * reach ||
+                !TryRaycast(chest, delta.normalized, reach, layers, self, out RaycastHit hit) ||
+                hit.collider != collider || !TryAsGrip(hit, out grip)) return false;
+            return grip.Surface == recent.Surface;
+        }
+
         /// <summary>
         /// Busca agarre bajo el escalador con un rayo hacia abajo desde <paramref name="origin"/> (el pecho), hasta
         /// <paramref name="reach"/>: el suelo escalable que pisa o al que está a punto de caer (B8, issue #49).

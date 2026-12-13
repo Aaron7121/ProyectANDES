@@ -28,6 +28,57 @@ namespace ANDES.Tests
         }
 
         [Test]
+        public void AgarreAlrededor_AlcanzaDeLadoYDeEspaldas([Values(90f, 180f, 270f)] float yaw)
+        {
+            GameObject wall = Wall(0.95f, true);
+            Vector3 forward = Quaternion.Euler(0f, yaw, 0f) * Vector3.forward;
+            Assert.IsTrue(ClimbProbe.TryFindGripAround(Chest, forward, Radius, 1f, Physics.DefaultRaycastLayers,
+                                                       null, out ClimbContact grip));
+            Assert.AreSame(wall.GetComponent<Collider>(), grip.Collider);
+        }
+
+        [Test]
+        public void AgarreAlrededor_MallaNoConvexaEnDiagonal()
+        {
+            var wall = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            created.Add(wall);
+            Object.DestroyImmediate(wall.GetComponent<BoxCollider>());
+            wall.AddComponent<MeshCollider>().sharedMesh = wall.GetComponent<MeshFilter>().sharedMesh;
+            wall.AddComponent<TestClimbSurface>();
+            Quaternion turn = Quaternion.Euler(0f, 112f, 0f);
+            wall.transform.SetPositionAndRotation(Chest + turn * Vector3.forward * 1.48f, turn);
+            Physics.SyncTransforms();
+            Assert.IsTrue(ClimbProbe.TryFindGripAround(Chest, Vector3.forward, Radius, 1f,
+                                                       Physics.DefaultRaycastLayers, null, out ClimbContact contact));
+            Assert.LessOrEqual(Vector3.Distance(Chest, contact.Point), 1f);
+        }
+
+        [Test]
+        public void AgarreAlrededor_NoCruzaUnaZonaLisa()
+        {
+            Wall(0.75f, true);
+            Wall(0.4f, true).AddComponent<SmoothSurface>();
+            Assert.IsFalse(ClimbProbe.TryFindGripAround(Chest, Vector3.back, Radius, 1f, Physics.DefaultRaycastLayers,
+                                                        null, out _));
+        }
+
+        [Test]
+        public void AgarreReciente_SigueLaBasePeroRespetaLimiteYObstaculos()
+        {
+            GameObject wall = Wall(0.7f, true);
+            Assert.IsTrue(GripForward(out ClimbContact grip));
+            var recent = BasePoint.On(grip.Surface, grip.Point);
+            wall.transform.position += Vector3.forward * 0.4f;
+            Physics.SyncTransforms();
+            bool Recover(float reach) => ClimbProbe.TryRecoverGrip(Chest, recent, grip.Collider, reach,
+                                                                   Physics.DefaultRaycastLayers, null, out _);
+            Assert.IsFalse(Recover(1f));
+            Assert.IsTrue(Recover(1.2f));
+            Wall(0.5f, false);
+            Assert.IsFalse(Recover(1.2f));
+        }
+
+        [Test]
         public void Agarra_UnaParedConClimbable()
         {
             GameObject wall = Wall(frontZ: 0.6f, climbable: true);

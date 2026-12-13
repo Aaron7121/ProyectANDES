@@ -40,6 +40,12 @@ namespace ANDES.Player
         [Tooltip("Alcance de agarre: distancia máxima desde el eje del cuerpo hasta la superficie, en metros.")]
         [Min(0.1f)] public float grabReach = 0.8f;
 
+        [Tooltip("Metros extra solo al iniciar el agarre. No amplía el paso entre caras al trepar.")]
+        [Min(0f)] public float grabAssist = 0.2f;
+
+        [Tooltip("Segundos para recuperar un agarre recién perdido de alcance. Se vuelve a comprobar la visibilidad.")]
+        [Min(0f)] public float grabGraceTime = 0.12f;
+
         [Tooltip("Radio de la esfera con que se busca superficie delante del pecho, en metros. Mayor = más permisivo " +
                  "con la puntería.")]
         [Min(0.01f)] public float grabProbeRadius = 0.2f;

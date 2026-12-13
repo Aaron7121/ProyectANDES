@@ -13,8 +13,8 @@ namespace ANDES.Player
     /// base, más del doble de lo que el dueño puede en ese estado (<see cref="SpeedLimits"/>). Los teletransportes no
     /// se suavizan.</item>
     /// <item>Péndulo (AR1.3, issue #58): escalando, un péndulo amortiguado gira <see cref="visual"/> con pivote en las
-    /// manos. Lo mueven la aceleración del punto de agarre y la aceleración angular de lo que agarra (el giro brusco
-    /// del coloso, su vaivén en la Sacudida), las dos solo de la base: trepar no cuenta. Tiene tres ejes: separarse de
+    /// manos. Arranca con la velocidad de llegada. Lo mueven la aceleración del punto de agarre y el giro de la base
+    /// (por ejemplo, el vaivén en la Sacudida). Trepar no cuenta. Tiene tres ejes: separarse de
     /// la pared, de lado a lado y girar sobre sí mismo. Ver <see cref="ClimberSwingMath"/>.</item>
     /// <item>Braced ↔ free hang: los pies se sueltan si no tienen pared delante, bajo un techo, en plena Sacudida o si
     /// el agarre acelera o gira más de un umbral; en free hang el cuerpo también cuelga por la gravedad y las piernas
@@ -67,6 +67,8 @@ namespace ANDES.Player
         Vector3 previousRoot, previousVisual;
         Quaternion previousVisualRotation;
         ClimberState previousState;
+        Vector3 approachVelocity;
+        CharacterController body;
         byte previousTeleport;
 
         // Desfase actual de lo visible respecto a la raíz, en el espacio de la base actual.
@@ -130,6 +132,7 @@ namespace ANDES.Player
         {
             sync = GetComponent<ClimberSync>();
             motor = GetComponent<ClimberMotor>();
+            body = GetComponent<CharacterController>();
             if (proceduralTuning == null) defaults = ScriptableObject.CreateInstance<ClimberVisualTuning>();
             if (animator == null && visual != null) animator = visual.GetComponentInChildren<Animator>(true);
         }
@@ -193,9 +196,17 @@ namespace ANDES.Player
                 ClimbSpace.ToLocal(frame, visualWorld, visualWorldRotation, out Vector3 visualNow,
                                    out Quaternion visualRotationNow);
 
-                float step = (root - previousRootNow).magnitude;
+                Vector3 delta = root - previousRootNow;
+                float step = delta.magnitude;
                 float limit = 2f * limits.For(previousState, state) * dt;
                 if (step <= limit) measuredSpeed = step / dt;
+                // La velocidad anterior a la captura excluye el salto de pose al fijar el nuevo agarre.
+                if (state == ClimberState.Climb && previousState != ClimberState.Climb)
+                {
+                    Vector3 local = transform.InverseTransformDirection(approachVelocity);
+                    swing = ClimberSwingMath.Catch(swing, local, Procedural.pendulumLength, Procedural.catchInertia);
+                }
+                approachVelocity = step <= limit ? (onWorld ? delta : frame.TransformVector(delta)) / dt : Vector3.zero;
                 if (step > limit)
                 {
                     // Salto de pose: lo visible se queda donde estaba y lo alcanza poco a poco.
@@ -214,6 +225,7 @@ namespace ANDES.Player
             }
             else
             {
+                approachVelocity = Vector3.zero;
                 offset = Vector3.zero;
                 rotationOffset = Quaternion.identity;
             }
@@ -221,6 +233,8 @@ namespace ANDES.Player
             Vector3 visualLocal = root + offset;
             Quaternion visualRotation = rootRotation * rotationOffset;
             ClimbSpace.ToWorld(frame, visualLocal, visualRotation, out Vector3 position, out Quaternion rotation);
+            if (state is ClimberState.Walk or ClimberState.Rest)
+                position -= Vector3.up * SlopeGap();
 
             // Capa procedural.
             ClimberVisualTuning t = Procedural;
@@ -273,6 +287,19 @@ namespace ANDES.Player
                 ClimbSpace.ToLocal(frame, world, Quaternion.identity, out Vector3 now, out _);
                 return now;
             }
+        }
+
+        // Sobre una rampa la cápsula redondeada toca por el costado y eleva la raíz respecto al plano.
+        // Corregir solo el dibujo, sin guardar la corrección como desplazamiento ni mover el ancla de red.
+        float SlopeGap()
+        {
+            if (motor.ClimbTuning == null || motor.Tuning == null) return 0f;
+            float radius = body.radius + body.skinWidth;
+            Vector3 origin = transform.position + Vector3.up * body.radius;
+            if (!ClimbProbe.TryRaycast(origin, Vector3.down, radius + Procedural.maxCorrection,
+                                       motor.ClimbTuning.surfaceLayers, transform, out RaycastHit hit) ||
+                !ClimbProbe.IsWalkableSlope(hit.normal, motor.Tuning.ControllerSlopeLimit)) return 0f;
+            return Mathf.Clamp(hit.distance - radius, 0f, Procedural.maxCorrection);
         }
 
         // -------------------------------------------------------------------------------------------------------------

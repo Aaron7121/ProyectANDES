@@ -14,6 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: ANDES.Player::ANDES.Player.ClimberVisualTuning
   pendulumLength: 0.9
   inertiaScale: 1.5
+  catchInertia: 0.55
   turnInertiaScale: 1.8
   bracedStiffness: 120
   freeHangStiffness: 4
