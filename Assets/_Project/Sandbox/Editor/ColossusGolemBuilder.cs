@@ -794,7 +794,7 @@ namespace ANDES.Sandbox
             return false;
         }
 
-        // Punto más cercano de la malla (espacio del hueso) y la normal de su triángulo, girada hacia el punto buscado.
+        // La cara del MeshCollider define el exterior aunque el marcador de Blender esté dentro de la piedra.
         static bool ClosestOnMesh(Mesh mesh, Vector3 p, out Vector3 closest, out Vector3 normal)
         {
             Vector3[] v = mesh.vertices;
@@ -815,7 +815,6 @@ namespace ANDES.Sandbox
                 normal = n.normalized;
             }
             if (best == float.MaxValue) return false;
-            if (Vector3.Dot(p - closest, normal) < 0f && (p - closest).sqrMagnitude > 1e-4f) normal = -normal;
             return true;
         }
 
