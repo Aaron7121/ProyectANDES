@@ -6,32 +6,37 @@ namespace ANDES.Player
     public struct CameraFraming
     {
         public Vector3 Lead { get; private set; }
+        public float ExtraDistance { get; private set; }
         public float Yaw { get; private set; }
         public float Pitch { get; private set; }
-        float manualTime;
+        float manualTime, distanceVelocity;
+        Vector3 movementLead;
+        Vector2 pendingLook;
 
-        public CameraFraming(float yaw, float pitch)
+        public CameraFraming(float yaw, float pitch) : this()
         {
             Yaw = yaw;
             Pitch = pitch;
-            Lead = Vector3.zero;
-            manualTime = 0f;
         }
 
         public void Advance(MovementTuning tuning, ClimberState state, Vector3 velocity, Vector3 forward,
             Vector2 lookDegrees, float dt)
         {
             if (dt <= 0f) return;
-            if (lookDegrees != Vector2.zero)
-            {
-                Yaw += lookDegrees.x;
-                Pitch += lookDegrees.y;
-                manualTime = tuning.cameraLookHold;
-            }
-            else
-                manualTime = Mathf.Max(0f, manualTime - dt);
+            bool looking = lookDegrees != Vector2.zero;
+            manualTime = looking ? tuning.cameraLookHold : Mathf.Max(0f, manualTime - dt);
 
-            bool auto = tuning.automaticFraming && manualTime <= 0f && lookDegrees == Vector2.zero;
+            // Conservar los grados pendientes en vez de promediar píxeles de frames de distinta duración.
+            pendingLook += lookDegrees;
+            float response = tuning.cameraLookSmoothing > 0f ? 1f - Mathf.Exp(-dt / tuning.cameraLookSmoothing) : 1f;
+            Vector2 delta = pendingLook * response;
+            pendingLook -= delta;
+            Yaw += delta.x;
+            Pitch += delta.y;
+            if (Pitch < tuning.pitchRange.x || Pitch > tuning.pitchRange.y)
+                pendingLook.y = 0f;
+
+            bool auto = tuning.automaticFraming && manualTime <= 0f && !looking;
             float blend = tuning.cameraHalfLife > 0f ? 1f - Mathf.Pow(0.5f, dt / tuning.cameraHalfLife) : 1f;
             Vector3 lead = Vector3.zero;
             if (auto && state == ClimberState.Walk && tuning.sprintSpeed > 0f)
@@ -39,11 +44,22 @@ namespace ANDES.Player
                 velocity.y = 0f;
                 lead = Vector3.ClampMagnitude(velocity / tuning.sprintSpeed, 1f) * tuning.cameraLead;
             }
-            Lead = Vector3.Lerp(Lead, lead, blend);
+            movementLead = Vector3.Lerp(movementLead, lead, blend);
+
+            // La órbita se abre también con la mirada manual. El salto en pared conserva el agarre.
+            bool attached = ClimberTransitions.IsAttached(state);
+            float extra = attached ? tuning.cameraClimbExtraDistance : 0f;
+            if (tuning.cameraClimbSmoothTime > 0f)
+                ExtraDistance = Mathf.SmoothDamp(ExtraDistance, extra, ref distanceVelocity,
+                    tuning.cameraClimbSmoothTime, Mathf.Infinity, dt);
+            else
+            {
+                ExtraDistance = extra;
+                distanceVelocity = 0f;
+            }
 
             // En suelo el motor interpreta WASD respecto a la vista. Girar hacia la velocidad aquí
             // convertiría un desplazamiento lateral sostenido en una trayectoria circular.
-            bool attached = ClimberTransitions.IsAttached(state);
             if (auto && (attached || state == ClimberState.Walk))
             {
                 float step = tuning.cameraReturnSpeed * dt;
@@ -58,6 +74,11 @@ namespace ANDES.Player
             }
             Pitch = Mathf.Clamp(Pitch, tuning.pitchRange.x, tuning.pitchRange.y);
             Yaw = Mathf.DeltaAngle(0f, Yaw);
+
+            // Anticipar en el plano de la imagen. Un avance hacia el objetivo o la cámara
+            // solo cambia la composición vertical, nunca la profundidad de la órbita.
+            Vector3 view = Quaternion.Euler(Pitch, Yaw, 0f) * Vector3.forward;
+            Lead = Vector3.ProjectOnPlane(movementLead, view);
         }
     }
 }

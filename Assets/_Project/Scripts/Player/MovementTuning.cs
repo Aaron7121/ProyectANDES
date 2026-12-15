@@ -80,12 +80,18 @@ namespace ANDES.Player
         [Tooltip("Distancia de la cámara al personaje, en metros.")]
         [Min(0.5f)] public float cameraDistance = 5f;
 
+        [Tooltip("Metros adicionales de órbita mientras está agarrado, incluido el salto en pared.")]
+        [Min(0f)] public float cameraClimbExtraDistance = 2.8f;
+
+        [Tooltip("Tiempo de suavizado en segundos al abrir y cerrar el plano de escalada.")]
+        [Min(0f)] public float cameraClimbSmoothTime = 0.42f;
+
         [Tooltip("Altura del punto que sigue la cámara sobre los pies del personaje, en metros.")]
         [Min(0f)] public float cameraTargetHeight = 1.5f;
 
         [Tooltip("Retardo con que la cámara alcanza al personaje en cada eje (x lateral, y vertical, z profundidad), " +
                  "en segundos. 0 = rígida.")]
-        public Vector3 cameraPositionDamping = new(0.1f, 0.3f, 0.1f);
+        public Vector3 cameraPositionDamping = new(0.3f, 0.48f, 0f);
 
         [Tooltip("Campo de visión vertical, en grados (GDD 8: FOV ajustable).")]
         [Range(40f, 100f)] public float fieldOfView = 60f;
@@ -113,13 +119,16 @@ namespace ANDES.Player
         [Min(0f)] public float cameraLookHold = 0.55f;
 
         [Tooltip("Tiempo en segundos para reducir a la mitad el error de encuadre. Cero es inmediato.")]
-        [Min(0f)] public float cameraHalfLife = 0.14f;
+        [Min(0f)] public float cameraHalfLife = 0.2f;
+
+        [Tooltip("Segundos de suavizado del giro manual. Cero aplica el giro sin retardo.")]
+        [Min(0f)] public float cameraLookSmoothing = 0.04f;
 
         [Tooltip("Inclinación automática en grados al caminar y al escalar, respectivamente.")]
         public Vector2 cameraPitch = new(17.5f, 5f);
 
         [Tooltip("Velocidad máxima de corrección de la órbita en grados por segundo.")]
-        [Min(0f)] public float cameraReturnSpeed = 120f;
+        [Min(0f)] public float cameraReturnSpeed = 90f;
 
         [Header("Obstáculos de cámara")]
         public LayerMask cameraObstacles = Physics.DefaultRaycastLayers;
@@ -129,6 +138,9 @@ namespace ANDES.Player
 
         [Tooltip("Separación de la cámara respecto a obstáculos, en metros.")]
         [Min(0f)] public float cameraRadius = 0.2f;
+
+        [Tooltip("Amortiguación en segundos al acercar la cámara si persiste un obstáculo.")]
+        [Min(0f)] public float cameraPullIn = 0.12f;
 
         [Tooltip("Amortiguación en segundos al recuperar la distancia tras una obstrucción.")]
         [Min(0f)] public float cameraRecovery = 0.45f;

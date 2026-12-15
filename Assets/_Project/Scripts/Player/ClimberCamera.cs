@@ -102,7 +102,7 @@ namespace ANDES.Player
             obstacles.AvoidObstacles.MinimumOcclusionTime = tuning.cameraOcclusionDelay;
             obstacles.AvoidObstacles.CameraRadius = tuning.cameraRadius;
             obstacles.AvoidObstacles.Damping = tuning.cameraRecovery;
-            obstacles.AvoidObstacles.DampingWhenOccluded = 0f;
+            obstacles.AvoidObstacles.DampingWhenOccluded = tuning.cameraPullIn;
         }
 
         public override void OnNetworkDespawn()
@@ -139,6 +139,7 @@ namespace ANDES.Player
                 motor != null ? motor.Velocity : Vector3.zero, transform.forward, look, Time.deltaTime);
             orbit.HorizontalAxis.Value = orbit.HorizontalAxis.ClampValue(framing.Yaw);
             orbit.VerticalAxis.Value = orbit.VerticalAxis.ClampValue(framing.Pitch);
+            orbit.Radius = tuning.cameraDistance + framing.ExtraDistance;
 
             // Orbital Follow usa ejes de mundo y Rotation Composer los del objetivo. Desplazar ambos
             // por igual permite mirar por delante sin cambiar el rumbo de los controles.

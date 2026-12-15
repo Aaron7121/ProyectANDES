@@ -7,6 +7,7 @@
         "ANDES.Encounter",
         "Unity.Netcode.Runtime",
         "Unity.Networking.Transport",
+        "Unity.InputSystem",
         "UnityEngine.TestRunner",
         "UnityEditor.TestRunner"
     ],
