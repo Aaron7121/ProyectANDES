@@ -38,3 +38,15 @@ MonoBehaviour:
   mouseSensitivity: 0.12
   stickSensitivity: 180
   invertY: 0
+  automaticFraming: 1
+  cameraLead: 1.1
+  cameraLookHold: 0.55
+  cameraHalfLife: 0.14
+  cameraPitch: {x: 17.5, y: 5}
+  cameraReturnSpeed: 120
+  cameraObstacles:
+    serializedVersion: 2
+    m_Bits: 4294967291
+  cameraOcclusionDelay: 0.18
+  cameraRadius: 0.2
+  cameraRecovery: 0.45

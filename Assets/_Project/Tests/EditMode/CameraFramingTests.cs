@@ -1,0 +1,81 @@
+using ANDES.Player;
+using NUnit.Framework;
+using UnityEngine;
+
+namespace ANDES.Tests
+{
+    public class CameraFramingTests
+    {
+        MovementTuning tuning;
+        CameraFraming camera;
+
+        [SetUp]
+        public void SetUp()
+        {
+            tuning = ScriptableObject.CreateInstance<MovementTuning>();
+            camera = new CameraFraming(0f, tuning.cameraPitch.x);
+        }
+
+        [TearDown]
+        public void TearDown() => Object.DestroyImmediate(tuning);
+
+        [TestCase(30)]
+        [TestCase(144)]
+        public void LaAnticipacionLateralEsSuaveSinGirarLaMarcha(int fps)
+        {
+            Vector3 velocity = Vector3.right * tuning.sprintSpeed + Vector3.down * 10f;
+            for (int i = 0; i < fps; ++i)
+                camera.Advance(tuning, ClimberState.Walk, velocity, Vector3.right, Vector2.zero, 1f / fps);
+
+            float expected = tuning.cameraLead * (1f - Mathf.Pow(0.5f, 1f / tuning.cameraHalfLife));
+            Assert.That(camera.Lead.x, Is.EqualTo(expected).Within(1e-5f));
+            Assert.That(camera.Lead.y, Is.Zero);
+            Assert.That(camera.Yaw, Is.Zero);
+        }
+
+        [TestCase(ClimberState.Rest)]
+        [TestCase(ClimberState.Fall)]
+        [TestCase(ClimberState.Climb)]
+        [TestCase(ClimberState.WallJump)]
+        [TestCase(ClimberState.Hang)]
+        public void AlDejarDeCaminarRecuperaElCentroAunqueSeMuevaLaBase(ClimberState state)
+        {
+            Vector3 run = Vector3.forward * tuning.sprintSpeed;
+            camera.Advance(tuning, ClimberState.Walk, run, Vector3.forward, Vector2.zero, 2f);
+            Assert.That(camera.Lead.z, Is.EqualTo(tuning.cameraLead).Within(0.001f));
+            camera.Advance(tuning, state, run, Vector3.forward, Vector2.zero, tuning.cameraHalfLife);
+            Assert.That(camera.Lead.z, Is.EqualTo(tuning.cameraLead / 2f).Within(0.001f));
+            camera.Advance(tuning, state, run, Vector3.forward, Vector2.zero, 2f);
+            Assert.That(camera.Lead.magnitude, Is.LessThan(0.001f));
+        }
+
+        [Test]
+        public void LaMiradaManualTienePrioridadYLaParedSeRecuperaPorElCaminoCorto()
+        {
+            Vector3 wall = Quaternion.Euler(0f, -170f, 0f) * Vector3.forward;
+            camera.Advance(tuning, ClimberState.Climb, Vector3.zero, wall, new Vector2(175f, 90f), 0.1f);
+            camera.Advance(tuning, ClimberState.Climb, Vector3.zero, wall, Vector2.zero, tuning.cameraLookHold / 2f);
+            Assert.That(camera.Yaw, Is.EqualTo(175f));
+            Assert.That(camera.Pitch, Is.EqualTo(tuning.pitchRange.y));
+            for (int i = 0; i < 120; ++i)
+            {
+                float yaw = camera.Yaw;
+                camera.Advance(tuning, ClimberState.Climb, Vector3.zero, wall, Vector2.zero, 1f / 30f);
+                Assert.That(Mathf.DeltaAngle(yaw, camera.Yaw), Is.InRange(-0.001f, tuning.cameraReturnSpeed / 30f + 0.001f));
+            }
+            Assert.That(camera.Yaw, Is.EqualTo(-170f).Within(0.01f));
+            Assert.That(camera.Pitch, Is.EqualTo(tuning.cameraPitch.y).Within(0.01f));
+        }
+
+        [Test]
+        public void ModoManualConservaLaOrbitaAlEscalar()
+        {
+            tuning.automaticFraming = false;
+            camera.Advance(tuning, ClimberState.Walk, Vector3.right, Vector3.right, new Vector2(50f, -10f), 0.1f);
+            camera.Advance(tuning, ClimberState.Climb, Vector3.up, Vector3.forward, Vector2.zero, 5f);
+            Assert.That(camera.Lead, Is.EqualTo(Vector3.zero));
+            Assert.That(camera.Yaw, Is.EqualTo(50f));
+            Assert.That(camera.Pitch, Is.EqualTo(tuning.cameraPitch.x - 10f));
+        }
+    }
+}

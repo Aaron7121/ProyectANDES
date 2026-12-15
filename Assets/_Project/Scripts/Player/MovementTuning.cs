@@ -101,5 +101,36 @@ namespace ANDES.Player
 
         [Tooltip("Invierte el eje vertical de la cámara.")]
         public bool invertY;
+
+        [Header("Encuadre dinámico")]
+        [Tooltip("Anticipa la marcha y recupera el encuadre al soltar la vista. Desactivar deja la órbita manual.")]
+        public bool automaticFraming = true;
+
+        [Tooltip("Metros de anticipación a velocidad de carrera. Al caminar se reduce en proporción a la velocidad.")]
+        [Min(0f)] public float cameraLead = 1.1f;
+
+        [Tooltip("Segundos que se respeta la última dirección manual antes de reanudar el seguimiento.")]
+        [Min(0f)] public float cameraLookHold = 0.55f;
+
+        [Tooltip("Tiempo en segundos para reducir a la mitad el error de encuadre. Cero es inmediato.")]
+        [Min(0f)] public float cameraHalfLife = 0.14f;
+
+        [Tooltip("Inclinación automática en grados al caminar y al escalar, respectivamente.")]
+        public Vector2 cameraPitch = new(17.5f, 5f);
+
+        [Tooltip("Velocidad máxima de corrección de la órbita en grados por segundo.")]
+        [Min(0f)] public float cameraReturnSpeed = 120f;
+
+        [Header("Obstáculos de cámara")]
+        public LayerMask cameraObstacles = Physics.DefaultRaycastLayers;
+
+        [Tooltip("Segundos durante los que una oclusión breve puede cruzar el plano sin acercar la cámara.")]
+        [Min(0f)] public float cameraOcclusionDelay = 0.18f;
+
+        [Tooltip("Separación de la cámara respecto a obstáculos, en metros.")]
+        [Min(0f)] public float cameraRadius = 0.2f;
+
+        [Tooltip("Amortiguación en segundos al recuperar la distancia tras una obstrucción.")]
+        [Min(0f)] public float cameraRecovery = 0.45f;
     }
 }

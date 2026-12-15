@@ -10,6 +10,7 @@ namespace ANDES.Player
     /// al aparecer instancia en local (sin red) el rig de cámara y lo apunta a su propio personaje. Las copias de los
     /// demás jugadores no crean cámara. El giro sale de la acción Look con la sensibilidad de MovementTuning.
     /// </summary>
+    [DefaultExecutionOrder(100)] // Después del Update del motor y antes del LateUpdate del Brain.
     [RequireComponent(typeof(ClimberInput))]
     public class ClimberCamera : NetworkBehaviour
     {
@@ -25,6 +26,10 @@ namespace ANDES.Player
         ClimberInput input;
         CinemachineCamera rig;
         CinemachineOrbitalFollow orbit;
+        CinemachineRotationComposer composer;
+        CameraFraming framing;
+        byte teleportCount;
+        ClimberMotor motor;
 
         void Awake() => input = GetComponent<ClimberInput>();
 
@@ -59,9 +64,11 @@ namespace ANDES.Player
             if (rig.TryGetComponent(out CinemachineInputAxisController axisController))
                 axisController.enabled = false;
 
-            if (!rig.TryGetComponent(out orbit))
+            if (!rig.TryGetComponent(out orbit) || !rig.TryGetComponent(out composer))
             {
-                Debug.LogError($"[{nameof(ClimberCamera)}] El rig no tiene CinemachineOrbitalFollow.", rig);
+                Debug.LogError($"[{nameof(ClimberCamera)}] El rig necesita Orbital Follow y Rotation Composer.", rig);
+                Destroy(rig.gameObject);
+                orbit = null;
                 return;
             }
 
@@ -73,8 +80,29 @@ namespace ANDES.Player
             orbit.VerticalAxis.Value = orbit.VerticalAxis.ClampValue(orbit.VerticalAxis.Value);
             orbit.HorizontalAxis.Value = orbit.HorizontalAxis.ClampValue(transform.eulerAngles.y); // empieza detrás
 
+            motor = GetComponent<ClimberMotor>();
+            teleportCount = motor != null ? motor.TeleportCount : (byte)0;
+            framing = new CameraFraming(orbit.HorizontalAxis.Value, orbit.VerticalAxis.Value);
+            ConfigureObstacles();
+
             Cursor.lockState = CursorLockMode.Locked;
             Cursor.visible = false;
+        }
+
+        void ConfigureObstacles()
+        {
+            if (!rig.TryGetComponent(out CinemachineDeoccluder obstacles))
+                obstacles = rig.gameObject.AddComponent<CinemachineDeoccluder>();
+            obstacles.CollideAgainst = tuning.cameraObstacles;
+            obstacles.IgnoreTag = "Player";
+            obstacles.MinimumDistanceFromTarget = tuning.cameraRadius;
+            obstacles.AvoidObstacles.Enabled = true;
+            // Proteger la línea de visión al personaje, aunque la mirada se adelante al correr.
+            obstacles.AvoidObstacles.UseFollowTarget.Enabled = true;
+            obstacles.AvoidObstacles.MinimumOcclusionTime = tuning.cameraOcclusionDelay;
+            obstacles.AvoidObstacles.CameraRadius = tuning.cameraRadius;
+            obstacles.AvoidObstacles.Damping = tuning.cameraRecovery;
+            obstacles.AvoidObstacles.DampingWhenOccluded = 0f;
         }
 
         public override void OnNetworkDespawn()
@@ -94,15 +122,28 @@ namespace ANDES.Player
         {
             if (orbit == null) return; // solo el dueño tiene rig
 
-            Vector2 look = input.Look;
-            if (look == Vector2.zero) return;
+            if (motor != null && teleportCount != motor.TeleportCount)
+            {
+                teleportCount = motor.TeleportCount;
+                framing = new CameraFraming(transform.eulerAngles.y, tuning.cameraPitch.x);
+                rig.PreviousStateIsValid = false;
+            }
 
             // El ratón da píxeles por frame; el stick, una inclinación que se integra en el tiempo.
             float scale = input.LookIsPointer ? tuning.mouseSensitivity : tuning.stickSensitivity * Time.deltaTime;
             float pitchSign = tuning.invertY ? 1f : -1f;
 
-            orbit.HorizontalAxis.Value = orbit.HorizontalAxis.ClampValue(orbit.HorizontalAxis.Value + look.x * scale);
-            orbit.VerticalAxis.Value = orbit.VerticalAxis.ClampValue(orbit.VerticalAxis.Value + pitchSign * look.y * scale);
+            Vector2 look = input.Look * scale;
+            look.y *= pitchSign;
+            framing.Advance(tuning, motor != null ? motor.State : ClimberState.Rest,
+                motor != null ? motor.Velocity : Vector3.zero, transform.forward, look, Time.deltaTime);
+            orbit.HorizontalAxis.Value = orbit.HorizontalAxis.ClampValue(framing.Yaw);
+            orbit.VerticalAxis.Value = orbit.VerticalAxis.ClampValue(framing.Pitch);
+
+            // Orbital Follow usa ejes de mundo y Rotation Composer los del objetivo. Desplazar ambos
+            // por igual permite mirar por delante sin cambiar el rumbo de los controles.
+            orbit.TargetOffset = framing.Lead;
+            composer.TargetOffset = cameraTarget.InverseTransformDirection(framing.Lead);
         }
     }
 }
