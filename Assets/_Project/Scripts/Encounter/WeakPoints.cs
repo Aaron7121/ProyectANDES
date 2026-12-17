@@ -42,6 +42,11 @@ namespace ANDES.Encounter
                                  "asignar, uno sin luz creado al arrancar.")]
         Material ringMaterial;
 
+        [SerializeField, Tooltip("Material del signo tallado (shader ANDES/SignoPuntoDebil). Con él, cada punto es el signo " +
+                                 "de Joel sobre la piedra, que brilla al revelarse, en vez de la pieza greybox. Lo pone el " +
+                                 "montador del gólem.")]
+        Material signMaterial;
+
         [SerializeField, Tooltip("En el anfitrión, escribe en la consola cada carga, corte, activación y apagado, con la " +
                                  "hora del servidor (datos para el playtest).")]
         bool logEvents = true;
@@ -431,7 +436,7 @@ namespace ANDES.Encounter
                     continue;
                 }
                 visuals[i] = new WeakPointVisual(bone, tuning.points[i], LocalCenter(i), pieceMaterial, ringMaterial,
-                    tuning);
+                    signMaterial, body != null ? body.Size : 1f, tuning);
             }
         }
 

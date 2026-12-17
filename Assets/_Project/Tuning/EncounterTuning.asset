@@ -41,19 +41,29 @@ MonoBehaviour:
   idleColor: {r: 0.85, g: 0.85, b: 0.8, a: 1}
   chargeColor: {r: 1, g: 0.7, b: 0.15, a: 1}
   activeColor: {r: 0.3, g: 0.9, b: 1, a: 1}
+  signDiameter: 0.85
+  signLift: 0.06
+  signGlowColor: {r: 3, g: 1.9, b: 0.5, a: 1}
+  signGlowIdle: 0.8
+  signGlowCharge: 1.6
+  signGlowActive: 2.5
+  signPulseAmplitude: 0.45
   points:
   - name: Pata
-    bone: 10
-    center: {x: -0.99, y: -2, z: 0}
+    bone: 12
+    center: {x: -0.13388103, y: 0.45442408, z: 0.5940464}
     shape: 1
     size: 0.8
+    normal: {x: -0.9682653, y: -0.03962975, z: 0.24676254}
   - name: Lomo
-    bone: 1
-    center: {x: 3.5, y: 1, z: 0}
+    bone: 0
+    center: {x: 3.7025573, y: 0.6868342, z: -1.8070898}
     shape: 2
     size: 0.8
+    normal: {x: 0.92568105, y: -0.26881436, z: 0.26618308}
   - name: Cabeza
     bone: 4
-    center: {x: 0, y: 1, z: 4.25}
+    center: {x: -0.39114684, y: 1.6285635, z: -3.3240547}
     shape: 0
     size: 0.8
+    normal: {x: -0.15519588, y: 0.13150622, z: -0.9790916}

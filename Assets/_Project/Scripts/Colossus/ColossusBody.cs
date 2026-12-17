@@ -151,6 +151,17 @@ namespace ANDES.Colossus
 
         void Awake() => EnsureInitialized();
 
+        // Copias de la malla con pesos agrandadas por Resize (ColossusSkin); son de esta instancia.
+        readonly List<Mesh> scaledMeshes = new();
+
+        public override void OnDestroy()
+        {
+            foreach (Mesh m in scaledMeshes)
+                if (m != null) Destroy(m);
+            scaledMeshes.Clear();
+            base.OnDestroy();
+        }
+
         /// <summary>
         /// Guarda la pose de reposo, mide palancas y alcances, construye el circuito y limita la caminata. Lo llama Awake;
         /// es público para las pruebas EditMode, donde Awake no corre. Solo hace algo la primera vez, con los huesos aún en
@@ -526,6 +537,11 @@ namespace ANDES.Colossus
                 if (bone == null) continue;
                 boneSet.Add(bone);
                 bone.localPosition *= k;
+            }
+            foreach (SkinnedMeshRenderer skin in GetComponentsInChildren<SkinnedMeshRenderer>(true))
+            {
+                Mesh scaled = ColossusSkin.Resize(skin, k);
+                if (scaled != null) scaledMeshes.Add(scaled);
             }
             var shapes = new HashSet<Transform>();
             foreach (Collider c in GetComponentsInChildren<Collider>(true))

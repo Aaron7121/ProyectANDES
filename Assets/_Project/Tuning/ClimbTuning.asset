@@ -13,7 +13,7 @@ MonoBehaviour:
   m_Name: ClimbTuning
   m_EditorClassIdentifier: ANDES.Player::ANDES.Player.ClimbTuning
   maxBreath: 100
-  climbCostPerSecond: 10
+  climbCostPerSecond: 5
   hangCostPerSecond: 3
   sprintCostPerSecond: 5
   restRecoveryPerSecond: 30
@@ -27,7 +27,7 @@ MonoBehaviour:
     m_Bits: 51
   regrabDelay: 0.3
   releasePushSpeed: 2
-  climbSpeed: 1.5
+  climbSpeed: 0.8
   mantleReach: 0.6
   mantleProbeHeight: 1
   climbGroundDistance: 0.2

@@ -1,0 +1,49 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!21 &2100000
+Material:
+  serializedVersion: 8
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: GolemPasto
+  m_Shader: {fileID: 4800000, guid: 78deb89f95ed5054a95c9d5c80df7dfe, type: 3}
+  m_Parent: {fileID: 0}
+  m_ModifiedSerializedProperties: 0
+  m_ValidKeywords: []
+  m_InvalidKeywords: []
+  m_LightmapFlags: 4
+  m_EnableInstancingVariants: 0
+  m_DoubleSidedGI: 0
+  m_CustomRenderQueue: -1
+  stringTagMap: {}
+  disabledShaderPasses: []
+  m_LockedProperties: 
+  m_SavedProperties:
+    serializedVersion: 3
+    m_TexEnvs: []
+    m_Ints: []
+    m_Floats:
+    - _Bend: 0.76
+    - _BladeDensity: 45.4
+    - _BladeHeight: 1.04
+    - _BladeWidth: 0.068
+    - _GrassCoverage: 0.43
+    - _MaxBlades: 120000
+    - _PatchScale: 0.45
+    - _TallAmount: 0.299
+    - _TallHeight: 1.4
+    - _Translucency: 0.45
+    - _UpBias: 0.448
+    - _WindScale: 6
+    - _WindSpeed: 0.6
+    - _WindStrength: 0.317
+    m_Colors:
+    - _AccentColor: {r: 0.45, g: 0.21999997, b: 0.09999997, a: 1}
+    - _GrassColor: {r: 0.54999995, g: 0.45, b: 0.21999997, a: 1}
+    - _MossColor: {r: 0.18999997, g: 0.28999996, b: 0.079999976, a: 1}
+    - _RootColor: {r: 0.059999965, g: 0.06999998, b: 0.03, a: 1}
+    - _TipColor: {r: 0.78, g: 0.7, b: 0.45, a: 1}
+  m_BuildTextureStacks: []
+  m_AllowLocking: 1

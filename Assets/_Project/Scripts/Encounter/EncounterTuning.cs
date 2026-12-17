@@ -31,13 +31,19 @@ namespace ANDES.Encounter
         [Tooltip("Diámetro de la pieza (m).")]
         public float size;
 
-        public WeakPointDefinition(string name, ColossusBone bone, Vector3 center, WeakPointShape shape, float size)
+        [Tooltip("Normal de la superficie bajo el punto, en el espacio local del hueso: hacia ella mira el signo tallado. " +
+                 "La escribe el montador del gólem; en cero, el signo mira hacia arriba del hueso.")]
+        public Vector3 normal;
+
+        public WeakPointDefinition(string name, ColossusBone bone, Vector3 center, WeakPointShape shape, float size,
+                                   Vector3 normal = default)
         {
             this.name = name;
             this.bone = bone;
             this.center = center;
             this.shape = shape;
             this.size = size;
+            this.normal = normal;
         }
     }
 
@@ -158,6 +164,29 @@ namespace ANDES.Encounter
         public Color idleColor = new(0.85f, 0.85f, 0.8f);
         public Color chargeColor = new(1f, 0.7f, 0.15f);
         public Color activeColor = new(0.3f, 0.9f, 1f);
+
+        [Header("Signo tallado (GDD 4.4; con material de signo en WeakPoints)")]
+        [Tooltip("Diámetro del signo (m, a tamaño 1 del coloso: se agranda con él). La zona plana de Blender mide 3,5 m " +
+                 "a tamaño 3.")]
+        [Min(0.1f)] public float signDiameter = 0.85f;
+
+        [Tooltip("Separación del signo sobre la piedra (m), para que no parpadee con ella.")]
+        [Min(0f)] public float signLift = 0.06f;
+
+        [Tooltip("Color del brillo del signo revelado y cargando (HDR: más de 1 brilla con el bloom).")]
+        [ColorUsage(false, true)] public Color signGlowColor = new(3f, 1.9f, 0.5f);
+
+        [Tooltip("Brillo del signo revelado en reposo (0 = apagado, solo tallado).")]
+        [Min(0f)] public float signGlowIdle = 0.8f;
+
+        [Tooltip("Brillo del signo mientras alguien lo carga.")]
+        [Min(0f)] public float signGlowCharge = 1.6f;
+
+        [Tooltip("Brillo del signo activo (usa el color activo, sin pulso).")]
+        [Min(0f)] public float signGlowActive = 2.5f;
+
+        [Tooltip("Cuánto sube y baja el brillo al pulsar, en fracción del brillo.")]
+        [Range(0f, 1f)] public float signPulseAmplitude = 0.45f;
 
         [Header("Puntos débiles de este coloso")]
         [Tooltip("Uno por punto, en este orden en red. Valores iniciales: pata, lomo y cabeza (GDD 5.1).")]

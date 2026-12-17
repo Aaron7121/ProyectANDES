@@ -99,10 +99,14 @@ namespace ANDES.Player
             return false;
         }
 
-        /// <summary>True si un golpe es una superficie escalable: tiene un IClimbSurface usable, con cualquier ángulo.</summary>
+        /// <summary>
+        /// True si un golpe es una superficie escalable: tiene un IClimbSurface usable, con cualquier ángulo, y su collider
+        /// no está marcado como liso (<see cref="ISmoothSurface"/>, GDD 5.2).
+        /// </summary>
         public static bool TryAsGrip(RaycastHit hit, out ClimbContact grip)
         {
             grip = default;
+            if (hit.collider.TryGetComponent(out ISmoothSurface _)) return false;
             var surface = hit.collider.GetComponentInParent<IClimbSurface>();
             if (!surface.IsUsable()) return false;
 
