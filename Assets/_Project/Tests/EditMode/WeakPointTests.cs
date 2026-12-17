@@ -39,6 +39,15 @@ namespace ANDES.Tests
         }
 
         [Test]
+        public void Selection_PrefersAvailablePointEvenIfAnotherIsCloser(
+            [Values(WeakPointBlock.Taken, WeakPointBlock.AlreadyActive, WeakPointBlock.OtherPart)] WeakPointBlock blocked)
+        {
+            Assert.IsTrue(WeakPointRules.PreferCandidate(WeakPointBlock.None, 2f, blocked, 1f));
+            Assert.IsFalse(WeakPointRules.PreferCandidate(blocked, 1f, WeakPointBlock.None, 2f));
+            Assert.IsTrue(WeakPointRules.PreferCandidate(WeakPointBlock.None, 1f, WeakPointBlock.None, 2f));
+        }
+
+        [Test]
         public void Rules_RadiusEdgeCounts()
         {
             Assert.That(Rules(distance: Radius), Is.EqualTo(WeakPointBlock.None));
@@ -314,33 +323,26 @@ namespace ANDES.Tests
         }
 
         [Test]
-        public void DefaultPoints_SitOnTheSurfaceOfTheirBonesInThePrefab()
+        public void ConfiguredPoints_SitOnTheGrippableMeshOfTheirBones()
         {
             ColossusWalkTests.WithColossus((body, _) =>
             {
-                foreach (WeakPointDefinition point in EncounterTuning.DefaultPoints())
+                var tuning = body.GetComponent<WeakPoints>().Tuning;
+                Assert.That(tuning.PointCount, Is.GreaterThan(0));
+                Physics.SyncTransforms();
+                foreach (WeakPointDefinition point in tuning.points)
                 {
                     Transform bone = body.Bone(point.bone);
                     Assert.That(bone, Is.Not.Null, point.name);
-                    Transform shape = bone.Find("Forma");
-                    Assert.That(shape, Is.Not.Null, $"{point.name}: {bone.name} sin Forma");
-                    var box = shape.GetComponent<BoxCollider>();
-                    Assert.That(box, Is.Not.Null, point.name);
-
-                    // En el espacio de la caja: fuera como mucho 1 cm, y a menos de 1 cm de alguna cara.
-                    Vector3 world = bone.TransformPoint(point.center);
-                    Vector3 local = shape.InverseTransformPoint(world) - box.center;
-                    Vector3 half = box.size * 0.5f;
-                    var clamped = new Vector3(Mathf.Clamp(local.x, -half.x, half.x),
-                        Mathf.Clamp(local.y, -half.y, half.y), Mathf.Clamp(local.z, -half.z, half.z));
-                    float outside = Vector3.Distance(shape.TransformPoint(clamped + box.center), world);
-                    Assert.That(outside, Is.LessThan(0.01f), $"{point.name}: fuera de su Forma");
-
-                    Vector3 scale = shape.lossyScale;
-                    float depth = Mathf.Min((half.x - Mathf.Abs(clamped.x)) * Mathf.Abs(scale.x),
-                        Mathf.Min((half.y - Mathf.Abs(clamped.y)) * Mathf.Abs(scale.y),
-                            (half.z - Mathf.Abs(clamped.z)) * Mathf.Abs(scale.z)));
-                    Assert.That(depth, Is.LessThan(0.01f), $"{point.name}: dentro de su Forma, no en una cara");
+                    Transform shape = bone.Find("Agarre");
+                    Assert.That(shape, Is.Not.Null, $"{point.name}: {bone.name} sin Agarre");
+                    var mesh = shape.GetComponent<MeshCollider>();
+                    Assert.That(mesh, Is.Not.Null, point.name);
+                    Vector3 world = bone.TransformPoint(point.center * body.Size);
+                    Vector3 normal = bone.TransformDirection(point.normal).normalized;
+                    var ray = new Ray(world + normal * 0.1f, -normal);
+                    Assert.IsTrue(mesh.Raycast(ray, out RaycastHit hit, 0.2f), point.name);
+                    Assert.Less(Vector3.Distance(hit.point, world), 0.01f, point.name);
                 }
             });
         }

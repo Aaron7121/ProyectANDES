@@ -28,10 +28,20 @@ namespace ANDES.Player
                  "en rampas y escalones.")]
         [Min(0f)] public float groundSnapSpeed = 2f;
 
-        [Tooltip("Inclinación máxima pisable, en grados respecto al suelo plano: por encima no se camina ni se " +
-                 "descansa (GDD 4.1, ADR-008). Umbral provisional: el GDD pide más adelante deslizar según la " +
-                 "pendiente, como en la vida real. Se aplica al Slope Limit del CharacterController al aparecer.")]
-        [Range(0f, 90f)] public float walkableSlopeLimit = 45f;
+        [Tooltip("Inclinación máxima pisable en grados. Por encima se desliza sin recuperar aliento (GDD 4.1).")]
+        [Range(0f, 90f)] public float walkableSlopeLimit = 40f;
+
+        // Margen numérico de PhysX para que una rampa exactamente al límite no alterne entre suelo y pared.
+        public float ControllerSlopeLimit => Mathf.Min(90f, walkableSlopeLimit + 0.01f);
+
+        [Tooltip("Fracción de velocidad al subir de frente por la máxima pendiente pisable. También al correr.")]
+        [Range(0f, 1f)] public float uphillSpeedFraction = 0.55f;
+
+        [Tooltip("Velocidad mínima de deslizamiento en m/s al perder el apoyo en una pendiente demasiado empinada.")]
+        [Min(0f)] public float slideStartSpeed = 1.8f;
+
+        [Tooltip("Tope en m/s justo por encima del límite pisable. Aumenta hacia la caída libre en vertical.")]
+        [Min(0f)] public float slideSpeedLimit = 7f;
 
         [Header("Saltar y caer")]
         [Tooltip("Altura del salto, en metros.")]
@@ -62,6 +72,9 @@ namespace ANDES.Player
 
         [Tooltip("Segundos que se recuerda una pulsación de salto hecha justo antes de tocar el suelo.")]
         [Min(0f)] public float jumpBufferTime = 0.12f;
+
+        [Tooltip("Pausa en segundos tras aterrizar de un salto antes de poder iniciar otro.")]
+        [Min(0f)] public float jumpRecovery = 0.22f;
 
         [Header("Cámara en tercera persona")]
         [Tooltip("Distancia de la cámara al personaje, en metros.")]

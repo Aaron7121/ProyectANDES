@@ -52,7 +52,10 @@ namespace ANDES.Player
         Vector3 velocity;
         float groundedAt = float.NegativeInfinity;
         float jumpPressedAt = float.NegativeInfinity;
+        float jumpReadyAt = float.NegativeInfinity;
+        bool recoveringOnLanding;
         bool onWalkableGround;
+        Vector3 groundNormal = Vector3.up;
 
         // Salto variable (ADR-024): el salto desde el suelo aún sube y se puede recortar al soltar saltar. La subida
         // heredada de lo que se pisaba no se recorta: solo la del salto.
@@ -68,6 +71,10 @@ namespace ANDES.Player
         readonly PressIntent grip = new();
         ClimbAnchor anchor;
         ClimbContact gripCandidate;
+        BasePoint recentGrip;
+        Collider recentCollider;
+        float gripSeenAt;
+        float recentReach;
         float regrabAt = float.NegativeInfinity;
         bool gripNeedsRelease;
 
@@ -115,7 +122,6 @@ namespace ANDES.Player
         IClimbSurface groundSurface; // lo escalable que tocó por debajo el último Move (null = suelo sin Climbable)
         bool steepGround;        // el último Move tocó por debajo algo más empinado que lo pisable
         Vector3 steepNormal;
-        Vector3 slideVelocity;   // resbalando por algo empinado (versión simple con umbral)
         Vector3 airCarry;        // velocidad horizontal heredada de la base, que se conserva en el aire
         readonly Collider[] overlaps = new Collider[16]; // para sacarlo de lo que lo atraviesa (Depenetration)
 
@@ -232,7 +238,7 @@ namespace ANDES.Player
                 Debug.LogError($"[{nameof(ClimberMotor)}] Falta asignar MovementTuning o ClimbTuning en el prefab.", this);
             else
             {
-                body.slopeLimit = tuning.walkableSlopeLimit; // el número vive en el ScriptableObject, no en el prefab
+                body.slopeLimit = tuning.ControllerSlopeLimit;
                 breath.Rates = climbTuning.BreathRates;
                 breath.Refill();
             }
@@ -261,7 +267,8 @@ namespace ANDES.Player
             bracing = State == ClimberState.Climb && baseShake == SurfaceShake.Shaking;
 
             // Sujeto a una superficie, saltar es soltarse o saltar por ella: no se guarda para el salto desde el suelo.
-            if (input.JumpPressedThisFrame && !ClimberTransitions.IsAttached(State)) jumpPressedAt = now;
+            if (input.JumpPressedThisFrame && !ClimberTransitions.IsAttached(State) && now >= jumpReadyAt)
+                jumpPressedAt = now;
             grip.Tick(input.GripMode, input.GrabHeld, input.GrabPressedThisFrame);
             if (!grip.Wanted) gripNeedsRelease = false;
             sprint.Tick(input.SprintMode, input.SprintHeld, input.SprintPressedThisFrame);
@@ -320,6 +327,7 @@ namespace ANDES.Player
             onWalkableGround = false;
             moveTwist = 0f;
             grip.Cancel();
+            recentGrip = default;
             sprint.Cancel();
             sprinting = false;
             airSprint = false;
@@ -331,7 +339,9 @@ namespace ANDES.Player
             baseVelocity = Vector3.zero;
             baseCarry = Vector3.zero;
             airCarry = Vector3.zero;
-            slideVelocity = Vector3.zero;
+            groundedAt = jumpPressedAt = jumpReadyAt = regrabAt = float.NegativeInfinity;
+            recoveringOnLanding = steepGround = gripNeedsRelease = jumpCuttable = false;
+            groundNormal = Vector3.up;
             groundSurface = null;
             baseShake = SurfaceShake.None;
             bracing = false;
@@ -347,7 +357,7 @@ namespace ANDES.Player
         {
             bool climbing = State == ClimberState.Climb;
             bool attached = ClimberTransitions.IsAttached(State);
-            bool jumpBuffered = now - jumpPressedAt <= tuning.jumpBufferTime;
+            bool jumpBuffered = now >= jumpReadyAt && now - jumpPressedAt <= tuning.jumpBufferTime;
             bool groundedRecently = now - groundedAt <= tuning.coyoteTime;
             bool launched = climbing && chargeReleased && TryPrepareWallJump();
 
@@ -397,7 +407,7 @@ namespace ANDES.Player
             bool wasCharging = charge.Charging;
 
             WallJumpRates rates = climbTuning.WallJumpRates;
-            bool canStart = aiming && breath.CanPay(rates.CostFor(0f, breath.Rates.Max));
+            bool canStart = aiming && Time.time >= jumpReadyAt && breath.CanPay(rates.CostFor(0f, breath.Rates.Max));
             chargeReleased = charge.Tick(input.JumpChargeMode, input.JumpHeld, pressed, canStart, dt);
             if (aiming && (charge.Charging || chargeReleased)) aim = move;
 
@@ -428,23 +438,49 @@ namespace ANDES.Player
             return jumpBack || jumpDistance > 0f;
         }
 
-        // Busca un Climbable si el jugador quiere agarrarse y puede (también: no está agotado). Primero delante del
-        // pecho (una pared); si no, bajo los pies (un suelo escalable, con cualquier ángulo desde B8, issue #49).
+        // Guarda el contacto incluso antes de pulsar. El recuerdo se mueve con la parte del coloso, caduca
+        // y nunca se renueva a sí mismo. La intención de agarre sigue siendo obligatoria.
         bool TryFindGrip(float now)
         {
-            if (!grip.Wanted || gripNeedsRelease || now < regrabAt || !breath.CanExert) return false;
-
             ClimbTuning t = climbTuning;
+            if (gripNeedsRelease || now < regrabAt || !breath.CanExert || (!grip.Wanted && t.grabGraceTime <= 0f))
+            {
+                recentGrip = default;
+                return false;
+            }
             Vector3 chest = transform.position + transform.up * t.gripHeight;
-            if (ClimbProbe.TryFindGrip(chest, transform.forward, t.grabProbeRadius, t.grabReach, t.surfaceLayers,
-                                       transform, out gripCandidate)) return true;
-            // Colgado bajo un techo (un ancla clavada en él): las manos llegan por encima de la cabeza.
-            if (State == ClimberState.Hang &&
-                ClimbProbe.TryFindGrip(chest, Vector3.up, t.grabProbeRadius,
-                                       Mathf.Max(0f, body.height - t.gripHeight) + t.grabReach, t.surfaceLayers,
-                                       transform, out gripCandidate)) return true;
-            return ClimbProbe.TryFindGripBelow(chest, t.gripHeight + t.grabProbeRadius, t.surfaceLayers, transform,
-                                               out gripCandidate);
+            // Sin pulsar basta confirmar el contacto visible anterior dentro de su alcance normal.
+            float reach = t.grabReach + t.grabAssist;
+            if (!grip.Wanted && recentReach <= reach &&
+                ClimbProbe.TryRecoverGrip(chest, recentGrip, recentCollider, reach, t.surfaceLayers, transform, out _))
+            {
+                gripSeenAt = now;
+                return false;
+            }
+            bool found = ClimbProbe.TryFindGripAround(chest, transform.forward, t.grabProbeRadius, reach,
+                                                      t.surfaceLayers, transform, out gripCandidate);
+            if (!found && State == ClimberState.Hang)
+            {
+                reach += Mathf.Max(0f, body.height - t.gripHeight);
+                found = ClimbProbe.TryFindGrip(chest, Vector3.up, t.grabProbeRadius, reach, t.surfaceLayers,
+                                               transform, out gripCandidate);
+            }
+            if (!found)
+            {
+                reach = t.gripHeight + t.grabProbeRadius;
+                found = ClimbProbe.TryFindGripBelow(chest, reach, t.surfaceLayers, transform, out gripCandidate);
+            }
+            if (found)
+            {
+                recentGrip = BasePoint.On(gripCandidate.Surface, gripCandidate.Point);
+                recentCollider = gripCandidate.Collider;
+                recentReach = reach;
+                gripSeenAt = now;
+                return grip.Wanted;
+            }
+            return grip.Wanted && now - gripSeenAt <= t.grabGraceTime &&
+                   ClimbProbe.TryRecoverGrip(chest, recentGrip, recentCollider, recentReach + t.grabAssist,
+                                             t.surfaceLayers, transform, out gripCandidate);
         }
 
         // Al soltar el agarre o agotarse: se pone de pie si bajo el pecho, a no más del largo del cuerpo, hay algo
@@ -474,7 +510,6 @@ namespace ANDES.Player
             ClimberState previous = State;
             airLaunchSpeed = 0f; // el impulso del salto hacia atrás solo dura su caída
             airCarry = Vector3.zero; // la velocidad heredada de una base, igual
-            slideVelocity = Vector3.zero;
             bool wasAttached = ClimberTransitions.IsAttached(previous);
             bool attached = ClimberTransitions.IsAttached(next);
 
@@ -494,7 +529,7 @@ namespace ANDES.Player
                         velocity = Vector3.zero;
                         if (climbExit == ClimbExit.Ground) gripNeedsRelease = true; // no volver a agarrarse en el acto
                     }
-                    groundedAt = now;
+                    if (onWalkableGround) groundedAt = now;
                     break;
 
                 case ClimberState.Fall:
@@ -514,7 +549,11 @@ namespace ANDES.Player
                         // encuentre algo; al soltarse espera regrabDelay para no engancharse en el acto.
                         bool released = previous == ClimberState.Climb;
                         velocity = released && jumped ? wallNormal * climbTuning.releasePushSpeed : Vector3.zero;
-                        if (released && jumpedBack) velocity = LaunchBack(wallNormal);
+                        if (released && jumpedBack)
+                        {
+                            velocity = LaunchBack(wallNormal);
+                            recoveringOnLanding = true;
+                        }
                         jumpPressedAt = float.NegativeInfinity;
                         if (released) regrabAt = now + climbTuning.regrabDelay;
                         airSprint = false;
@@ -538,6 +577,11 @@ namespace ANDES.Player
                     break;
 
                 case ClimberState.Climb:
+                    recentGrip = default;
+                    if (previous == ClimberState.WallJump || recoveringOnLanding)
+                        jumpReadyAt = now + tuning.jumpRecovery;
+                    recoveringOnLanding = steepGround = onWalkableGround = false;
+                    groundedAt = float.NegativeInfinity;
                     // Tras un salto en la pared ya está agarrado: el vuelo dejó el agarre puesto al terminar.
                     if (previous != ClimberState.WallJump)
                     {
@@ -566,6 +610,7 @@ namespace ANDES.Player
 
         void Jump()
         {
+            recoveringOnLanding = true;
             velocity.y = Mathf.Sqrt(2f * tuning.gravity * tuning.jumpHeight);
             jumpPressedAt = float.NegativeInfinity;
             groundedAt = float.NegativeInfinity;
@@ -589,30 +634,50 @@ namespace ANDES.Player
         // Caminar (o correr, con su velocidad), y Descansar con wish = cero: frena hasta pararse y se pega al suelo.
         void TickGround(Vector3 wish, float speed, float dt, float now)
         {
-            Vector3 horizontal = Accelerate(wish, speed, tuning.groundAcceleration, dt);
-            velocity = new Vector3(horizontal.x, -tuning.groundSnapSpeed, horizontal.z);
+            Vector3 normal = onWalkableGround ? groundNormal : Vector3.up;
+            Vector3 target = BaseMotion.GroundVelocity(wish, normal, speed, body.slopeLimit, tuning.uphillSpeedFraction);
+            target.y = 0f;
+            Vector3 horizontal = Accelerate(target, tuning.groundAcceleration, dt);
+            // El controlador sube por colisión. Al bajar, seguir el plano evita perder contacto al correr.
+            float descent = Mathf.Min(0f, -Vector3.Dot(horizontal, normal) / normal.y);
+            velocity = horizontal + Vector3.up * (descent - tuning.groundSnapSpeed);
             Face(wish, dt);
 
-            // Más empinado que lo pisable: resbala cuesta abajo hasta agarrarse o caer (S2-3, versión con umbral).
-            slideVelocity = body.isGrounded && steepGround && !onWalkableGround
-                ? BaseMotion.Slide(slideVelocity, steepNormal, tuning.gravity, dt, tuning.maxFallSpeed)
-                : Vector3.zero;
-
             // Lo que pisa se movió: va con ello en el mismo Move, para que el contacto con el suelo no se pierda.
-            MoveBody(dt, slideVelocity * dt + baseCarry);
+            MoveBody(dt, baseCarry);
             baseCarry = Vector3.zero;
-            if (body.isGrounded) groundedAt = now;
+            UpdateSupport(now);
         }
 
         void TickFall(float dt, float now)
         {
             Vector3 wish = WishDirection(input.Move);
+            if (steepGround && !onWalkableGround && velocity.y <= 0f)
+            {
+                // La entrada lateral permite dirigir la caída, nunca frenar cuesta arriba ni correr por la pared.
+                Vector3 side = Vector3.Cross(Vector3.up, steepNormal).normalized;
+                float slope = Vector3.Angle(steepNormal, Vector3.up);
+                float cap = Mathf.Lerp(tuning.slideSpeedLimit, tuning.maxFallSpeed,
+                                       Mathf.InverseLerp(body.slopeLimit, 90f, slope));
+                cap = Mathf.Min(cap, tuning.maxFallSpeed);
+                Vector3 slide = BaseMotion.Slide(velocity + airCarry, steepNormal, tuning.gravity, dt,
+                                                 cap, tuning.slideStartSpeed);
+                airCarry = Vector3.zero;
+                float lateral = Vector3.Dot(slide, side);
+                float desired = Vector3.Dot(wish, side) * tuning.walkSpeed;
+                float change = Mathf.MoveTowards(lateral, desired, tuning.airAcceleration * dt) - lateral;
+                velocity = Vector3.ClampMagnitude(slide + side * change, cap);
+                Face(velocity - Vector3.up * velocity.y, dt);
+                MoveBody(dt, Vector3.down * (tuning.groundSnapSpeed * dt));
+                UpdateSupport(now);
+                return;
+            }
             float speed = airSprint ? tuning.sprintSpeed : tuning.walkSpeed;
             // Tras un salto hacia atrás conserva el impulso: sin entrada no frena, y dirigiendo no se le recorta.
             bool coasting = airLaunchSpeed > 0f && wish.sqrMagnitude < 1e-4f;
             Vector3 horizontal = coasting
                 ? new Vector3(velocity.x, 0f, velocity.z)
-                : Accelerate(wish, Mathf.Max(speed, airLaunchSpeed), tuning.airAcceleration, dt);
+                : Accelerate(wish * Mathf.Max(speed, airLaunchSpeed), tuning.airAcceleration, dt);
             CutJumpOnRelease();
             float vertical = Mathf.Max(velocity.y - tuning.gravity * dt, -tuning.maxFallSpeed);
             velocity = new Vector3(horizontal.x, vertical, horizontal.z);
@@ -620,7 +685,19 @@ namespace ANDES.Player
 
             CollisionFlags hits = MoveBody(dt, airCarry * dt);
             if ((hits & CollisionFlags.Above) != 0 && velocity.y > 0f) velocity.y = 0f;
-            if (body.isGrounded && velocity.y <= 0f) groundedAt = now;
+            UpdateSupport(now);
+        }
+
+        void UpdateSupport(float now)
+        {
+            if (steepGround && !onWalkableGround) groundedAt = float.NegativeInfinity;
+            if (!body.isGrounded || !onWalkableGround || velocity.y > 0f) return;
+            groundedAt = now;
+            // Salir de un borde sin saltar conserva el búfer de aterrizaje. Un salto sí exige recuperarse.
+            if (!recoveringOnLanding) return;
+            recoveringOnLanding = false;
+            jumpReadyAt = now + tuning.jumpRecovery;
+            if (tuning.jumpRecovery > 0f) jumpPressedAt = float.NegativeInfinity;
         }
 
         // Salto variable (ADR-024): mientras el salto desde el suelo sube, soltar saltar recorta la subida que queda a la
@@ -656,6 +733,7 @@ namespace ANDES.Player
             IClimbSurface surface = hit.collider.GetComponentInParent<IClimbSurface>();
             if (ClimbProbe.IsWalkableSlope(hit.normal, body.slopeLimit))
             {
+                groundNormal = hit.normal;
                 onWalkableGround = true;
                 groundSurface = surface; // lo pisable manda sobre lo empinado
                 return;
@@ -731,10 +809,10 @@ namespace ANDES.Player
             if (jumpCuttable) jumpBaseRise = baseVelocity.y; // el salto variable recorta solo la subida propia
         }
 
-        Vector3 Accelerate(Vector3 wish, float speed, float acceleration, float dt)
+        Vector3 Accelerate(Vector3 target, float acceleration, float dt)
         {
             var current = new Vector3(velocity.x, 0f, velocity.z);
-            return Vector3.MoveTowards(current, wish * speed, acceleration * dt);
+            return Vector3.MoveTowards(current, target, acceleration * dt);
         }
 
         void Face(Vector3 wish, float dt)

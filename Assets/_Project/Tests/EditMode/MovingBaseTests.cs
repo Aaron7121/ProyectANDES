@@ -93,6 +93,31 @@ namespace ANDES.Tests
         }
 
         [Test]
+        public void Subir_FrenaProgresivamenteSinPenalizarAlCruzar([Values(4f, 7f)] float speed)
+        {
+            Vector3 Along(float slope, Vector3 wish) => BaseMotion.GroundVelocity(wish,
+                Quaternion.AngleAxis(slope, Vector3.forward) * Vector3.up, speed, 40f, 0.55f);
+            Vector3 gentle = Along(20f, Vector3.right);
+            Vector3 steep = Along(40f, Vector3.right);
+            Assert.Greater(gentle.y, 0f);
+            Assert.That(gentle.magnitude, Is.InRange(steep.magnitude, speed));
+            Assert.AreEqual(speed * 0.55f, steep.magnitude, Tolerance);
+            Assert.AreEqual(speed, Along(40f, Vector3.left).magnitude, Tolerance);
+            AssertNear(Vector3.forward * speed, Along(40f, Vector3.forward));
+            AssertNear(Vector3.zero, Along(40f, Vector3.zero));
+        }
+
+        [Test]
+        public void Deslizar_NoSeDetieneConImpulsoCuestaArriba()
+        {
+            Vector3 normal = Quaternion.AngleAxis(55f, Vector3.forward) * Vector3.up;
+            Vector3 slide = BaseMotion.Slide(Vector3.right * 7f, normal, 20f, 1f / 120f, 25f, 1.8f);
+            Assert.AreEqual(1.8f, slide.magnitude, Tolerance);
+            Assert.Less(slide.y, 0f);
+            Assert.AreEqual(0f, Vector3.Dot(normal, slide), Tolerance);
+        }
+
+        [Test]
         public void Resbalar_EnLlanoNoAcelera()
         {
             Assert.AreEqual(Vector3.zero, BaseMotion.Slide(Vector3.zero, Vector3.up, 20f, 0.1f, 30f));

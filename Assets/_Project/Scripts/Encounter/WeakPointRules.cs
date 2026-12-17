@@ -26,6 +26,15 @@ namespace ANDES.Encounter
             return WeakPointBlock.None;
         }
 
+        /// <summary>Primero los que se pueden activar, luego el más cercano de la misma prioridad.</summary>
+        public static bool PreferCandidate(WeakPointBlock candidate, float distanceSquared,
+                                           WeakPointBlock current, float bestSquared)
+        {
+            bool available = candidate == WeakPointBlock.None;
+            if (available != (current == WeakPointBlock.None)) return available;
+            return distanceSquared < bestSquared;
+        }
+
         /// <summary>Lo que ve el jugador, en texto (GDD 8: nada esencial solo por color o sonido).</summary>
         public static string Describe(WeakPointBlock block) => block switch
         {
@@ -34,7 +43,7 @@ namespace ANDES.Encounter
             WeakPointBlock.NotChaos => "solo en Caos",
             WeakPointBlock.Shake => "Sacudida: aférrate",
             WeakPointBlock.NotGripping => "agárrate a su parte",
-            WeakPointBlock.OtherPart => "agárrate a su parte",
+            WeakPointBlock.OtherPart => "estás agarrado a otra parte del coloso",
             WeakPointBlock.TooFar => "acércate más",
             WeakPointBlock.Taken => "otro lo está activando",
             WeakPointBlock.AlreadyActive => "ya está activo",

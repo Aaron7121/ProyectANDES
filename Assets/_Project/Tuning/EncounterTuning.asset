@@ -12,7 +12,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: e4c9c06c1ba2428bac7e944d87ce6a58, type: 3}
   m_Name: EncounterTuning
   m_EditorClassIdentifier: ANDES.Encounter::ANDES.Encounter.EncounterTuning
-  activationRadius: 1.5
+  activationRadius: 1.85
   chargeSeconds: 2
   activeSeconds: 3
   engageSeconds: 30

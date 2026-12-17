@@ -19,6 +19,8 @@ MonoBehaviour:
   restRecoveryPerSecond: 30
   exhaustionRecoveryFraction: 1
   grabReach: 0.8
+  grabAssist: 0.2
+  grabGraceTime: 0.12
   grabProbeRadius: 0.2
   gripHeight: 1.2
   surfaceOffset: 0.45
