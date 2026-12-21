@@ -75,8 +75,8 @@ namespace ANDES.Colossus
     /// <item><b>Calma:</b> tumbado en el inicio del circuito, con las pezuñas bajo las caderas, respirando.</item>
     /// <item><b>Despertar:</b> primero levanta el cuello (el aviso, al menos 1,5 s; GDD 5.1) sin mover el cuerpo, y después
     /// se pone de pie. Acaba en la espera de la primera pausa de la caminata, y desde ahí sigue la caminata.</item>
-    /// <item><b>Caos:</b> la caminata del B2, con la Sacudida del B4 (issue #70; ADR-020) como capa encima: la primera,
-    /// de 25 a 40 s después de empezar, y las siguientes cada tanto, según la semilla (<see cref="ShakeAt"/>).</item>
+    /// <item><b>Caos:</b> caminata y Sacudidas (issue #70, ADR-020) programadas
+    /// según la semilla mientras haya escaladores encima (<see cref="ShakeAt"/>).</item>
     /// <item><b>Resolución:</b> frena como al llegar a una pausa, apoya las patas y baja la cabeza como en la pausa, y se
     /// tumba donde está. Se queda quieto (placeholder del GDD 5.1).</item>
     /// </list>
@@ -135,6 +135,22 @@ namespace ANDES.Colossus
             if (!Shake.Enabled || PhaseAt(s, time) != ColossusPhase.Chaos) return ColossusShake.None;
             double cutoff = s.Phase == ColossusPhase.Chaos ? double.PositiveInfinity : s.StartTime;
             return ColossusShake.Find(Shake, s.Seed, s.ShakeTime, cutoff, time);
+        }
+
+        // Solo el anfitrión cambia el ancla. Al volver a subir se espera un intervalo completo.
+        // Si ya hubo un impulso, terminar ese movimiento evita cortar la recuperación al expulsar al último.
+        public void UpdateRiders(ref ColossusState s, double now, bool occupied, ColossusShakeStage previous)
+        {
+            if (!Shake.Enabled || s.Phase != ColossusPhase.Chaos) return;
+            if (occupied)
+            {
+                if (double.IsPositiveInfinity(s.ShakeTime))
+                    s.ShakeTime = Math.Max(now, s.StartTime) + ColossusShake.Interval(Shake, s.Seed, 0);
+                return;
+            }
+            if (previous is ColossusShakeStage.Shake or ColossusShakeStage.Recovery &&
+                ShakeAt(s, now).Stage is ColossusShakeStage.Shake or ColossusShakeStage.Recovery) return;
+            s.ShakeTime = double.PositiveInfinity;
         }
 
         // ---- Reglas del anfitrión ----
@@ -211,7 +227,7 @@ namespace ANDES.Colossus
         public bool TryRestart(in ColossusState s, double now, uint seed, out ColossusState next)
         {
             next = s;
-            if (!Handles(s.Phase)) return false;
+            if (!Handles(s.Phase) || s.Phase == ColossusPhase.Walk) return false;
             next = new ColossusState
             {
                 Phase = ColossusPhase.Calm, StartTime = now, Seed = seed, FromPhase = ColossusPhase.Calm,

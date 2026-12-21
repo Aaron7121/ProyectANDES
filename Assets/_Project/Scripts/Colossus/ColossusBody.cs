@@ -30,7 +30,7 @@ namespace ANDES.Colossus
     /// </summary>
     [DefaultExecutionOrder(-1000)]
     [DisallowMultipleComponent]
-    public class ColossusBody : NetworkBehaviour, IMovingBase
+    public partial class ColossusBody : NetworkBehaviour, IMovingBase
     {
         [SerializeField, Tooltip("Ajustes de la pose, la caminata y los topes. Mismo asset en todas las máquinas; se lee " +
                                  "al arrancar, así que para probar otros valores hay que salir del Play y volver a entrar.")]
@@ -127,6 +127,7 @@ namespace ANDES.Colossus
         public bool ResolutionPending { get; private set; }
 
         public ColossusTuning Tuning => tuning;
+        public CombatSettings Combat => tuning != null ? tuning.combat : null;
 
         public Transform Root => transform;
 
@@ -198,6 +199,13 @@ namespace ANDES.Colossus
                 MeasureReach(Transition(draft, ColossusTransition.Telegraph)),
                 MeasureReach(Transition(draft, ColossusTransition.Rise)),
                 MeasureReach(Transition(draft, ColossusTransition.Lie)));
+            // El FBX reemplaza la pose procedural. La máquina y el mezclador comparten el mismo reloj.
+            if (tuning.awakenPlaybackSpeed > 1f && TryGetComponent(out ColossusClips clips) && clips.enabled)
+            {
+                lie.TelegraphSeconds = Mathf.Max(CombatSettings.MinWarning,
+                    lie.TelegraphSeconds / tuning.awakenPlaybackSpeed);
+                lie.RiseSeconds /= tuning.awakenPlaybackSpeed;
+            }
 
             // Sacudida (B4): cuánto recorre cada esquina al agacharse, medido en el prefab, y amplitudes recortadas hasta
             // caber en sus topes con la caminata debajo.
@@ -213,6 +221,7 @@ namespace ANDES.Colossus
 
         public override void OnNetworkSpawn()
         {
+            StartHunt();
             if (!IsServer) return;
             ColossusPhase phase = tuning != null ? tuning.startPhase : ColossusPhase.Rest;
             double now = ServerClock.Now();
@@ -221,7 +230,7 @@ namespace ANDES.Colossus
             state.Value = new ColossusState
             {
                 Phase = phase, StartTime = now, Seed = (uint)Random.Range(int.MinValue, int.MaxValue),
-                FromPhase = phase, FromStartTime = now,
+                FromPhase = phase, FromStartTime = now, ShakeTime = double.PositiveInfinity,
             };
         }
 
@@ -231,7 +240,11 @@ namespace ANDES.Colossus
             if (IsServer) StepHost(SampleTime);
             ApplyPose(State, SampleTime);
             if (syncPhysics) Physics.SyncTransforms();
-            if (IsSpawned) PublishChanges(SampleTime);
+            if (IsSpawned)
+            {
+                PublishChanges(SampleTime);
+                UpdateImpacts();
+            }
         }
 
         // Eventos del coloso (ADR-025): cada máquina avisa, por el EventBus, de los cambios de fase y de etapa de la
@@ -300,6 +313,7 @@ namespace ANDES.Colossus
             uint seed = (uint)Random.Range(int.MinValue, int.MaxValue);
             if (!states.TryRestart(state.Value, ServerClock.Now(), seed, out ColossusState next)) return false;
             ResolutionPending = false;
+            ResetHunt();
             state.Value = next;
             return true;
         }
@@ -311,7 +325,9 @@ namespace ANDES.Colossus
         /// </summary>
         public bool RequestShake()
         {
-            if (!IsServer || States == null) return false;
+            if (!IsServer || States == null || !ClimberRegistry.HasRider(transform)) return false;
+            if (hunting && (LastPlan.Action == HuntAction.Attack && LastPlan.End > SampleTime ||
+                Earlier.Action == HuntAction.Attack && Earlier.End > SampleTime)) return false;
             if (!states.TryShake(state.Value, ServerClock.Now(), out ColossusState next)) return false;
             state.Value = next;
             return true;
@@ -321,7 +337,11 @@ namespace ANDES.Colossus
         void StepHost(double now)
         {
             if (states == null) return;
-            if (states.TryAdvance(state.Value, now, out ColossusState next)) state.Value = next;
+            ColossusState current = state.Value;
+            if (states.TryAdvance(current, now, out ColossusState next)) current = next;
+            if (current.Phase == ColossusPhase.Chaos && states.Shake.Enabled)
+                states.UpdateRiders(ref current, now, ClimberRegistry.HasRider(transform), shakeNow.Stage);
+            if (!current.Equals(state.Value)) state.Value = current;
             if (ResolutionPending && states.TryResolve(state.Value, now, out next))
             {
                 state.Value = next;
@@ -381,6 +401,16 @@ namespace ANDES.Colossus
             if (states != null && ColossusStates.Handles(phase))
             {
                 states.Evaluate(s, time, result, out bodyPosition, out bodyYaw, out bodyRoll);
+                if (hunting && (phase == ColossusPhase.Chaos ||
+                    phase == ColossusPhase.Resolution && s.FromPhase == ColossusPhase.Chaos))
+                {
+                    double at = phase == ColossusPhase.Resolution ? s.StartTime : time;
+                    HuntSegment leg = PlanAt(at);
+                    Vector3 origin = leg.Position(at);
+                    bodyPosition.x = origin.x;
+                    bodyPosition.z = origin.z;
+                    bodyYaw = leg.Yaw(at);
+                }
                 return;
             }
             double elapsed = time - s.StartTime;
@@ -592,6 +622,18 @@ namespace ANDES.Colossus
                         (i & 4) == 0 ? -half.z : half.z);
                     result[i] = box.transform.TransformPoint(box.center + local);
                 }
+                return;
+            }
+            // La física de una escena de previsualización puede conservar bounds del frame anterior.
+            // Las mallas del gólem ya tienen sus límites en el espacio local del hueso.
+            if (c is MeshCollider mesh && mesh.sharedMesh != null)
+            {
+                Bounds local = mesh.sharedMesh.bounds;
+                for (int i = 0; i < 8; i++)
+                    result[i] = mesh.transform.TransformPoint(new Vector3(
+                        (i & 1) == 0 ? local.min.x : local.max.x,
+                        (i & 2) == 0 ? local.min.y : local.max.y,
+                        (i & 4) == 0 ? local.min.z : local.max.z));
                 return;
             }
             Bounds b = c.bounds;

@@ -21,7 +21,7 @@ namespace ANDES.Tests
     /// los 3 cargan a la vez, el coloso pierde y pasa a Resolución. La lógica fina (bordes de la ventana, enganche y
     /// cortes) la cubren las pruebas EditMode de <c>SyncWindowTests</c>.
     /// </summary>
-    public class VictoryTests
+    public partial class VictoryTests
     {
         const string PrefabPath = "Assets/_Project/Prefabs/Colossus/Colossus.prefab";
         const float TimeoutSeconds = 30f;
@@ -64,20 +64,24 @@ namespace ANDES.Tests
             }
         }
 
-        [UnityTest]
-        public IEnumerator Victory_AllPointsActiveAtOncePutsTheColossusIntoResolution()
-        {
 #if UNITY_EDITOR
+        void SpawnHost(GameObject player = null, bool shake = false)
+        {
             var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(PrefabPath);
             Assert.IsNotNull(prefab, PrefabPath);
 
-            // Anfitrión sin jugador, en un puerto que no choque con una sesión abierta.
+            // Anfitrión local, en un puerto que no choque con una sesión abierta.
             managerObject = new GameObject("NetworkManager (prueba)");
             var transport = managerObject.AddComponent<UnityTransport>();
             transport.SetConnectionData("127.0.0.1", (ushort)Random.Range(20000, 40000));
             manager = managerObject.AddComponent<NetworkManager>();
             manager.NetworkConfig = new NetworkConfig { NetworkTransport = transport };
             manager.AddNetworkPrefab(prefab);
+            if (player != null)
+            {
+                manager.AddNetworkPrefab(player);
+                manager.NetworkConfig.PlayerPrefab = player;
+            }
             Assert.IsTrue(manager.StartHost(), "StartHost");
 
             // El coloso del prefab con copias de sus ajustes: empieza en Caos, sin Sacudidas que corten las cargas y con
@@ -91,7 +95,7 @@ namespace ANDES.Tests
 
             colossusTuning = Object.Instantiate(body.Tuning);
             colossusTuning.startPhase = ColossusPhase.Chaos;
-            colossusTuning.shakeEnabled = false;
+            colossusTuning.shakeEnabled = shake;
             encounterTuning = Object.Instantiate(weakPoints.Tuning);
             encounterTuning.chargeSeconds = 0.2f;
             SetField(body, "tuning", colossusTuning);
@@ -101,6 +105,16 @@ namespace ANDES.Tests
             colossusObject.transform.SetParent(null);
             Object.Destroy(holder);
             colossusObject.GetComponent<NetworkObject>().Spawn();
+        }
+#endif
+
+        [UnityTest]
+        public IEnumerator Victory_AllPointsActiveAtOncePutsTheColossusIntoResolution()
+        {
+#if UNITY_EDITOR
+            SpawnHost();
+            var body = colossusObject.GetComponent<ColossusBody>();
+            var weakPoints = colossusObject.GetComponent<WeakPoints>();
             yield return null;
             Assert.AreEqual(ColossusPhase.Chaos, body.State.Phase);
 

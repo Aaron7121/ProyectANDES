@@ -75,6 +75,26 @@ namespace ANDES.Tests
         }
 
         [Test]
+        public void Horario_SinPasajerosCancelaAvisoYAlSubirReiniciaIntervalo()
+        {
+            var st = States();
+            var c = ChaosWithSeed(st, 17);
+            st.UpdateRiders(ref c, c.StartTime, false, ColossusShakeStage.None);
+            Assert.IsTrue(double.IsPositiveInfinity(st.ShakeAt(c, c.StartTime + 200).Next));
+            double board = c.StartTime + 230;
+            st.UpdateRiders(ref c, board, true, ColossusShakeStage.None);
+            double warning = c.ShakeTime;
+            Assert.GreaterOrEqual(warning, board + st.Shake.IntervalMin);
+            st.UpdateRiders(ref c, board + 1, true, ColossusShakeStage.None);
+            Assert.AreEqual(warning, c.ShakeTime);
+            Assert.AreEqual(ColossusShakeStage.Telegraph, st.ShakeAt(c, warning + 1).Stage);
+            st.UpdateRiders(ref c, warning + 1, false, ColossusShakeStage.Telegraph);
+            Assert.AreEqual(ColossusShakeStage.None, st.ShakeAt(c, warning + 4).Stage);
+            st.UpdateRiders(ref c, warning + 2, true, ColossusShakeStage.None);
+            Assert.GreaterOrEqual(c.ShakeTime, warning + 2 + st.Shake.IntervalMin);
+        }
+
+        [Test]
         public void Horario_LaPrimeraLlegaDe25A40sDespuesDeEmpezarCaos()
         {
             ColossusStates st = States();
@@ -357,7 +377,9 @@ namespace ANDES.Tests
                 Assert.LessOrEqual(p.Sway, t.shakeSway + 1e-3f);
                 Assert.LessOrEqual(p.Tremble, t.shakeTremble + 1e-6f);
                 // Lo que pidió Joel (unos 1,5 m, ±35 cm y unos centímetros) recortado por el límite: tiene que verse.
-                Assert.GreaterOrEqual(p.Crouch, 1f, "se agacha al menos un metro");
+                // El descenso del FBX se mide en GolemContactTests a la escala de juego.
+                if (!body.TryGetComponent<ColossusClips>(out _))
+                    Assert.GreaterOrEqual(p.Crouch, 1f, "se agacha al menos un metro");
                 Assert.GreaterOrEqual(p.Sway, 0.25f, "se balancea al menos 25 cm");
                 Assert.GreaterOrEqual(p.Tremble, 0.01f, "tiembla al menos un centímetro");
                 Assert.Greater(p.RollReach, 5f, "el eje queda lejos de lo alto del coloso");

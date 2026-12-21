@@ -41,10 +41,10 @@ namespace ANDES.Encounter
         /// <summary>Vista (alternativa del GDD 13): dentro del radio y del ángulo de visión de la cabeza.</summary>
         public int Seen;
 
-        /// <summary>Tacto: agarrados a cualquier parte del coloso, lo sienten encima.</summary>
+        /// <summary>Tacto de jugadores agarrados o de pie sobre el coloso.</summary>
         public int OnBody;
 
-        /// <summary>Tacto fino: agarrados a menos del radio de alerta de un punto débil.</summary>
+        /// <summary>Jugadores sobre el coloso dentro del radio de alerta de un punto débil.</summary>
         public int NearWeakPoint;
 
         /// <summary>Distancia del escalador más cercano a la cabeza (infinito sin escaladores).</summary>

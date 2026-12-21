@@ -37,5 +37,12 @@ namespace ANDES.Player
                  "Apagado, cualquier pulsación da el salto completo, así que nunca hay que mantener el botón " +
                  "(accesibilidad motora, GDD 8). Se puede cambiar en juego.")]
         public bool variableJump = true;
+
+        [Header("Accesibilidad")]
+        [Tooltip("Intensidad del temblor de cámara en los impactos. Cero lo desactiva.")]
+        [Range(0f, 1f)] public float cameraShake = 1f;
+
+        [Tooltip("Intensidad de la vibración del mando asignado. Cero la desactiva.")]
+        [Range(0f, 1f)] public float gamepadRumble = 1f;
     }
 }

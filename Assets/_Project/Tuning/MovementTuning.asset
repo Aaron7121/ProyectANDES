@@ -21,6 +21,7 @@ MonoBehaviour:
   uphillSpeedFraction: 0.55
   slideStartSpeed: 1.38
   slideSpeedLimit: 7
+  impactPushSeconds: 0.42
   jumpHeight: 1.4
   minJumpHeight: 0.5
   gravity: 16.5
@@ -31,10 +32,31 @@ MonoBehaviour:
   jumpBufferTime: 0.12
   jumpRecovery: 0.22
   cameraDistance: 3.08
+  cameraClimbExtraDistance: 2.8
+  cameraClimbSmoothTime: 0.42
   cameraTargetHeight: 1.5
-  cameraPositionDamping: {x: 0.1, y: 0.3, z: 0.1}
+  cameraPositionDamping: {x: 0.3, y: 0.48, z: 0}
   fieldOfView: 69.7
   pitchRange: {x: -20, y: 70}
   mouseSensitivity: 0.12
   stickSensitivity: 180
   invertY: 0
+  automaticFraming: 1
+  cameraLead: 1.1
+  cameraLookHold: 0.55
+  cameraHalfLife: 0.2
+  cameraLookSmoothing: 0.04
+  cameraPitch: {x: 17.5, y: 5}
+  cameraReturnSpeed: 90
+  cameraObstacles:
+    serializedVersion: 2
+    m_Bits: 4294967291
+  cameraOcclusionDelay: 0.18
+  cameraRadius: 0.2
+  cameraPullIn: 0.12
+  cameraRecovery: 0.45
+  impactRange: 55
+  gripFeedback: 0.45
+  impactCameraMeters: 0.16
+  impactSeconds: 0.38
+  impactMotors: {x: 0.9, y: 0.35}

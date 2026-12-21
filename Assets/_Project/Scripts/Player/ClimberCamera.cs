@@ -1,7 +1,9 @@
+using ANDES.Core;
 using Unity.Cinemachine;
 using Unity.Cinemachine.TargetTracking;
 using Unity.Netcode;
 using UnityEngine;
+using UnityEngine.InputSystem;
 
 namespace ANDES.Player
 {
@@ -10,6 +12,7 @@ namespace ANDES.Player
     /// al aparecer instancia en local (sin red) el rig de cámara y lo apunta a su propio personaje. Las copias de los
     /// demás jugadores no crean cámara. El giro sale de la acción Look con la sensibilidad de MovementTuning.
     /// </summary>
+    [DefaultExecutionOrder(100)] // Después del Update del motor y antes del LateUpdate del Brain.
     [RequireComponent(typeof(ClimberInput))]
     public class ClimberCamera : NetworkBehaviour
     {
@@ -25,6 +28,14 @@ namespace ANDES.Player
         ClimberInput input;
         CinemachineCamera rig;
         CinemachineOrbitalFollow orbit;
+        CinemachineRotationComposer composer;
+        CameraFraming framing;
+        byte teleportCount;
+        ClimberMotor motor;
+        CinemachineImpulseListener listener;
+        CinemachineImpulseDefinition impulse;
+        Gamepad vibrating;
+        float vibrationStart, vibrationStrength;
 
         void Awake() => input = GetComponent<ClimberInput>();
 
@@ -59,9 +70,11 @@ namespace ANDES.Player
             if (rig.TryGetComponent(out CinemachineInputAxisController axisController))
                 axisController.enabled = false;
 
-            if (!rig.TryGetComponent(out orbit))
+            if (!rig.TryGetComponent(out orbit) || !rig.TryGetComponent(out composer))
             {
-                Debug.LogError($"[{nameof(ClimberCamera)}] El rig no tiene CinemachineOrbitalFollow.", rig);
+                Debug.LogError($"[{nameof(ClimberCamera)}] El rig necesita Orbital Follow y Rotation Composer.", rig);
+                Destroy(rig.gameObject);
+                orbit = null;
                 return;
             }
 
@@ -73,12 +86,49 @@ namespace ANDES.Player
             orbit.VerticalAxis.Value = orbit.VerticalAxis.ClampValue(orbit.VerticalAxis.Value);
             orbit.HorizontalAxis.Value = orbit.HorizontalAxis.ClampValue(transform.eulerAngles.y); // empieza detrás
 
+            motor = GetComponent<ClimberMotor>();
+            teleportCount = motor != null ? motor.TeleportCount : (byte)0;
+            framing = new CameraFraming(orbit.HorizontalAxis.Value, orbit.VerticalAxis.Value);
+            ConfigureObstacles();
+            // La distancia al jugador ya atenúa las dos salidas. No atenuar de nuevo por la posición de la cámara.
+            impulse = new CinemachineImpulseDefinition
+            {
+                ImpulseChannel = 1 << 1,
+                ImpulseType = CinemachineImpulseDefinition.ImpulseTypes.Uniform,
+                ImpulseShape = CinemachineImpulseDefinition.ImpulseShapes.Rumble,
+                ImpulseDuration = tuning.impactSeconds,
+            };
+            listener = rig.gameObject.AddComponent<CinemachineImpulseListener>();
+            listener.ChannelMask = impulse.ImpulseChannel;
+            listener.ApplyAfter = CinemachineCore.Stage.Noise;
+            listener.SignalCombinationMode = CinemachineImpulseListener.SignalCombinationModes.UseLargest;
+            listener.Gain = input.CameraShake;
+            EventBus.Subscribe<GroundImpact>(OnImpact);
+
             Cursor.lockState = CursorLockMode.Locked;
             Cursor.visible = false;
         }
 
+        void ConfigureObstacles()
+        {
+            if (!rig.TryGetComponent(out CinemachineDeoccluder obstacles))
+                obstacles = rig.gameObject.AddComponent<CinemachineDeoccluder>();
+            obstacles.CollideAgainst = tuning.cameraObstacles;
+            obstacles.IgnoreTag = "Player";
+            obstacles.MinimumDistanceFromTarget = tuning.cameraRadius;
+            obstacles.AvoidObstacles.Enabled = true;
+            // Proteger la línea de visión al personaje, aunque la mirada se adelante al correr.
+            obstacles.AvoidObstacles.UseFollowTarget.Enabled = true;
+            obstacles.AvoidObstacles.MinimumOcclusionTime = tuning.cameraOcclusionDelay;
+            obstacles.AvoidObstacles.CameraRadius = tuning.cameraRadius;
+            obstacles.AvoidObstacles.Damping = tuning.cameraRecovery;
+            obstacles.AvoidObstacles.DampingWhenOccluded = tuning.cameraPullIn;
+        }
+
         public override void OnNetworkDespawn()
         {
+            EventBus.Unsubscribe<GroundImpact>(OnImpact);
+            StopVibration();
             if (rig != null) Destroy(rig.gameObject);
             rig = null;
             orbit = null;
@@ -93,16 +143,84 @@ namespace ANDES.Player
         void Update()
         {
             if (orbit == null) return; // solo el dueño tiene rig
+            listener.Gain = input.CameraShake;
+            UpdateVibration();
 
-            Vector2 look = input.Look;
-            if (look == Vector2.zero) return;
+            if (motor != null && teleportCount != motor.TeleportCount)
+            {
+                teleportCount = motor.TeleportCount;
+                framing = new CameraFraming(transform.eulerAngles.y, tuning.cameraPitch.x);
+                rig.PreviousStateIsValid = false;
+            }
 
             // El ratón da píxeles por frame; el stick, una inclinación que se integra en el tiempo.
             float scale = input.LookIsPointer ? tuning.mouseSensitivity : tuning.stickSensitivity * Time.deltaTime;
             float pitchSign = tuning.invertY ? 1f : -1f;
 
-            orbit.HorizontalAxis.Value = orbit.HorizontalAxis.ClampValue(orbit.HorizontalAxis.Value + look.x * scale);
-            orbit.VerticalAxis.Value = orbit.VerticalAxis.ClampValue(orbit.VerticalAxis.Value + pitchSign * look.y * scale);
+            Vector2 look = input.Look * scale;
+            look.y *= pitchSign;
+            framing.Advance(tuning, motor != null ? motor.State : ClimberState.Rest,
+                motor != null ? motor.Velocity : Vector3.zero, transform.forward, look, Time.deltaTime);
+            orbit.HorizontalAxis.Value = orbit.HorizontalAxis.ClampValue(framing.Yaw);
+            orbit.VerticalAxis.Value = orbit.VerticalAxis.ClampValue(framing.Pitch);
+            orbit.Radius = tuning.cameraDistance + framing.ExtraDistance;
+
+            // Orbital Follow usa ejes de mundo y Rotation Composer los del objetivo. Desplazar ambos
+            // por igual permite mirar por delante sin cambiar el rumbo de los controles.
+            orbit.TargetOffset = framing.Lead;
+            composer.TargetOffset = cameraTarget.InverseTransformDirection(framing.Lead);
+        }
+
+        void OnImpact(GroundImpact hit)
+        {
+            if (hit.Stage != ImpactStage.Hit || !isActiveAndEnabled || listener == null) return;
+            float strength = tuning.ImpactIntensity(hit.Strength, Vector3.Distance(hit.Point, transform.position),
+                motor != null && ClimberTransitions.IsAttached(motor.State));
+            if (strength <= 0f) return;
+
+            if (input.CameraShake > 0f && tuning.impactCameraMeters > 0f)
+            {
+                impulse.ImpulseDuration = tuning.impactSeconds;
+                impulse.CreateEvent(hit.Point, Vector3.down * (strength * tuning.impactCameraMeters));
+            }
+
+            if (input.Gamepad == null || input.GamepadRumble <= 0f) return;
+            if (vibrating != input.Gamepad) StopVibration();
+            if (strength < RemainingVibration()) return;
+            vibrating = input.Gamepad;
+            vibrationStrength = strength;
+            vibrationStart = Time.unscaledTime;
+            UpdateVibration();
+        }
+
+        float RemainingVibration() => tuning.impactSeconds <= 0f ? 0f :
+            vibrationStrength * Mathf.Clamp01(1f - (Time.unscaledTime - vibrationStart) / tuning.impactSeconds);
+
+        void UpdateVibration()
+        {
+            if (vibrating == null) return;
+            float intensity = RemainingVibration() * input.GamepadRumble;
+            if (intensity <= 0f || !vibrating.added || vibrating != input.Gamepad)
+            {
+                StopVibration();
+                return;
+            }
+            Vector2 speeds = tuning.impactMotors * intensity;
+            vibrating.SetMotorSpeeds(Mathf.Clamp01(speeds.x), Mathf.Clamp01(speeds.y));
+        }
+
+        void OnDisable() => StopVibration();
+
+        void OnApplicationPause(bool paused)
+        {
+            if (paused) StopVibration();
+        }
+
+        void StopVibration()
+        {
+            if (vibrating != null && vibrating.added) vibrating.SetMotorSpeeds(0f, 0f);
+            vibrating = null;
+            vibrationStrength = 0f;
         }
     }
 }

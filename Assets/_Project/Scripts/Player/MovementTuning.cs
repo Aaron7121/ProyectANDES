@@ -43,6 +43,9 @@ namespace ANDES.Player
         [Tooltip("Tope en m/s justo por encima del límite pisable. Aumenta hacia la caída libre en vertical.")]
         [Min(0f)] public float slideSpeedLimit = 7f;
 
+        [Tooltip("Segundos hasta que el empuje horizontal de una pisada se frena por completo.")]
+        [Min(0f)] public float impactPushSeconds = 0.42f;
+
         [Header("Saltar y caer")]
         [Tooltip("Altura del salto, en metros.")]
         [Min(0f)] public float jumpHeight = 1.2f;
@@ -80,12 +83,18 @@ namespace ANDES.Player
         [Tooltip("Distancia de la cámara al personaje, en metros.")]
         [Min(0.5f)] public float cameraDistance = 5f;
 
+        [Tooltip("Metros adicionales de órbita mientras está agarrado, incluido el salto en pared.")]
+        [Min(0f)] public float cameraClimbExtraDistance = 2.8f;
+
+        [Tooltip("Tiempo de suavizado en segundos al abrir y cerrar el plano de escalada.")]
+        [Min(0f)] public float cameraClimbSmoothTime = 0.42f;
+
         [Tooltip("Altura del punto que sigue la cámara sobre los pies del personaje, en metros.")]
         [Min(0f)] public float cameraTargetHeight = 1.5f;
 
         [Tooltip("Retardo con que la cámara alcanza al personaje en cada eje (x lateral, y vertical, z profundidad), " +
                  "en segundos. 0 = rígida.")]
-        public Vector3 cameraPositionDamping = new(0.1f, 0.3f, 0.1f);
+        public Vector3 cameraPositionDamping = new(0.3f, 0.48f, 0f);
 
         [Tooltip("Campo de visión vertical, en grados (GDD 8: FOV ajustable).")]
         [Range(40f, 100f)] public float fieldOfView = 60f;
@@ -101,5 +110,66 @@ namespace ANDES.Player
 
         [Tooltip("Invierte el eje vertical de la cámara.")]
         public bool invertY;
+
+        [Header("Encuadre dinámico")]
+        [Tooltip("Anticipa la marcha y recupera el encuadre al soltar la vista. Desactivar deja la órbita manual.")]
+        public bool automaticFraming = true;
+
+        [Tooltip("Metros de anticipación a velocidad de carrera. Al caminar se reduce en proporción a la velocidad.")]
+        [Min(0f)] public float cameraLead = 1.1f;
+
+        [Tooltip("Segundos que se respeta la última dirección manual antes de reanudar el seguimiento.")]
+        [Min(0f)] public float cameraLookHold = 0.55f;
+
+        [Tooltip("Tiempo en segundos para reducir a la mitad el error de encuadre. Cero es inmediato.")]
+        [Min(0f)] public float cameraHalfLife = 0.2f;
+
+        [Tooltip("Segundos de suavizado del giro manual. Cero aplica el giro sin retardo.")]
+        [Min(0f)] public float cameraLookSmoothing = 0.04f;
+
+        [Tooltip("Inclinación automática en grados al caminar y al escalar, respectivamente.")]
+        public Vector2 cameraPitch = new(17.5f, 5f);
+
+        [Tooltip("Velocidad máxima de corrección de la órbita en grados por segundo.")]
+        [Min(0f)] public float cameraReturnSpeed = 90f;
+
+        [Header("Obstáculos de cámara")]
+        public LayerMask cameraObstacles = Physics.DefaultRaycastLayers;
+
+        [Tooltip("Segundos durante los que una oclusión breve puede cruzar el plano sin acercar la cámara.")]
+        [Min(0f)] public float cameraOcclusionDelay = 0.18f;
+
+        [Tooltip("Separación de la cámara respecto a obstáculos, en metros.")]
+        [Min(0f)] public float cameraRadius = 0.2f;
+
+        [Tooltip("Amortiguación en segundos al acercar la cámara si persiste un obstáculo.")]
+        [Min(0f)] public float cameraPullIn = 0.12f;
+
+        [Tooltip("Amortiguación en segundos al recuperar la distancia tras una obstrucción.")]
+        [Min(0f)] public float cameraRecovery = 0.45f;
+
+        [Header("Retumbo de los impactos")]
+        [Tooltip("Distancia en metros a la que dejan de temblar la cámara y el mando.")]
+        [Min(0f)] public float impactRange = 55f;
+
+        [Tooltip("Fracción de la vibración que se conserva al estar agarrado o en un salto de pared.")]
+        [Range(0f, 1f)] public float gripFeedback = 0.45f;
+
+        [Tooltip("Desplazamiento máximo de cámara en metros al recibir de lleno un golpe cargado.")]
+        [Min(0f)] public float impactCameraMeters = 0.16f;
+
+        [Tooltip("Duración en segundos del retumbo local de cámara y mando.")]
+        [Min(0f)] public float impactSeconds = 0.38f;
+
+        [Tooltip("Intensidades de los motores de baja y alta frecuencia para el golpe más fuerte.")]
+        public Vector2 impactMotors = new(0.9f, 0.35f);
+
+        /// <summary>Una sola atenuación, medida desde el jugador, para la cámara y el mando.</summary>
+        public float ImpactIntensity(float strength, float distance, bool gripping)
+        {
+            if (impactRange <= 0f || impactSeconds <= 0f) return 0f;
+            float near = 1f - Mathf.Clamp01(distance / impactRange);
+            return Mathf.Clamp01(strength) * near * near * (gripping ? Mathf.Clamp01(gripFeedback) : 1f);
+        }
     }
 }

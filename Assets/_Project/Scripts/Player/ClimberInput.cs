@@ -53,6 +53,9 @@ namespace ANDES.Player
         /// </summary>
         public bool VariableJump => preferences == null || preferences.variableJump;
 
+        public float CameraShake => preferences != null ? Mathf.Clamp01(preferences.cameraShake) : 1f;
+        public float GamepadRumble => preferences != null ? Mathf.Clamp01(preferences.gamepadRumble) : 1f;
+
         /// <summary>
         /// Modo de la carga del salto en la pared elegido en <see cref="ControlPreferences"/> (B9, issue #44). Se relee
         /// cada frame.

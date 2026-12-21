@@ -9,7 +9,7 @@ namespace ANDES.Player
     /// última pose que envió el dueño (base + pose local), que es lo más reciente que sabe esta máquina. Encounter
     /// la usa en el anfitrión para validar quién activa un punto débil.
     /// </summary>
-    public partial class ClimberSync : IClimberView
+    public partial class ClimberSync : IImpactTarget
     {
         ClimberInput input;
         ClimberLife life;
@@ -18,6 +18,40 @@ namespace ANDES.Player
 
         /// <summary>Centro del cuerpo (el del CharacterController) en mundo, tal como se ve en esta máquina.</summary>
         public Vector3 BodyCenter => transform.TransformPoint(body.center);
+
+        // Las ondas usan la misma muestra para la base, los pies y el salto. La interpolación visual de
+        // los compañeros aún puede mostrarlos dentro de una huella de la que ya salieron.
+        public bool OnGround
+        {
+            get
+            {
+                if (IsOwner) return motor.OnWalkableGround && motor.StandingSurface == null;
+                ClimbSnapshot latest = pose.Value;
+                return latest.IsSet && latest.Base.Equals(ClimbSnapshot.WorldBase) &&
+                       latest.State is ClimberState.Walk or ClimberState.Rest;
+            }
+        }
+
+        public Vector3 ImpactCenter
+        {
+            get
+            {
+                if (IsOwner) return BodyCenter;
+                ClimbSnapshot latest = pose.Value;
+                if (!latest.IsSet || !TryResolveFrame(latest.Base, out Transform frame, out _)) return BodyCenter;
+                ClimbSpace.ToWorld(frame, latest.Position, latest.Rotation, out Vector3 position, out Quaternion rotation);
+                return position + rotation * Vector3.Scale(transform.lossyScale, body.center);
+            }
+        }
+
+        public bool Riding(Transform root)
+        {
+            if (root == null) return false;
+            if (IsOwner) return BaseFrame != null && BaseFrame.IsChildOf(root);
+            ClimbSnapshot latest = pose.Value;
+            return latest.IsSet && TryResolveFrame(latest.Base, out Transform frame, out bool onWorld) &&
+                   !onWorld && frame.IsChildOf(root);
+        }
 
         /// <summary>
         /// Agarrado y escalando: superficie agarrada y centro del cuerpo en su espacio local. Las partes del coloso no

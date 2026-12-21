@@ -147,6 +147,7 @@ namespace ANDES.Encounter
 
         void Publish(in EncounterState next, string why)
         {
+            if (next.Phase == EncounterPhase.Defeat && body.Hunts) body.RequestResolution();
             state.Value = next;
             if (!logPhases) return;
             Debug.Log($"[{nameof(EncounterDirector)}] t={Now:0.00} · {next.Phase} ({why})" +

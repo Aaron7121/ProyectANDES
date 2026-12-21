@@ -317,15 +317,16 @@ namespace ANDES.Colossus
             if (grassObject != null) Destroy(grassObject);
         }
 
-        // Triángulos con algún vértice con flora, de todos los submeshes.
+        // Triángulos con algún vértice con flora, solo de la piedra (submesh 0): los demás materiales del modelo (los ojos
+        // emisivos y lo que venga) no llevan musgo ni pasto.
         static int[] FloraTriangles(Mesh mesh, float min)
         {
             var colors = new List<Color>();
             mesh.GetColors(colors);
-            if (colors.Count != mesh.vertexCount) return System.Array.Empty<int>();
+            if (colors.Count != mesh.vertexCount || mesh.subMeshCount == 0) return System.Array.Empty<int>();
             var result = new List<int>();
             var indices = new List<int>();
-            for (int s = 0; s < mesh.subMeshCount; s++)
+            for (int s = 0; s < 1; s++)
             {
                 mesh.GetTriangles(indices, s);
                 for (int t = 0; t + 2 < indices.Count; t += 3)

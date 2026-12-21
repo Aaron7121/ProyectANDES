@@ -15,6 +15,8 @@ namespace ANDES.Colossus
                  "en la pose del prefab.")]
         public ColossusPhase startPhase = ColossusPhase.Calm;
 
+        public CombatSettings combat = new();
+
         [Header("Tamaño")]
         [Tooltip("Escala del coloso respecto del prefab: 1 es el greybox de 10 m hasta la cadera. Multiplica las cajas y " +
                  "los huesos, los puntos débiles y los metros de este asset que miden el cuerpo o su recorrido (cadera " +
@@ -42,6 +44,9 @@ namespace ANDES.Colossus
         [Tooltip("Segundos mínimos del aviso del Despertar. El GDD (5.1) pide al menos 1,5 s antes de cualquier " +
                  "amenaza. Se alargan solo si hace falta para cumplir los topes.")]
         [Min(1.5f)] public float awakenTelegraphSeconds = 3f;
+
+        [Tooltip("Multiplicador del clip tras medir los tiempos de la pose procedural. Solo para el Despertar.")]
+        [Min(1f)] public float awakenPlaybackSpeed = 1f;
 
         [Tooltip("Segundos mínimos para ponerse de pie en el Despertar. Se alargan solo si hace falta para cumplir los " +
                  "topes.")]

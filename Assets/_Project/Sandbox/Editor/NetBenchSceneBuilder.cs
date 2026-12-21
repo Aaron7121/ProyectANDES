@@ -27,6 +27,8 @@ namespace ANDES.Sandbox
         const string BuildPath = "Builds/Banco/ANDES-Banco.exe"; // Builds/ está en .gitignore
         const string MovingScenePath = "Assets/_Project/Sandbox/Scenes/Sandbox_Moving.unity";
         const string MovingBuildPath = "Builds/BancoMovil/ANDES-BancoMovil.exe";
+        const string ColossusScenePath = "Assets/_Project/Sandbox/Scenes/Sandbox_Colossus.unity";
+        const string ColossusBuildPath = "Builds/Coloso/ANDES-Coloso.exe";
 
         // Valor inicial del preset; el que manda es el del asset. El simulador retrasa lo que el cliente envía y lo que
         // recibe (ApplyMode.AllPackets de UTP), así que 50 ms por paquete dan unos 100 ms de RTT.
@@ -110,6 +112,11 @@ namespace ANDES.Sandbox
         // informes en BenchRuns/, junto al .exe.
         [MenuItem("ANDES/Banco de red/Compilar build de plataforma móvil para 2 PCs (Windows)")]
         static void BuildMoving() => Build(MovingScenePath, MovingBuildPath);
+
+        // El encuentro con el coloso para el playtest con 2 PCs. Su escena lleva NetBenchBootstrap, así que la build
+        // arranca con el mismo menú de red local y Relay.
+        [MenuItem("ANDES/Banco de red/Compilar build del coloso para 2 PCs (Windows)")]
+        static void BuildColossus() => Build(ColossusScenePath, ColossusBuildPath);
 
         static void Build(string scenePath, string buildPath)
         {

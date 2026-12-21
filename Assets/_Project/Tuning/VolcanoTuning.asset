@@ -16,7 +16,7 @@ MonoBehaviour:
   sunIntensity: 1.1
   sunEuler: {x: 38, y: -32, z: 0}
   bloomIntensity: 0.9
-  bloomThreshold: 0.85
+  bloomThreshold: 0.88
   bloomScatter: 0.65
   colorFilter: {r: 1, g: 0.94, b: 0.9, a: 1}
   postExposure: 0.15
@@ -28,7 +28,7 @@ MonoBehaviour:
   useAcesTonemapping: 1
   emberRate: 140
   ashRate: 320
-  vfxRadius: 22
+  vfxRadius: 63.5
   wind: {x: 1.6, y: 0, z: 0.6}
   emberColor: {r: 1, g: 0.58, b: 0.2, a: 1}
   ashColor: {r: 0.55, g: 0.52, b: 0.5, a: 1}

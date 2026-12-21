@@ -59,8 +59,8 @@ namespace ANDES.Colossus
 
         /// <summary>
         /// Sacudida (S3 · B4, issue #70; ADR-020): hora del servidor en que empieza el aviso de la primera Sacudida de la
-        /// serie. Las siguientes salen de la semilla (<see cref="ColossusShake.Interval"/>). La pone el anfitrión al pasar a
-        /// Caos y al lanzar una Sacudida con la tecla de depuración; la Resolución la conserva. Solo cuenta en Caos.
+        /// serie. Las siguientes salen de la semilla (<see cref="ColossusShake.Interval"/>). En Caos el anfitrión
+        /// usa infinito para suspender la serie sin escaladores y vuelve a fijar la hora cuando sube el primero.
         /// </summary>
         public double ShakeTime;
 

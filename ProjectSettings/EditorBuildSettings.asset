@@ -6,20 +6,20 @@ EditorBuildSettings:
   serializedVersion: 2
   m_Scenes:
   - enabled: 1
-    path: Assets/Scenes/Sandbox_Session.unity
-    guid: a6e24805257f0f743aa77a264d50652c
-  - enabled: 1
-    path: Assets/Scenes/SampleScene.unity
-    guid: 99c9720ab356a0642a771bea13969a05
-  - enabled: 1
-    path: Assets/_Project/Sandbox/Scenes/Sandbox_Bench.unity
-    guid: 82cb40e968f006e4ab6652374a28158b
-  - enabled: 1
-    path: Assets/_Project/Sandbox/Scenes/Sandbox_Moving.unity
-    guid: 4b0b94ef3d6392a4aa19c1ffe4c7fff3
-  - enabled: 1
     path: Assets/_Project/Sandbox/Scenes/Sandbox_Colossus.unity
     guid: ae88d94f08e6e57479056543ec10433b
+  - enabled: 0
+    path: Assets/Scenes/Sandbox_Session.unity
+    guid: a6e24805257f0f743aa77a264d50652c
+  - enabled: 0
+    path: Assets/Scenes/SampleScene.unity
+    guid: 99c9720ab356a0642a771bea13969a05
+  - enabled: 0
+    path: Assets/_Project/Sandbox/Scenes/Sandbox_Bench.unity
+    guid: 82cb40e968f006e4ab6652374a28158b
+  - enabled: 0
+    path: Assets/_Project/Sandbox/Scenes/Sandbox_Moving.unity
+    guid: 4b0b94ef3d6392a4aa19c1ffe4c7fff3
   m_configObjects:
     com.unity.dt.app-ui: {fileID: 11400000, guid: 1b1c20d82303e4b5781c3ef50ac1449f, type: 2}
     com.unity.input.settings.actions: {fileID: -944628639613478452, guid: 052faaac586de48259a63d0c4782560b, type: 3}
