@@ -38,6 +38,9 @@ namespace ANDES.Encounter
         readonly ColossusBody body;
         readonly WeakPoints weakPoints;
         readonly ColossusBrain brain = new ColossusBrain();
+        readonly HuntPerception hunt = new();
+        readonly HuntPlanner planner = new();
+        public HuntGoal Goal { get; private set; }
         readonly List<ClimberSample> climbers = new List<ClimberSample>();
         readonly List<Vector3> points = new List<Vector3>();
         bool listening;
@@ -90,6 +93,12 @@ namespace ANDES.Encounter
                 ColossusIntent.Shake => body.RequestShake(),
                 _ => false,
             };
+            if (phase == ColossusPhase.Chaos && body.Hunts)
+            {
+                Goal = hunt.Evaluate(body, weakPoints, now, weakPoints.Tuning.hunt);
+                if (!done && body.NeedsPlan)
+                    body.CommitPlan(planner.Plan(body, Goal, Perception.OnBody > 0, now));
+            }
             if (!done) return ColossusIntent.None;
             EventBus.Publish(new ColossusDecided { Intent = d.Intent, Reason = d.Reason, Time = now });
             return d.Intent;
@@ -100,8 +109,7 @@ namespace ANDES.Encounter
             climbers.Clear();
             foreach (IClimberView climber in ClimberRegistry.All)
             {
-                bool onColossus = climber.TryGetGrip(out Transform frame, out _) && frame != null &&
-                                  frame.IsChildOf(body.transform);
+                bool onColossus = ClimberRegistry.OnBody(climber, body.transform);
                 climbers.Add(new ClimberSample
                 {
                     Center = climber.BodyCenter, OnColossus = onColossus, Down = climber.IsIncapacitated,
@@ -124,10 +132,17 @@ namespace ANDES.Encounter
             if (e.To == ColossusShakeStage.Telegraph) brain.RememberShake(e.Start);
         }
 
-        void OnRestarted(EncounterRestarted _) => brain.Forget();
+        void OnRestarted(EncounterRestarted _)
+        {
+            brain.Forget();
+            hunt.Reset();
+            planner.Reset();
+            Goal = default;
+        }
 
         /// <summary>Una línea para el rótulo de depuración.</summary>
         public string DebugText() =>
-            $"IA: {Perception}\nAgitación {brain.Agitation:P0} · {brain.Last.Reason}";
+            $"IA: {Perception}\nAgitación {brain.Agitation:P0} · {brain.Last.Reason}" +
+            (Goal.HasGoal ? $" · {Goal.Mode} {Goal.TargetId} · {body.PlanAt(body.SampleTime).Action}" : "");
     }
 }

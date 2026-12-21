@@ -30,6 +30,7 @@ namespace ANDES.Player
             1f, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
 
         ClimberMotor motor;
+        ClimberSync sync;
         Life life; // solo en el anfitrión
 
         // Dueño: caída en curso, medida respecto a lo que dejó si aterriza en el mismo cuerpo (S2-3, issue #50).
@@ -42,7 +43,11 @@ namespace ANDES.Player
         /// <summary>La vida máxima y el daño por caída (lo lee también la animación del aterrizaje duro).</summary>
         public LifeTuning Tuning => tuning;
 
-        void Awake() => motor = GetComponent<ClimberMotor>();
+        void Awake()
+        {
+            motor = GetComponent<ClimberMotor>();
+            sync = GetComponent<ClimberSync>();
+        }
 
         public override void OnNetworkSpawn()
         {
@@ -54,6 +59,7 @@ namespace ANDES.Player
                 life = new Life(tuning != null ? tuning.maxLife : 100f);
                 Publish();
                 EventBus.Subscribe<EncounterRestarted>(OnEncounterRestarted);
+                EventBus.Subscribe<ClimberHit>(OnClimberHit);
             }
 
             if (IsOwner) motor.StateChanged += OnStateChanged;
@@ -63,6 +69,7 @@ namespace ANDES.Player
         {
             motor.StateChanged -= OnStateChanged;
             EventBus.Unsubscribe<EncounterRestarted>(OnEncounterRestarted);
+            EventBus.Unsubscribe<ClimberHit>(OnClimberHit);
         }
 
         void Update()
@@ -109,7 +116,21 @@ namespace ANDES.Player
         // -------------------------------------------------------------------------------------------------------------
         // Anfitrión: aplica el daño.
 
-        [Rpc(SendTo.Server)]
+        // El anfitrión ya resolvió el contacto. Solo el dueño mueve el CharacterController.
+        void OnClimberHit(ClimberHit hit)
+        {
+            if (!IsServer || !IsSpawned || hit.ClientId != OwnerClientId || life == null) return;
+            if (hit.Damage > 0f && !Hurt(hit.Damage)) return;
+            if (hit.Push != Vector3.zero && sync != null) PushRpc(hit.Push, sync.TeleportCount);
+        }
+
+        [Rpc(SendTo.Owner, InvokePermission = RpcInvokePermission.Server)]
+        void PushRpc(Vector3 push, byte teleportCount)
+        {
+            if (teleportCount == motor.TeleportCount) motor.ApplyImpact(push);
+        }
+
+        [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Owner)]
         void ReportFallRpc(float height)
         {
             if (life == null || tuning == null) return;
@@ -121,13 +142,15 @@ namespace ANDES.Player
             Hurt(damage);
         }
 
-        void Hurt(float damage)
+        // Tras un golpe mortal, la vida se rellena inmediatamente. No empujar al reaparecido.
+        bool Hurt(float damage)
         {
             life.TakeDamage(damage);
             if (logDamage)
                 Debug.Log($"[{nameof(ClimberLife)} {OwnerClientId}] −{damage:0} de vida, queda {life.Current:0}.", this);
 
-            if (life.IsDown)
+            bool survived = !life.IsDown;
+            if (!survived)
             {
                 // Provisional (GDD 4.7, sección 13): se rellena y reaparece.
                 life.Refill();
@@ -136,10 +159,15 @@ namespace ANDES.Player
                 if (logDamage) Debug.Log($"[{nameof(ClimberLife)} {OwnerClientId}] Vida a cero: reaparece.", this);
             }
             Publish();
+            return survived;
         }
 
-        [Rpc(SendTo.Owner)]
-        void RespawnRpc() => motor.Teleport(motor.SpawnPoint);
+        [Rpc(SendTo.Owner, InvokePermission = RpcInvokePermission.Server)]
+        void RespawnRpc()
+        {
+            fall.Cancel();
+            motor.Teleport(motor.SpawnPoint);
+        }
 
         // Reinicio del encuentro (S4 · B3, issue #84): vida llena aquí y, en el dueño, a su punto de aparición con el
         // aliento lleno. En las dos ventanas, porque cada dueño mueve a su escalador.
@@ -151,9 +179,10 @@ namespace ANDES.Player
             RestartRpc();
         }
 
-        [Rpc(SendTo.Owner)]
+        [Rpc(SendTo.Owner, InvokePermission = RpcInvokePermission.Server)]
         void RestartRpc()
         {
+            fall.Cancel();
             motor.Teleport(motor.SpawnPoint);
             motor.Breath.Refill();
         }

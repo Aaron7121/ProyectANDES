@@ -17,3 +17,5 @@ MonoBehaviour:
   jumpChargeMode: 0
   activateMode: 0
   variableJump: 1
+  cameraShake: 1
+  gamepadRumble: 1

@@ -50,6 +50,7 @@ namespace ANDES.Player
         CharacterController body;
         ClimberInput input;
         Vector3 velocity;
+        ImpactPush impactPush;
         float groundedAt = float.NegativeInfinity;
         float jumpPressedAt = float.NegativeInfinity;
         float jumpReadyAt = float.NegativeInfinity;
@@ -314,6 +315,14 @@ namespace ANDES.Player
                                       bracing && State == ClimberState.Climb), dt);
         }
 
+        // Si el aviso de red llega después de agarrarse o de subir al coloso, se respeta la nueva base.
+        internal void ApplyImpact(Vector3 speed)
+        {
+            if (!IsOwner || tuning == null || State == ClimberState.Hang || ClimberTransitions.IsAttached(State) ||
+                StandingSurface != null) return;
+            impactPush.Start(speed, tuning.impactPushSeconds);
+        }
+
         /// <summary>Coloca al personaje de pie y cayendo, sin agarre. Sin pasar por el CharacterController, que si no
         /// deshace el cambio.</summary>
         public void Teleport(Vector3 position)
@@ -322,6 +331,7 @@ namespace ANDES.Player
             transform.SetPositionAndRotation(position, Upright(transform.forward));
             body.enabled = true;
             velocity = Vector3.zero;
+            impactPush = default;
             anchor = default;
             climbExit = ClimbExit.None;
             onWalkableGround = false;
@@ -621,6 +631,7 @@ namespace ANDES.Player
         void SetState(ClimberState next)
         {
             if (next == State) return;
+            if (ClimberTransitions.IsAttached(next) || next == ClimberState.Hang) impactPush = default;
             if (next != ClimberState.Fall) jumpCuttable = false;
             ClimberState previous = State;
             State = next;
@@ -722,7 +733,8 @@ namespace ANDES.Player
             onWalkableGround = false;
             steepGround = false;
             groundSurface = null;
-            return body.Move(velocity * dt + extra);
+            if (StandingSurface != null) impactPush = default;
+            return body.Move(velocity * dt + extra + impactPush.Advance(dt));
         }
 
         void OnControllerColliderHit(ControllerColliderHit hit)

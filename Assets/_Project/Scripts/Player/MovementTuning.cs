@@ -43,6 +43,9 @@ namespace ANDES.Player
         [Tooltip("Tope en m/s justo por encima del límite pisable. Aumenta hacia la caída libre en vertical.")]
         [Min(0f)] public float slideSpeedLimit = 7f;
 
+        [Tooltip("Segundos hasta que el empuje horizontal de una pisada se frena por completo.")]
+        [Min(0f)] public float impactPushSeconds = 0.42f;
+
         [Header("Saltar y caer")]
         [Tooltip("Altura del salto, en metros.")]
         [Min(0f)] public float jumpHeight = 1.2f;
@@ -144,5 +147,29 @@ namespace ANDES.Player
 
         [Tooltip("Amortiguación en segundos al recuperar la distancia tras una obstrucción.")]
         [Min(0f)] public float cameraRecovery = 0.45f;
+
+        [Header("Retumbo de los impactos")]
+        [Tooltip("Distancia en metros a la que dejan de temblar la cámara y el mando.")]
+        [Min(0f)] public float impactRange = 55f;
+
+        [Tooltip("Fracción de la vibración que se conserva al estar agarrado o en un salto de pared.")]
+        [Range(0f, 1f)] public float gripFeedback = 0.45f;
+
+        [Tooltip("Desplazamiento máximo de cámara en metros al recibir de lleno un golpe cargado.")]
+        [Min(0f)] public float impactCameraMeters = 0.16f;
+
+        [Tooltip("Duración en segundos del retumbo local de cámara y mando.")]
+        [Min(0f)] public float impactSeconds = 0.38f;
+
+        [Tooltip("Intensidades de los motores de baja y alta frecuencia para el golpe más fuerte.")]
+        public Vector2 impactMotors = new(0.9f, 0.35f);
+
+        /// <summary>Una sola atenuación, medida desde el jugador, para la cámara y el mando.</summary>
+        public float ImpactIntensity(float strength, float distance, bool gripping)
+        {
+            if (impactRange <= 0f || impactSeconds <= 0f) return 0f;
+            float near = 1f - Mathf.Clamp01(distance / impactRange);
+            return Mathf.Clamp01(strength) * near * near * (gripping ? Mathf.Clamp01(gripFeedback) : 1f);
+        }
     }
 }

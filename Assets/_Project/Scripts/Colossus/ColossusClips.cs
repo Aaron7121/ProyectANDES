@@ -13,8 +13,8 @@ namespace ANDES.Colossus
     /// <item>Calma: el primer frame de Despertar (tumbado). Despertar: su aviso y levantarse, estirados a los segundos de
     /// la máquina de estados. Resolución: Despertar al revés.</item>
     /// <item>Caminata y Caos: Caminar, con el ciclo por metros recorridos (las pezuñas no patinan aunque frene o pare).</item>
-    /// <item>Sacudida: Sacudida o Ataque1 (alternan según la hora de inicio), con sus tres tercios en el aviso, la
-    /// Sacudida y el enderezarse del horario de la semilla.</item>
+    /// <item>Sacudida conserva sus tres tercios. Ataque1 queda reservado para el golpe frontal, con el contacto
+    /// y la recuperación marcados en ColossusTuning.</item>
     /// </list>
     /// La pelvis recibe encima la posición y el rumbo del circuito, como en <see cref="ColossusBody"/>. Todo sale del
     /// estado replicado y de la hora, así que todas las máquinas ven la misma pose (ADR-002).
@@ -23,7 +23,7 @@ namespace ANDES.Colossus
     [RequireComponent(typeof(ColossusBody))]
     public sealed class ColossusClips : MonoBehaviour
     {
-        const int Walk = 0, Shake = 1, Attack = 2, Awaken = 3, Count = 4;
+        const int Walk = 0, Shake = 1, Awaken = 2, Alert = 3, Left = 4, Right = 5, FirstAttack = 6;
 
         [SerializeField, Tooltip("Animator sin controlador en la raíz del modelo (el padre de «Esqueleto»).")]
         Animator animator;
@@ -59,8 +59,10 @@ namespace ANDES.Colossus
         PlayableGraph graph;
         AnimationClipPlayable[] playables;
         AnimationMixerPlayable mixer;
-        readonly float[] weights = new float[Count];
-        readonly double[] times = new double[Count];
+        float[] weights;
+        double[] times;
+        AnimationClip[] clips;
+        public float Stride => Mathf.Max(0.01f, strideMeters * body.Size);
         Quaternion[] scratch;
 
         void Awake()
@@ -77,11 +79,23 @@ namespace ANDES.Colossus
             animator.cullingMode = AnimatorCullingMode.AlwaysAnimate; // los colliders se mueven aunque no se vea
             graph = PlayableGraph.Create($"{name}.Clips");
             graph.SetTimeUpdateMode(DirectorUpdateMode.Manual);
-            mixer = AnimationMixerPlayable.Create(graph, Count);
-            playables = new AnimationClipPlayable[Count];
-            AnimationClip[] clips = { walkClip, shakeClip, attackClip, awakenClip };
-            for (int i = 0; i < Count; i++)
+            GroundAttack[] attacks = body.Combat?.attacks ?? Array.Empty<GroundAttack>();
+            clips = new AnimationClip[FirstAttack + attacks.Length];
+            clips[Walk] = walkClip;
+            clips[Shake] = shakeClip;
+            clips[Awaken] = awakenClip;
+            clips[Alert] = body.Combat?.alertClip;
+            clips[Left] = body.Combat?.leftTurnClip;
+            clips[Right] = body.Combat?.rightTurnClip;
+            for (int i = 0; i < attacks.Length; ++i)
+                clips[FirstAttack + i] = attacks[i]?.clip != null ? attacks[i].clip : attackClip;
+            weights = new float[clips.Length];
+            times = new double[clips.Length];
+            mixer = AnimationMixerPlayable.Create(graph, clips.Length);
+            playables = new AnimationClipPlayable[clips.Length];
+            for (int i = 0; i < clips.Length; i++)
             {
+                if (clips[i] == null) continue;
                 playables[i] = AnimationClipPlayable.Create(graph, clips[i]);
                 playables[i].SetApplyFootIK(false);
                 graph.Connect(playables[i], 0, mixer, i);
@@ -104,8 +118,9 @@ namespace ANDES.Colossus
 
             for (int i = 0; i < skeleton.Length && i < restPositions.Length; i++)
                 if (skeleton[i] != null) skeleton[i].localPosition = restPositions[i];
-            for (int i = 0; i < Count; i++)
+            for (int i = 0; i < clips.Length; i++)
             {
+                if (clips[i] == null) continue;
                 playables[i].SetTime(times[i]);
                 mixer.SetInputWeight(i, weights[i]);
             }
@@ -117,6 +132,8 @@ namespace ANDES.Colossus
                     if (t != null) t.localPosition *= size;
 
             PlaceOnCircuit(s, time);
+            if (body.Hunts && ColossusStates.PhaseAt(s, time) == ColossusPhase.Chaos)
+                Aim(body.PlanAt(time), time);
             Ground(size);
             Physics.SyncTransforms();
         }
@@ -124,8 +141,8 @@ namespace ANDES.Colossus
         // Pesos y horas de cada clip para el estado y la hora del servidor.
         void Choose(in ColossusState s, double time)
         {
-            Array.Clear(weights, 0, Count);
-            Array.Clear(times, 0, Count);
+            Array.Clear(weights, 0, clips.Length);
+            Array.Clear(times, 0, clips.Length);
             ColossusStates states = body.States;
             double awakenEnd = awakenClip.length;
             if (states == null)
@@ -156,17 +173,32 @@ namespace ANDES.Colossus
                 case ColossusPhase.Walk:
                 case ColossusPhase.Chaos:
                 {
-                    double walked = ColossusWalk.Sample(body.Walk, body.Circuit.Length,
-                        states.WalkElapsed(phase, start, time)).Distance;
+                    bool hunt = phase == ColossusPhase.Chaos && body.Hunts;
+                    HuntSegment leg = hunt ? body.PlanAt(time) : default;
+                    double walked = hunt ? leg.WalkAt(time) : ColossusWalk.Sample(body.Walk,
+                        body.Circuit.Length, states.WalkElapsed(phase, start, time)).Distance;
                     float fromAwaken = phase == ColossusPhase.Chaos ? 1f - Mathf.Clamp01((float)(tau / blend)) : 0f;
-                    Set(Walk, 1f - fromAwaken, WalkTime(walked));
+                    int slot = leg.Action == HuntAction.Turn ? (leg.Turn < 0 ? Left : Right) : Alert;
+                    bool custom = clips[slot] != null && (leg.Action == HuntAction.Alert ||
+                        leg.Action == HuntAction.Turn && body.Combat.Supports(leg) != body.Combat.feet);
+                    float mix = custom ? Mathf.Clamp01((float)(Math.Min(time - leg.Start, leg.End - time) / blend)) : 0;
+                    if (mix > 0)
+                    {
+                        double clipPhase = slot == Alert ? leg.Fraction(time) : WalkTime(walked) / walkClip.length;
+                        Set(slot, mix * (1 - fromAwaken), clips[slot].length * clipPhase);
+                    }
+                    Set(Walk, (1f - mix) * (1f - fromAwaken), WalkTime(walked));
                     Set(Awaken, fromAwaken, awakenEnd);
+                    if (leg.Action == HuntAction.Attack && time >= leg.Start && time < leg.End)
+                        MixAttack(leg, time, blend);
                     break;
                 }
                 case ColossusPhase.Resolution:
                 {
-                    double walked = ColossusWalk.Sample(body.Walk, body.Circuit.Length,
-                        states.WalkElapsed(s.FromPhase, s.FromStartTime, start)).Distance;
+                    double walked = body.Hunts && s.FromPhase == ColossusPhase.Chaos
+                        ? body.PlanAt(start).WalkAt(start)
+                        : ColossusWalk.Sample(body.Walk, body.Circuit.Length,
+                            states.WalkElapsed(s.FromPhase, s.FromStartTime, start)).Distance;
                     double lie = Math.Max(0.01, body.Walk.RampSeconds + body.Walk.SettleSeconds + states.Lie.LieSeconds);
                     float k = ColossusWalk.SmoothStep(Math.Min(1.0, tau / lie));
                     float leaving = Mathf.Clamp01((float)(tau / Math.Max(blend, body.Walk.RampSeconds)));
@@ -186,16 +218,44 @@ namespace ANDES.Colossus
             double u = Math.Max(0.0, time - shake.Start);
             double total = Math.Max(0.01, p.TotalSeconds);
             float w = Mathf.Clamp01((float)(Math.Min(u, total - u) / blend));
-            int which = ((long)Math.Floor(shake.Start) & 1) == 0 ? Shake : Attack;
-            AnimationClip c = which == Shake ? shakeClip : attackClip;
-            double third = c.length / 3.0;
+            double third = shakeClip.length / 3.0;
             double tel2 = Math.Max(0.01, p.TelegraphSeconds), dur = Math.Max(0.01, p.ShakeSeconds),
                 rec = Math.Max(0.01, p.RecoverySeconds);
             double ct = u < tel2 ? third * u / tel2
                 : u < tel2 + dur ? third + third * (u - tel2) / dur
                 : 2.0 * third + third * Math.Min(1.0, (u - tel2 - dur) / rec);
-            for (int i = 0; i < Count; i++) weights[i] *= 1f - w;
-            Set(which, w, ct);
+            for (int i = 0; i < clips.Length; i++) weights[i] *= 1f - w;
+            Set(Shake, w, ct);
+        }
+
+        void MixAttack(in HuntSegment leg, double time, float blend)
+        {
+            GroundAttack attack = body.Combat.attacks[leg.AttackIndex];
+            int slot = FirstAttack + leg.AttackIndex;
+            double t = time - leg.Start;
+            double phase = attack.contact.phase;
+            double normalized = t <= attack.Windup ? phase * t / attack.Windup :
+                phase + (1 - phase) * (t - attack.Windup) / (leg.Seconds - attack.Windup);
+            float weight = Mathf.Clamp01((float)(Math.Min(t, leg.Seconds - t) /
+                Math.Min(blend, Math.Min(attack.Windup, leg.Seconds - attack.Windup))));
+            for (int i = 0; i < clips.Length; ++i) weights[i] *= 1 - weight;
+            Set(slot, weight, normalized * clips[slot].length);
+        }
+
+        // La mirada es relativa al rumbo de la raíz, no a los ejes de importación del FBX.
+        void Aim(in HuntSegment leg, double time)
+        {
+            CombatSettings c = body.Combat;
+            Vector2 look = leg.Look(time, c.gazeSeconds) * (1 - weights[Shake]);
+            Quaternion frame = transform.rotation * Quaternion.Euler(0, leg.Yaw(time), 0);
+            TurnBone(body.Bone(ColossusBone.Neck), frame, look * c.neckShare);
+            TurnBone(body.Bone(ColossusBone.Head), frame, look * (1 - c.neckShare));
+        }
+
+        static void TurnBone(Transform joint, Quaternion frame, Vector2 look)
+        {
+            if (joint == null) return;
+            joint.rotation = frame * Quaternion.Euler(look.y, look.x, 0) * Quaternion.Inverse(frame) * joint.rotation;
         }
 
         void Set(int clip, float weight, double clipTime)
@@ -206,8 +266,7 @@ namespace ANDES.Colossus
 
         double WalkTime(double walked)
         {
-            double stride = Math.Max(0.01, strideMeters * body.Size);
-            double cycle = walked / stride;
+            double cycle = walked / Stride;
             return (cycle - Math.Floor(cycle)) * walkClip.length;
         }
 

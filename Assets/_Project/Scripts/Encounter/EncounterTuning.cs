@@ -55,6 +55,8 @@ namespace ANDES.Encounter
     [CreateAssetMenu(fileName = "EncounterTuning", menuName = "ANDES/Encuentro/Encounter Tuning")]
     public class EncounterTuning : ScriptableObject
     {
+        public HuntSettings hunt = new();
+
         [Header("Activar un punto débil (GDD 4.4 y 4.6)")]
         [Tooltip("Distancia máxima (m) del centro del cuerpo al centro del punto, agarrado a la parte que lo lleva.")]
         [Min(0f)] public float activationRadius = 1.5f;

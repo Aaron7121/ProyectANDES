@@ -3,6 +3,7 @@
     "rootNamespace": "ANDES.Tests",
     "references": [
         "ANDES.Core",
+        "ANDES.Player",
         "ANDES.Colossus",
         "ANDES.Encounter",
         "Unity.Netcode.Runtime",

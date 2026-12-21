@@ -126,6 +126,7 @@ namespace ANDES.Encounter
         {
             if (double.IsNaN(chaosSince)) chaosSince = now;
             if (!m.ReactiveShake) return Idle(dt, m, "Sacudida reactiva apagada");
+            if (p.OnBody == 0) return Idle(dt, m, "nadie encima");
 
             bool pressed = Pressure(p, m) >= m.PressureThreshold;
             float rise = m.AgitationSeconds > 0f ? dt / m.AgitationSeconds : 1f;

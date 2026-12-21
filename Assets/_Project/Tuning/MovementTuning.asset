@@ -21,6 +21,7 @@ MonoBehaviour:
   uphillSpeedFraction: 0.55
   slideStartSpeed: 1.38
   slideSpeedLimit: 7
+  impactPushSeconds: 0.42
   jumpHeight: 1.4
   minJumpHeight: 0.5
   gravity: 16.5
@@ -54,3 +55,8 @@ MonoBehaviour:
   cameraRadius: 0.2
   cameraPullIn: 0.12
   cameraRecovery: 0.45
+  impactRange: 55
+  gripFeedback: 0.45
+  impactCameraMeters: 0.16
+  impactSeconds: 0.38
+  impactMotors: {x: 0.9, y: 0.35}

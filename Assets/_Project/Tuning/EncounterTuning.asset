@@ -29,7 +29,7 @@ MonoBehaviour:
   weakPointWeight: 1
   agitationSeconds: 4
   calmDownSeconds: 8
-  minSecondsBetweenShakes: 20
+  minSecondsBetweenShakes: 14
   minAdvanceSeconds: 6
   idlePulseHz: 0.6
   chargePulseHz: 2.5

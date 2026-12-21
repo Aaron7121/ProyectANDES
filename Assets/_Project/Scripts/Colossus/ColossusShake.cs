@@ -119,7 +119,7 @@ namespace ANDES.Colossus
         /// el inicio de Caos). Determinista: sale de la semilla con aritmética entera.
         /// </summary>
         public static double Interval(in ColossusShakeParams p, uint seed, int k) =>
-            p.IntervalMin + (p.IntervalMax - p.IntervalMin) * Hash01(seed, k);
+            p.IntervalMin + (p.IntervalMax - p.IntervalMin) * ColossusRandom.Hash01(seed, k);
 
         /// <summary>
         /// La Sacudida que se ve a <paramref name="time"/> en la serie que empieza en <paramref name="anchor"/> (la k = 0;
@@ -412,9 +412,13 @@ namespace ANDES.Colossus
             bend *= 1.01;
         }
 
+    }
+
+    public static class ColossusRandom
+    {
         // Número en [0, 1) a partir de la semilla y del índice, con aritmética entera (fmix32 de MurmurHash3): mismo
         // resultado en todas las máquinas.
-        static double Hash01(uint seed, int k)
+        public static double Hash01(uint seed, int k)
         {
             unchecked
             {

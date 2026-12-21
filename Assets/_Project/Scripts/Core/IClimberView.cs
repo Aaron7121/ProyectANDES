@@ -50,6 +50,18 @@ namespace ANDES.Core
     /// </summary>
     public static class ClimberRegistry
     {
+        // Una base de apoyo también cuenta aunque el jugador no esté usando el agarre.
+        public static bool OnBody(IClimberView climber, Transform root) =>
+            !climber.IsIncapacitated && (climber is IImpactTarget target ? target.Riding(root) :
+                climber.TryGetGrip(out Transform frame, out _) && frame != null && frame.IsChildOf(root));
+
+        public static bool HasRider(Transform root)
+        {
+            for (int i = 0; i < All.Count; ++i)
+                if (OnBody(All[i], root)) return true;
+            return false;
+        }
+
         static readonly List<IClimberView> climbers = new();
 
         /// <summary>Todos los escaladores spawneados aquí, propios y ajenos.</summary>

@@ -118,6 +118,15 @@ namespace ANDES.Tests
         }
 
         [Test]
+        public void Caos_SinNadieEncimaNoSeSacudeNiConPresion()
+        {
+            var brain = new ColossusBrain();
+            var perceived = new ColossusPerception { NearWeakPoint = 3 };
+            Assert.AreEqual(-1.0, RunChaos(brain, perceived, 0, 60f, Mind()));
+            Assert.AreEqual(0f, brain.Agitation);
+        }
+
+        [Test]
         public void Caos_DosEncima_SeAgitaYSeSacudeTrasDescansar()
         {
             var brain = new ColossusBrain();

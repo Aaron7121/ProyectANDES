@@ -1,7 +1,9 @@
+using ANDES.Core;
 using Unity.Cinemachine;
 using Unity.Cinemachine.TargetTracking;
 using Unity.Netcode;
 using UnityEngine;
+using UnityEngine.InputSystem;
 
 namespace ANDES.Player
 {
@@ -30,6 +32,10 @@ namespace ANDES.Player
         CameraFraming framing;
         byte teleportCount;
         ClimberMotor motor;
+        CinemachineImpulseListener listener;
+        CinemachineImpulseDefinition impulse;
+        Gamepad vibrating;
+        float vibrationStart, vibrationStrength;
 
         void Awake() => input = GetComponent<ClimberInput>();
 
@@ -84,6 +90,20 @@ namespace ANDES.Player
             teleportCount = motor != null ? motor.TeleportCount : (byte)0;
             framing = new CameraFraming(orbit.HorizontalAxis.Value, orbit.VerticalAxis.Value);
             ConfigureObstacles();
+            // La distancia al jugador ya atenúa las dos salidas. No atenuar de nuevo por la posición de la cámara.
+            impulse = new CinemachineImpulseDefinition
+            {
+                ImpulseChannel = 1 << 1,
+                ImpulseType = CinemachineImpulseDefinition.ImpulseTypes.Uniform,
+                ImpulseShape = CinemachineImpulseDefinition.ImpulseShapes.Rumble,
+                ImpulseDuration = tuning.impactSeconds,
+            };
+            listener = rig.gameObject.AddComponent<CinemachineImpulseListener>();
+            listener.ChannelMask = impulse.ImpulseChannel;
+            listener.ApplyAfter = CinemachineCore.Stage.Noise;
+            listener.SignalCombinationMode = CinemachineImpulseListener.SignalCombinationModes.UseLargest;
+            listener.Gain = input.CameraShake;
+            EventBus.Subscribe<GroundImpact>(OnImpact);
 
             Cursor.lockState = CursorLockMode.Locked;
             Cursor.visible = false;
@@ -107,6 +127,8 @@ namespace ANDES.Player
 
         public override void OnNetworkDespawn()
         {
+            EventBus.Unsubscribe<GroundImpact>(OnImpact);
+            StopVibration();
             if (rig != null) Destroy(rig.gameObject);
             rig = null;
             orbit = null;
@@ -121,6 +143,8 @@ namespace ANDES.Player
         void Update()
         {
             if (orbit == null) return; // solo el dueño tiene rig
+            listener.Gain = input.CameraShake;
+            UpdateVibration();
 
             if (motor != null && teleportCount != motor.TeleportCount)
             {
@@ -145,6 +169,58 @@ namespace ANDES.Player
             // por igual permite mirar por delante sin cambiar el rumbo de los controles.
             orbit.TargetOffset = framing.Lead;
             composer.TargetOffset = cameraTarget.InverseTransformDirection(framing.Lead);
+        }
+
+        void OnImpact(GroundImpact hit)
+        {
+            if (hit.Stage != ImpactStage.Hit || !isActiveAndEnabled || listener == null) return;
+            float strength = tuning.ImpactIntensity(hit.Strength, Vector3.Distance(hit.Point, transform.position),
+                motor != null && ClimberTransitions.IsAttached(motor.State));
+            if (strength <= 0f) return;
+
+            if (input.CameraShake > 0f && tuning.impactCameraMeters > 0f)
+            {
+                impulse.ImpulseDuration = tuning.impactSeconds;
+                impulse.CreateEvent(hit.Point, Vector3.down * (strength * tuning.impactCameraMeters));
+            }
+
+            if (input.Gamepad == null || input.GamepadRumble <= 0f) return;
+            if (vibrating != input.Gamepad) StopVibration();
+            if (strength < RemainingVibration()) return;
+            vibrating = input.Gamepad;
+            vibrationStrength = strength;
+            vibrationStart = Time.unscaledTime;
+            UpdateVibration();
+        }
+
+        float RemainingVibration() => tuning.impactSeconds <= 0f ? 0f :
+            vibrationStrength * Mathf.Clamp01(1f - (Time.unscaledTime - vibrationStart) / tuning.impactSeconds);
+
+        void UpdateVibration()
+        {
+            if (vibrating == null) return;
+            float intensity = RemainingVibration() * input.GamepadRumble;
+            if (intensity <= 0f || !vibrating.added || vibrating != input.Gamepad)
+            {
+                StopVibration();
+                return;
+            }
+            Vector2 speeds = tuning.impactMotors * intensity;
+            vibrating.SetMotorSpeeds(Mathf.Clamp01(speeds.x), Mathf.Clamp01(speeds.y));
+        }
+
+        void OnDisable() => StopVibration();
+
+        void OnApplicationPause(bool paused)
+        {
+            if (paused) StopVibration();
+        }
+
+        void StopVibration()
+        {
+            if (vibrating != null && vibrating.added) vibrating.SetMotorSpeeds(0f, 0f);
+            vibrating = null;
+            vibrationStrength = 0f;
         }
     }
 }

@@ -13,18 +13,174 @@ MonoBehaviour:
   m_Name: ColossusTuning
   m_EditorClassIdentifier: ANDES.Colossus::ANDES.Colossus.ColossusTuning
   startPhase: 3
+  combat:
+    enabled: 1
+    arenaRadius: 110
+    clearance: 23
+    obstacleProbeHeight: 1.5
+    obstacles:
+      serializedVersion: 2
+      m_Bits: 51
+    avoidanceDegrees: 30
+    patrolSpeed: 0.85
+    pursuitSpeed: 6.2
+    enragedSpeed: 8.2
+    closeRange: 38
+    closeSpeed: 7.6
+    turnSpeed: 10
+    riderTurnSpeed: 2
+    walkAngle: 50
+    turnStrideRadius: 36.833
+    haltDistance: 1
+    planLead: 0.45
+    stepWarning: 1.9
+    segmentSeconds: 2.8
+    alertSeconds: 1.7
+    alertClip: {fileID: -623603649343465320, guid: 7b843773f43348ad8902c305f2e3c368, type: 3}
+    leftTurnClip: {fileID: -623603649343465320, guid: 75a70337f53f43e0936a57cab183b6b0, type: 3}
+    rightTurnClip: {fileID: -623603649343465320, guid: 82a1a595adc345718fbda0ec2c78fd8c, type: 3}
+    leftTurnFeet:
+    - support: FrontLeftLower
+      phase: 0.95
+      center: {x: 6.0823483, y: 2.3321135}
+    - support: FrontRightLower
+      phase: 0.15
+      center: {x: -6.3259068, y: 1.2759227}
+    - support: FrontCenterLower
+      phase: 0.55
+      center: {x: -0.25814545, y: 4.7972975}
+    - support: HindLeftLower
+      phase: 0.35
+      center: {x: 4.1457176, y: -4.9392476}
+    - support: HindRightLower
+      phase: 0.75
+      center: {x: -2.3540022, y: -5.186847}
+    rightTurnFeet:
+    - support: FrontLeftLower
+      phase: 0.15
+      center: {x: 6.453286, y: 1.474316}
+    - support: FrontRightLower
+      phase: 0.95
+      center: {x: -5.9387236, y: 2.0716403}
+    - support: FrontCenterLower
+      phase: 0.55
+      center: {x: 0.35062635, y: 4.768936}
+    - support: HindLeftLower
+      phase: 0.75
+      center: {x: 3.594928, y: -4.9422803}
+    - support: HindRightLower
+      phase: 0.35
+      center: {x: -3.180291, y: -4.6045322}
+    lookYaw: 42
+    lookDown: 30
+    neckShare: 0.45
+    gazeSeconds: 1.2
+    hitCooldown: 0.8
+    maxContactHeight: 3.5
+    attackCooldown: 2
+    enragedCooldown: 1
+    attackReach: 0.85
+    shakeBuffer: 0.5
+    step:
+      directDamage: 20
+      waveDamage: 8
+      pushSpeed: 5
+      coreRadius: 1.8
+      radius: 4
+      strength: 0.35
+    stomp:
+      directDamage: 35
+      waveDamage: 15
+      pushSpeed: 8
+      coreRadius: 2
+      radius: 6
+      strength: 0.65
+    massiveThreshold: 0.95
+    waveSpeed: 18
+    firstMassiveDelay: 6
+    massiveInterval: 16
+    enragedMassiveInterval: 12
+    doubleWaveChance: 0.5
+    waveGap: 2
+    echoFeedback: 0.5
+    openingRange: 40
+    massive:
+      directDamage: 75
+      waveDamage: 40
+      pushSpeed: 15
+      coreRadius: 4
+      radius: 48
+      strength: 1
+    feet:
+    - support: FrontLeftLower
+      phase: 1
+      center: {x: 6.437556, y: 2.3541234}
+    - support: FrontRightLower
+      phase: 0.2
+      center: {x: -6.245876, y: 2.0088942}
+    - support: FrontCenterLower
+      phase: 0.6
+      center: {x: -0.07741837, y: 5.7048864}
+    - support: HindLeftLower
+      phase: 0.4
+      center: {x: 3.693701, y: -4.5410814}
+    - support: HindRightLower
+      phase: 0.8
+      center: {x: -2.7648807, y: -4.1635427}
+    attacks:
+    - name: Golpe frontal
+      clip: {fileID: 0}
+      contact:
+        support: FrontCenterLower
+        phase: 0.5925926
+        center: {x: 0.1940466, y: 5.0800896}
+      windup: 2.8
+      recovery: 1.01
+      impact:
+        directDamage: 55
+        waveDamage: 30
+        pushSpeed: 12
+        coreRadius: 3
+        radius: 10
+        strength: 1
+    feedback:
+      groundOffset: 0.055
+      doubleRingSpacing: 1.5
+      groundProbe: 1.25
+      warningGrace: 0.5
+      warning: {r: 1, g: 0.78, b: 0.3, a: 1}
+      countdown: {r: 1, g: 1, b: 1, a: 1}
+      shockwaveShader: {fileID: 4800000, guid: 2ac307375b7a4a5db3585cfc00e92227, type: 3}
+      trailWidth: 1.8
+      waveColor: {r: 2.5, g: 1.05, b: 0.22, a: 1}
+      lift: 0.55
+      liftSeconds: 0.16
+      imprintSeconds: 5
+      soil: {r: 0.37, g: 0.29, b: 0.21, a: 1}
+      dust: {r: 0.68, g: 0.56, b: 0.43, a: 0.56}
+      dustCount: 48
+      stoneCount: 22
+      dustSeconds: 1.8
+      dustSpeed: 3.2
+      stoneSpeed: 5.5
+      dustSize: 2.4
+      stoneSize: 0.35
+      volume: 0.83
+      audibleDistance: 100
+      prewarm: 4
   size: 3
   lieHipHeight: 2.5
   lieNeck: 55
   lieHead: -50
   awakenNeckLift: 20
   awakenTelegraphSeconds: 3
+  awakenPlaybackSpeed: 2
   riseSeconds: 8
   lieSeconds: 8
   switchLeadSeconds: 0.3
   shakeEnabled: 1
-  shakeIntervalMin: 25
-  shakeIntervalMax: 40
+  shakeIntervalMin: 17
+  shakeIntervalMax: 23
   shakeTelegraphSeconds: 3
   shakeSeconds: 3
   shakeRecoverySeconds: 3

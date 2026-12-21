@@ -105,7 +105,18 @@ namespace ANDES.Sandbox
 
                 // Lo que se ve: la malla con pesos, entera.
                 SkinnedMeshRenderer skin = golem.GetComponentInChildren<SkinnedMeshRenderer>(true);
-                skin.sharedMaterial = material;
+                // Submesh 0 es la piedra («Material_0» en Blender); los demás materiales de «Coloso» son detalles que
+                // brillan (hoy los ojos, material «Ojos»): llevan GolemOjos.mat.
+                int submeshes = Mathf.Max(1, skin.sharedMesh.subMeshCount);
+                var skinMaterials = new Material[submeshes];
+                skinMaterials[0] = material;
+                if (submeshes > 1)
+                {
+                    Material eyes = SetupEyeMaterial();
+                    for (int i = 1; i < submeshes; i++) skinMaterials[i] = eyes;
+                    report.Add($"ojos emisivos ({submeshes - 1} material{(submeshes > 2 ? "es" : "")} extra en Golem.fbx)");
+                }
+                skin.sharedMaterials = skinMaterials;
                 // Flora de páramo sobre lo escalable: capas que añade ColossusFlora al arrancar.
                 if (!root.TryGetComponent(out ColossusFlora flora)) flora = root.AddComponent<ColossusFlora>();
                 var fso = new SerializedObject(flora);
@@ -304,6 +315,23 @@ namespace ANDES.Sandbox
             mat.SetTexture("_MaskMap", AssetDatabase.LoadAssetAtPath<Texture2D>(SignMaskPath));
             mat.SetTexture("_ReliefMap", AssetDatabase.LoadAssetAtPath<Texture2D>(SignReliefPath));
             EditorUtility.SetDirty(mat);
+            return mat;
+        }
+
+        // Ojos: emisión simple, cian como el material «Ojos» de Blender (Emission, fuerza 0,8), que el FBX no lleva. Por
+        // encima de 1 para que lo recoja el Bloom del volumen (umbral 1). Se crea una vez: sus números son de Joel.
+        static Material SetupEyeMaterial()
+        {
+            string path = $"{Folder}/GolemOjos.mat";
+            var mat = AssetDatabase.LoadAssetAtPath<Material>(path);
+            if (mat != null) return mat;
+            mat = new Material(Shader.Find("Universal Render Pipeline/Lit"));
+            mat.SetColor("_BaseColor", new Color(0.02f, 0.25f, 0.4f));
+            mat.SetFloat("_Smoothness", 0.6f);
+            mat.EnableKeyword("_EMISSION");
+            mat.globalIlluminationFlags = MaterialGlobalIlluminationFlags.RealtimeEmissive;
+            mat.SetColor("_EmissionColor", new Color(0.1f, 0.78f, 1f) * 3f);
+            AssetDatabase.CreateAsset(mat, path);
             return mat;
         }
 

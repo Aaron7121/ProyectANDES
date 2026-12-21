@@ -26,7 +26,7 @@ En `Assets/_Project/Art/Titans/Golem`:
 |---|---|
 | `Golem.fbx` | La malla «Coloso» con sus pesos, el esqueleto, los descansos `Descanso_*` y un marcador por cada `PD_*`. También las zonas y la flora en el color de los vértices, para los shaders. |
 | `GolemAgarre.fbx` | La capa de agarre «AgarreColoso» con sus zonas (AG_Escalable, AG_Ancla, AG_Peso, AG_Liso): es por donde se escala. |
-| `Golem@Caminar.fbx`, `@Sacudida`, `@Ataque1`, `@Despertar` | Las cuatro animaciones. |
+| `Golem@Caminar.fbx`, `@Sacudida`, `@Ataque1`, `@Despertar` | El exportador general incluye estas cuatro acciones. Para incluir los giros, la alerta y el despertar actualizado, completa el paso de animaciones indicado abajo. |
 | `Golem_BaseColor.jpg`, `Golem_Normal.jpg`, `Golem_MetallicSmoothness.png` | Las texturas. |
 
 ## Según lo que cambies
@@ -94,9 +94,12 @@ montaje).
 
 ### Cambiar una animación
 
-1. Edita la acción con el **mismo nombre**: Caminar, Sacudida, Ataque1 o Despertar. Unity las busca por ese nombre.
-   Cómo regenerarlas con sus scripts está en `scripts_animacion\LEEME.txt`.
-2. La regla de siempre.
+1. Guarda el archivo de Blender con las siete acciones a 30 fps. Conserva los nombres `Caminar`, `Sacudida`, `Ataque1`, `DespertarNuevo`, `Alerta`, `GiroIzquierda` y `GiroDerecha`.
+2. Selecciona solo `Esqueleto` en modo pose u objeto. Desde Scripting abre [exportar_clips_golem.py](../../../../../Tools/Blender/exportar_clips_golem.py) y ejecuta Alt+P. El script hornea las restricciones cada fotograma y exporta solo los siete FBX. `DespertarNuevo` ocupa el archivo `Golem@Despertar.fbx` para conservar la referencia del prefab.
+3. Para cambios exclusivos de animación basta con esperar la importación y ejecutar **ANDES › Coloso › Calibrar los siete clips del gólem**. Si cambias también la geometría, ejecuta el exportador general primero, después el de siete clips y monta el prefab antes de calibrar.
+4. Comprueba los apoyos con `GolemContactTests`. Si cambia el momento de aterrizaje, actualiza las fases en `GolemClipSetup` antes de calibrar. El comando calcula posiciones de apoyo, enlaza los clips y actualiza el radio de giro. Los giros actuales son ciclos de 14° sin rotación de raíz. Unity controla el rumbo.
+
+El 17 de diciembre de 2026 Joel autorizó una excepción a ADR-004 para crear únicamente las acciones `Alerta`, `GiroIzquierda` y `GiroDerecha` con asistencia de IA en Blender.
 
 ## Qué debe decir el montaje en la consola de Unity
 

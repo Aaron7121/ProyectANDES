@@ -425,6 +425,14 @@ namespace ANDES.Tests
                 Assert.Greater(st.Lie.UpperLeg, 1f);
                 Assert.Greater(st.Lie.LowerLeg, 1f);
 
+                if (body.TryGetComponent(out ColossusClips clips))
+                {
+                    // El gólem descansa sobre el vientre según Despertar. La IK de cajas de cuatro
+                    // patas solo describe el greybox procedural sin clips.
+                    GolemContactTests.AssertGroundedRest(clips);
+                    return;
+                }
+
                 var standing = new Vector3[ColossusSkeleton.LegCount];
                 body.ApplyPose(new ColossusState { Phase = ColossusPhase.Rest }, 0.0);
                 for (int leg = 0; leg < standing.Length; leg++) standing[leg] = Foot(body, leg, st.Lie.LowerLeg);

@@ -101,7 +101,10 @@ namespace ANDES.Tests
             {
                 List<SurfacePart> parts = SurfaceMeter.Discover(body);
 
-                Assert.AreEqual(ColossusSkeleton.Count, parts.Count);
+                // El gólem incorpora los dos huesos centrales adicionales fuera del enum del greybox.
+                var frames = body.GetComponentsInChildren<IClimbSurface>(true).Select(s => s.Frame).Distinct().ToList();
+                CollectionAssert.AreEquivalent(frames, parts.Select(p => p.Frame));
+                Assert.IsTrue(parts.All(p => p.Cap == body.Tuning.maxLinearSpeed && p.Corners.Length >= 8));
                 for (int i = 0; i < ColossusSkeleton.Count; i++)
                 {
                     Transform bone = body.Bone((ColossusBone)i);
