@@ -100,10 +100,18 @@ namespace ANDES.Rope
         AlreadyTethered = 2,
         /// <summary>Para clavar hay que estar agarrado a la parte donde se clava.</summary>
         NotGripping = 3,
-        /// <summary>El ancla está más lejos que el radio para atarse.</summary>
+        /// <summary>El ancla o el compañero están más lejos que el radio para atarse.</summary>
         TooFar = 4,
         /// <summary>Ya no existe: se agotó.</summary>
         Gone = 5,
+        /// <summary>El compañero no tiene un extremo libre: va atado a un ancla o ya lleva un tramo a cada lado.</summary>
+        PartnerBusy = 6,
+        /// <summary>Para atarse a un compañero hay que estar agarrado o de pie.</summary>
+        NotSteady = 7,
+        /// <summary>El compañero está fuera de juego.</summary>
+        PartnerDown = 8,
+        /// <summary>Ya están en la misma cordada: atarse cerraría un círculo.</summary>
+        SameRope = 9,
     }
 
     /// <summary>
@@ -112,7 +120,7 @@ namespace ANDES.Rope
     /// atados (la cordada), soltarse y agotarse, más rápido cuantos más atados. <c>Pitons</c> lo publica en red y valida
     /// antes lo que pide cada cliente (agarre y distancia).
     /// </summary>
-    public sealed class PitonHost
+    public sealed partial class PitonHost
     {
         /// <summary>Nadie atado.</summary>
         public const ulong Nobody = ulong.MaxValue;
@@ -168,7 +176,7 @@ namespace ANDES.Rope
                                     float lifetimeSeconds, out PitonState placed)
         {
             placed = default;
-            if (TieOf(climber) >= 0) return PitonResult.AlreadyTethered;
+            if (IsRoped(climber)) return PitonResult.AlreadyTethered;
             if (Placed >= Max) return PitonResult.NoneLeft;
             float lifetime = Math.Max(0f, lifetimeSeconds);
             placed = new PitonState
@@ -190,7 +198,7 @@ namespace ANDES.Rope
         /// </summary>
         public PitonResult TryTether(ulong climber, ushort id, float distance, float radius, double now)
         {
-            if (TieOf(climber) >= 0) return PitonResult.AlreadyTethered;
+            if (IsRoped(climber)) return PitonResult.AlreadyTethered;
             int i = IndexOf(id);
             if (i < 0) return PitonResult.Gone;
             if (distance > radius) return PitonResult.TooFar;
@@ -199,9 +207,13 @@ namespace ANDES.Rope
             return PitonResult.Ok;
         }
 
-        /// <summary>Lo suelta de su ancla (acción deliberada, reaparición o desconexión). True si estaba atado.</summary>
+        /// <summary>
+        /// Lo suelta de su ancla o de sus tramos de cordada (acción deliberada, reaparición o desconexión): cada tramo se
+        /// desata para los dos, y si iba en medio la cordada queda partida en dos. True si estaba atado.
+        /// </summary>
         public bool Untether(ulong climber, double now)
         {
+            if (UntiePartner(climber)) return true;
             int t = TieOf(climber);
             if (t < 0) return false;
             ushort id = ties[t].Piton;
@@ -234,6 +246,7 @@ namespace ANDES.Rope
         {
             pitons.Clear();
             ties.Clear();
+            partners.Clear();
             Placed = 0;
         }
 
@@ -243,8 +256,12 @@ namespace ANDES.Rope
             PitonResult.NoneLeft => "No quedan anclas en este encuentro",
             PitonResult.AlreadyTethered => "Ya estás atado: suéltate primero",
             PitonResult.NotGripping => "Agárrate a la pared para clavar un ancla",
-            PitonResult.TooFar => "El ancla está demasiado lejos para atarte",
+            PitonResult.TooFar => "Demasiado lejos para atarte",
             PitonResult.Gone => "Esa ancla ya se soltó",
+            PitonResult.PartnerBusy => "Ese compañero no tiene un extremo libre de la cuerda",
+            PitonResult.SameRope => "Ya estáis en la misma cordada",
+            PitonResult.NotSteady => "Agárrate o ponte de pie para atarte a un compañero",
+            PitonResult.PartnerDown => "Tu compañero está fuera de juego",
             _ => "",
         };
 

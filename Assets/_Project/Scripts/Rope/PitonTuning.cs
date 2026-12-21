@@ -30,6 +30,36 @@ namespace ANDES.Rope
         [Tooltip("Aliento que cuesta atarse a un ancla ya clavada. Clavar la propia no cuesta.")]
         [Min(0f)] public float tetherCost = 10f;
 
+        [Header("Cordada entre compañeros, en línea y de hasta 4 (GDD 4.2, 21 dic 2026; valores propuestos)")]
+        [Tooltip("Largo fijo de cada tramo entre dos vecinos de la cordada, en metros. Con 4 en línea caben 3 tramos.")]
+        [Min(1f)] public float partnerRopeLength = 8f;
+
+        [Tooltip("Distancia máxima (m) del pecho al centro del compañero para atarse a él.")]
+        [Min(0.1f)] public float partnerTieRadius = 2f;
+
+        [Tooltip("Aliento que cuesta atarse a un compañero. Lo paga quien ata. No gasta ancla del contador.")]
+        [Min(0f)] public float partnerTieCost = 10f;
+
+        [Tooltip("Segundos que aguanta cada tramo con alguien colgado de él. Al agotarse se rompe y quien colgaba cae (o lo " +
+                 "para su otro tramo). Sin carga no se gasta. Atarse de nuevo da un tramo nuevo.")]
+        [Min(1f)] public float partnerResistanceSeconds = 15f;
+
+        [Tooltip("Aliento que pierde de golpe quien sostiene cuando la cuerda para la caída del otro (el tirón). Si no le " +
+                 "alcanza, queda agotado y, agarrado, se suelta.")]
+        [Min(0f)] public float partnerCatchCost = 15f;
+
+        [Tooltip("Aliento por segundo que pierde quien sostiene mientras el otro cuelga (la tensión), además de lo que ya " +
+                 "gaste agarrado o recupere de pie.")]
+        [Min(0f)] public float partnerTensionPerSecond = 5f;
+
+        [Tooltip("Aliento por segundo que recupera quien cuelga de un compañero sin subir. El ancla usa " +
+                 "ClimbTuning.ropeHangRecoveryPerSecond (30).")]
+        [Min(0f)] public float partnerHangRecoveryPerSecond = 30f;
+
+        [Tooltip("Metros que la cuerda puede tirar de golpe de un compañero. Si cayendo con la cuerda floja se separan más " +
+                 "que su largo y esto, la cuerda se suelta en vez de arrastrar al otro de un salto.")]
+        [Min(0.1f)] public float partnerSnapLimit = 2.5f;
+
         [Header("Validación en el anfitrión")]
         [Tooltip("Metros de margen sobre el radio al validar un atado: el anfitrión ve al cliente con algo de retraso y mide " +
                  "desde el centro del cuerpo, no desde el pecho como el cliente.")]

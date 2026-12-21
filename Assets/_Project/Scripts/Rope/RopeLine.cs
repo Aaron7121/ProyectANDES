@@ -30,6 +30,8 @@ namespace ANDES.Rope
         bool live;
         float snapUntil;
         Vector3 lastEnd;
+        Vector3 lastAnchor;
+        Transform lastClimber;
         bool hasLastEnd;
 
         public RopeLine(PitonTuning tuning)
@@ -49,23 +51,46 @@ namespace ANDES.Rope
         /// <paramref name="end"/> (las manos colgado, la cadera si no). <paramref name="wrap"/>: los apoyos del motor del
         /// dueño, o null para que esta cuerda los calcule con <paramref name="settings"/> sin contar el cuerpo de
         /// <paramref name="climber"/>. <paramref name="slack"/>: metros que cuelga además de la distancia, sin pasar de su
-        /// largo. <paramref name="remaining"/>: segundos que le quedan al ancla; <paramref name="holding"/>: este escalador
-        /// sostiene la cordada.
+        /// largo. <paramref name="remaining"/>: segundos que le quedan al ancla (o de resistencia a la cuerda entre
+        /// compañeros); <paramref name="holding"/>: alguien sostiene la cordada, marcado sobre <paramref name="end"/> o, con
+        /// <paramref name="labelAtAnchor"/>, sobre <paramref name="anchor"/> (el compañero que hace de ancla).
+        /// <paramref name="length"/>: largo de esta cuerda; 0, el de la del ancla. <paramref name="partner"/>: el compañero
+        /// que hace de ancla, si la cuerda va entre dos escaladores (se mueven los dos extremos).
         /// </summary>
         public void Show(Vector3 anchor, Vector3 end, RopeWrap wrap, in RopeWrapSettings settings, Transform climber,
-                         float slack, float remaining, bool holding, float deltaTime, Camera view)
+                         float slack, float remaining, bool holding, float deltaTime, Camera view, float length = 0f,
+                         bool labelAtAnchor = false, Transform partner = null)
         {
-            if (wrap == null)
+            float ropeLength = length > 0f ? length : tuning.ropeLength;
+            // Entre compañeros, el extremo del ancla puede pasar a ser el otro (en medio de una cordada, al cambiar de
+            // vecino): son los mismos apoyos, al revés.
+            if (partner != null && hasLastEnd && lastClimber != climber && lastClimber == partner)
             {
-                ownWrap.Update(anchor, end, hasLastEnd ? lastEnd : end, settings, climber);
+                ownWrap.Reverse();
+                (lastEnd, lastAnchor) = (lastAnchor, lastEnd);
+                System.Array.Reverse(points);
+                System.Array.Reverse(previous);
+            }
+            if (wrap != null)
+            {
+                if (partner != null) ownWrap.CopyFrom(wrap, false); // por si el tramo deja de ser el de su motor
+            }
+            else
+            {
+                if (partner != null)
+                    ownWrap.Update(anchor, hasLastEnd ? lastAnchor : anchor, end, hasLastEnd ? lastEnd : end, settings,
+                                   climber, partner);
+                else ownWrap.Update(anchor, end, hasLastEnd ? lastEnd : end, settings, climber);
                 wrap = ownWrap;
             }
             lastEnd = end;
+            lastAnchor = anchor;
+            lastClimber = climber;
             hasLastEnd = true;
 
             Vector3 start = wrap.Last(anchor);
             float distance = Vector3.Distance(start, end);
-            float free = Mathf.Max(distance, Mathf.Min(tuning.ropeLength - wrap.FixedLength(anchor), distance + slack));
+            float free = Mathf.Max(distance, Mathf.Min(ropeLength - wrap.FixedLength(anchor), distance + slack));
             Simulate(start, end, free, deltaTime, settings, climber);
 
             path.Clear();
@@ -85,10 +110,23 @@ namespace ANDES.Rope
             label.gameObject.SetActive(holding);
             if (holding)
             {
-                label.position = end + Vector3.up * 0.9f;
+                label.position = (labelAtAnchor ? anchor : end) + Vector3.up * 0.9f;
                 if (view != null) label.rotation = Quaternion.LookRotation(view.transform.forward, view.transform.up);
                 text.color = tuning.ropeColor;
             }
+        }
+
+        /// <summary>
+        /// Entre compañeros: la cuerda, tal como se ve aquí, descansa en una arista por encima de los dos
+        /// (<see cref="RopeWrap.Rests"/>).
+        /// </summary>
+        public bool OverEdge(float tolerance) => hasLastEnd && ownWrap.Rests(lastAnchor, lastEnd, tolerance);
+
+        /// <summary>Entre compañeros: los apoyos por los que pasa, y si van hacia <paramref name="climber"/> o al revés.</summary>
+        public RopeWrap WrapToward(Transform climber, out bool reversed)
+        {
+            reversed = lastClimber != climber;
+            return ownWrap;
         }
 
         /// <summary>La cuerda se tensó al parar una caída (evento replicado): tirón visible y el tramo libre recto.</summary>
@@ -123,6 +161,7 @@ namespace ANDES.Rope
         {
             live = false;
             hasLastEnd = false;
+            lastClimber = null;
             snapUntil = 0f;
             ownWrap.Clear();
             path.Clear();

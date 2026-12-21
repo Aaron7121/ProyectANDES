@@ -18,6 +18,14 @@ MonoBehaviour:
   ropeLength: 8
   tetherRadius: 1.5
   tetherCost: 10
+  partnerRopeLength: 8
+  partnerTieRadius: 1.93
+  partnerTieCost: 3
+  partnerResistanceSeconds: 15
+  partnerCatchCost: 3
+  partnerTensionPerSecond: 1
+  partnerHangRecoveryPerSecond: 30
+  partnerSnapLimit: 2.5
   hostSlack: 1
   placeReach: 2
   anchorStandOff: 0.15

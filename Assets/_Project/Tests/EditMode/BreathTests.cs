@@ -428,5 +428,20 @@ namespace ANDES.Tests
                 UnityEngine.Object.DestroyImmediate(tuning);
             }
         }
+
+        // Sostener a un compañero colgado (GDD 4.2, 21 dic 2026): el tirón y la tensión se pierden aunque no alcance.
+        [Test]
+        public void Drain_TakesWhatItCanAndExhaustsAtZero()
+        {
+            Breath breath = Full();
+            breath.Drain(15f);
+            Assert.AreEqual(85f, breath.Current, Tolerance);
+            Assert.IsFalse(breath.Exhausted);
+            breath.Drain(-5f);
+            Assert.AreEqual(85f, breath.Current, Tolerance, "una cantidad negativa no recupera");
+            breath.Drain(200f);
+            Assert.AreEqual(0f, breath.Current, Tolerance, "no baja de cero");
+            Assert.IsTrue(breath.Exhausted, "sin aliento queda agotado y, agarrado, se suelta");
+        }
     }
 }
