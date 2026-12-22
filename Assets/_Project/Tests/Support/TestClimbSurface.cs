@@ -15,5 +15,6 @@ namespace ANDES.Tests
         public Transform Frame => transform;
         public bool IsGrippable => Grippable;
         public SurfaceShake Shake => Shaking;
+        public double BalanceStart { get; set; } = double.NaN;
     }
 }

@@ -43,6 +43,9 @@ namespace ANDES.Player
         /// <summary>La vida máxima y el daño por caída (lo lee también la animación del aterrizaje duro).</summary>
         public LifeTuning Tuning => tuning;
 
+        /// <summary>Golpe no mortal confirmado por el anfitrión. Solo presentación en cada copia.</summary>
+        public event System.Action HitReceived;
+
         void Awake()
         {
             motor = GetComponent<ClimberMotor>();
@@ -121,13 +124,16 @@ namespace ANDES.Player
         {
             if (!IsServer || !IsSpawned || hit.ClientId != OwnerClientId || life == null) return;
             if (hit.Damage > 0f && !Hurt(hit.Damage)) return;
-            if (hit.Push != Vector3.zero && sync != null) PushRpc(hit.Push, sync.TeleportCount);
+            if (sync != null && (hit.Damage > 0f || hit.Push != Vector3.zero))
+                HitRpc(hit.Push, sync.TeleportCount);
         }
 
-        [Rpc(SendTo.Owner, InvokePermission = RpcInvokePermission.Server)]
-        void PushRpc(Vector3 push, byte teleportCount)
+        [Rpc(SendTo.Everyone, InvokePermission = RpcInvokePermission.Server)]
+        void HitRpc(Vector3 push, byte teleportCount)
         {
-            if (teleportCount == motor.TeleportCount) motor.ApplyImpact(push);
+            if (sync == null || teleportCount != sync.TeleportCount) return;
+            if (IsOwner) motor.ApplyImpact(push);
+            HitReceived?.Invoke();
         }
 
         [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Owner)]

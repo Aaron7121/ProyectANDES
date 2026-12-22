@@ -138,7 +138,7 @@ namespace ANDES.Colossus
         }
 
         // Solo el anfitrión cambia el ancla. Al volver a subir se espera un intervalo completo.
-        // Si ya hubo un impulso, terminar ese movimiento evita cortar la recuperación al expulsar al último.
+        // Una vez activa, la Sacudida termina su recuperación aunque el último escalador pierda el apoyo.
         public void UpdateRiders(ref ColossusState s, double now, bool occupied, ColossusShakeStage previous)
         {
             if (!Shake.Enabled || s.Phase != ColossusPhase.Chaos) return;

@@ -55,7 +55,7 @@ En `Sandbox_Colossus`, inicia como anfitrión y acércate a la cabeza o pulsa F5
 - **Núcleo continuo**. El contacto directo alcanza también a quien salta.
 - **Contorno discontinuo**. Es el límite de la onda. Puedes saltarla y el empuje disminuye hacia el borde.
 - **Anillo móvil**. Se cierra sobre el núcleo hasta el impacto. El aviso dura al menos 1,5 s. El anfitrión descarta el daño si no pudo dar ese margen.
-- **Sobre el coloso**. Las pisadas dejan efectos pero no restan vida ni desprenden al escalador. La Sacudida conserva sus reglas.
+- **Sobre el coloso**. Las pisadas dejan efectos pero no restan vida ni desprenden al escalador. El anfitrión programa Sacudidas solo mientras haya alguien agarrado o de pie encima. Si baja el último durante el aviso, lo cancela. Durante la [Sacudida](Docs/ANDES-Reacciones-y-equilibrio.md), los cambios de velocidad e inclinación del apoyo pueden desequilibrarte. Puedes compensar con el stick o agarrarte. Si cruzas el borde, sales con la inercia que llevabas.
 - **Durante la recuperación**. La dirección del golpe queda fija y el jugador puede aprovechar la pausa para subir.
 
 ### Ajustes y autoría

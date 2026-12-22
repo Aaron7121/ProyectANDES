@@ -12,7 +12,7 @@ namespace ANDES.Colossus
         /// <summary>Aviso: se agacha y tiembla, al menos 1,5 s (GDD 5.1). Aún no hay regla.</summary>
         Telegraph = 1,
 
-        /// <summary>La Sacudida: se balancea. Quien está de pie encima sale lanzado; quien se aferra no puede trepar ni
+        /// <summary>La Sacudida: se balancea. Quien está de pie puede resbalar; quien se aferra no puede trepar ni
         /// saltar y gasta aliento.</summary>
         Shake = 2,
 

@@ -115,12 +115,6 @@ namespace ANDES.Player
         public bool WallJumpLanded;
 
         /// <summary>
-        /// De pie (Caminar o Descansar) sobre algo en plena Sacudida (S3 · B4, issue #70; ADR-020): sale lanzado, salvo
-        /// que se agarre en ese mismo frame.
-        /// </summary>
-        public bool Shaken;
-
-        /// <summary>
         /// En Escalar, agarrado a algo en plena Sacudida: aguanta. No puede trepar ni saltar (ni soltarse con un salto,
         /// ni saltar en la pared) y gasta aliento más rápido; sin aliento, o soltando el agarre, se suelta.
         /// </summary>
@@ -134,7 +128,7 @@ namespace ANDES.Player
     /// <code>
     /// Caminar   → Caer       salta
     ///           → Escalar    agarre y Climbable al alcance
-    ///           → Caer       pierde el apoyo pisable o sale lanzado en plena Sacudida (S3 · B4)
+    ///           → Caer       pierde el apoyo pisable
     ///           → Descansar  quieto sobre suelo pisable
     /// Caer      → Caer       salta en el tiempo coyote (el motor aplica el salto)
     ///           → Escalar    agarre y Climbable al alcance
@@ -147,7 +141,7 @@ namespace ANDES.Player
     ///           → Caer       suelta la carga de un salto hacia abajo en una pared: sale hacia atrás (no aferrándose)
     /// Descansar → Caer       salta
     ///           → Escalar    agarre y Climbable al alcance
-    ///           → Caer       pierde el apoyo pisable o sale lanzado en plena Sacudida (S3 · B4)
+    ///           → Caer       pierde el apoyo pisable
     ///           → Caminar    se mueve sobre suelo pisable
     /// Salto     → Caer       la superficie desaparece
     ///           → Escalar    termina el vuelo agarrado
@@ -166,7 +160,7 @@ namespace ANDES.Player
                 case ClimberState.Rest:
                     if (s.Jump) return ClimberState.Fall;
                     if (s.GripReachable) return ClimberState.Climb;
-                    if (s.Shaken || !s.Grounded || !s.OnWalkableGround) return ClimberState.Fall;
+                    if (!s.Grounded || !s.OnWalkableGround) return ClimberState.Fall;
                     return s.HasMoveInput ? ClimberState.Walk : ClimberState.Rest;
 
                 case ClimberState.Fall:

@@ -19,7 +19,7 @@ namespace ANDES.Player
     /// inclinado carga el salto (<see cref="WallJumpCharge"/>) sin dejar de trepar y sale al soltar, sin terminar la
     /// escalada. Con el stick hacia abajo, en una pared, el salto sale hacia atrás y se separa de ella
     /// (<see cref="BackJump"/>). En la Sacudida del coloso (S3 · B4, issue #70; ADR-020), quien está de pie sobre él
-    /// sale lanzado y quien está agarrado aguanta sin trepar ni saltar, gastando aliento más rápido: la etapa la da la
+    /// puede resbalar y quien está agarrado aguanta sin trepar ni saltar, gastando aliento más rápido: la etapa la da la
     /// superficie (<see cref="IClimbSurface.Shake"/>) y la regla la aplica aquí cada dueño. Solo el dueño se mueve aquí
     /// (ADR-002); las demás copias las mueve <see cref="ClimberSync"/> (C2, issue #32). El salto desde el suelo es
     /// variable (ADR-024): soltar saltar mientras sube lo recorta (<see cref="JumpCut"/>).
@@ -115,6 +115,8 @@ namespace ANDES.Player
         // Sacudida del coloso (S3 · B4): la de la base al empezar el frame, y si aguanta agarrado a algo que se sacude.
         SurfaceShake baseShake;
         bool bracing;
+        ImpactPush slip;
+        Vector3 edgeVelocity; // movimiento del apoyo en el último paso antes de cruzar el borde
 
         // Sobre algo que se mueve (S2-3, issue #50; ADR-008 y ADR-015). La base de este frame (lo agarrado, o lo que pisa
         // de pie) y dónde estaba en ella; en el siguiente, lo que la base lo movió: arrastre de pie y velocidad heredada.
@@ -289,8 +291,7 @@ namespace ANDES.Player
             ClimberSignals signals = Sense(now);
             ClimberState next = ClimberTransitions.Next(State, signals);
             if (ClimberTransitions.IsGripLoss(State, next, signals)) GripLossCount++;
-            bool launched = signals.Shaken && next == ClimberState.Fall; // de pie en plena Sacudida
-            if (next != State) ChangeState(next, signals.Jump && !launched, signals.BackJump, launched, now);
+            if (next != State) ChangeState(next, signals.Jump, signals.BackJump, now);
             else if (State == ClimberState.Fall && signals.Jump) Jump(); // salto en el tiempo coyote
 
             // Después del cambio de estado: ChangeState necesita saber si corría en el frame anterior.
@@ -324,15 +325,32 @@ namespace ANDES.Player
             impactPush.Start(speed, tuning.impactPushSeconds);
         }
 
+        internal void SetReactionLock(bool locked)
+        {
+            if (!IsOwner || input == null) return;
+            if (!locked)
+            {
+                input.UnlockActions();
+                return;
+            }
+            input.LockActions();
+            jumpPressedAt = float.NegativeInfinity;
+            grip.Cancel();
+            sprint.Cancel();
+        }
+
         /// <summary>Coloca al personaje de pie y cayendo, sin agarre. Sin pasar por el CharacterController, que si no
         /// deshace el cambio.</summary>
         public void Teleport(Vector3 position)
         {
+            input.UnlockActions();
             body.enabled = false;
             transform.SetPositionAndRotation(position, Upright(transform.forward));
             body.enabled = true;
             velocity = Vector3.zero;
             impactPush = default;
+            slip = default;
+            edgeVelocity = Vector3.zero;
             anchor = default;
             climbExit = ClimbExit.None;
             onWalkableGround = false;
@@ -392,7 +410,6 @@ namespace ANDES.Player
                 BackJump = launched && jumpBack,
                 WallJumpEnded = flightEnded,
                 WallJumpLanded = flightLanded,
-                Shaken = State is ClimberState.Walk or ClimberState.Rest && baseShake == SurfaceShake.Shaking,
                 Bracing = bracing,
             };
         }
@@ -516,7 +533,7 @@ namespace ANDES.Player
         // ---------------------------------------------------------------------------------------------------------
         // Efectos de cada cambio de estado.
 
-        void ChangeState(ClimberState next, bool jumped, bool jumpedBack, bool launched, float now)
+        void ChangeState(ClimberState next, bool jumped, bool jumpedBack, float now)
         {
             ClimberState previous = State;
             airLaunchSpeed = 0f; // el impulso del salto hacia atrás solo dura su caída
@@ -570,22 +587,16 @@ namespace ANDES.Player
                         if (released) regrabAt = now + climbTuning.regrabDelay;
                         airSprint = false;
                     }
-                    else if (launched)
-                    {
-                        // De pie en plena Sacudida (S3 · B4): sale lanzado. Sin coyote ni reagarre inmediato.
-                        velocity = Launch(CurrentBase);
-                        regrabAt = now + climbTuning.regrabDelay;
-                        jumpPressedAt = float.NegativeInfinity;
-                        groundedAt = float.NegativeInfinity;
-                        airSprint = false;
-                    }
                     else
                     {
                         airSprint = sprinting; // saltar o salir de un borde corriendo conserva la velocidad en el aire
                         if (jumped) Jump();
                         else velocity.y = 0f;
                     }
+                    // Al salir de un borde RememberBase ya no tiene apoyo. Conservar la inercia una sola vez.
+                    if (!wasAttached && !basePoint.IsSet) baseVelocity = edgeVelocity;
                     InheritBaseVelocity();
+                    if (!wasAttached) airCarry += slip.Velocity;
                     break;
 
                 case ClimberState.Climb:
@@ -639,6 +650,12 @@ namespace ANDES.Player
         {
             if (next == State) return;
             if (ClimberTransitions.IsAttached(next) || next == ClimberState.Hang) impactPush = default;
+            if (next is not (ClimberState.Walk or ClimberState.Rest))
+            {
+                input.UnlockActions();
+                slip = default;
+                edgeVelocity = Vector3.zero;
+            }
             if (next != ClimberState.Fall) jumpCuttable = false;
             ClimberState previous = State;
             State = next;
@@ -648,6 +665,12 @@ namespace ANDES.Player
 
         // ---------------------------------------------------------------------------------------------------------
         // Caminar, Descansar y Caer: CharacterController.
+
+        // El anfitrión confirma el resbalón. El dueño conserva el stick, el salto y la posibilidad de agarrarse.
+        internal void Slip(Vector3 speed)
+        {
+            if (IsOwner && StandingSurface != null) slip.Start(speed, climbTuning.balanceSlideSeconds);
+        }
 
         // Caminar (o correr, con su velocidad), y Descansar con wish = cero: frena hasta pararse y se pega al suelo.
         void TickGround(Vector3 wish, float speed, float dt, float now)
@@ -661,8 +684,23 @@ namespace ANDES.Player
             velocity = horizontal + Vector3.up * (descent - tuning.groundSnapSpeed);
             Face(wish, dt);
 
-            // Lo que pisa se movió: va con ello en el mismo Move, para que el contacto con el suelo no se pierda.
-            MoveBody(dt, baseCarry);
+            Vector3 slide = slip.Advance(dt);
+            // Seguir también el descenso del plano al resbalar cuesta abajo, sin despegar por la inclinación.
+            slide.y = Mathf.Min(0f, -Vector3.Dot(slide, normal) / normal.y);
+            MoveBody(dt, CarryOnGround() + slide);
+            // Una pendiente que cambia bajo la cápsula puede dejar una separación menor que un
+            // escalón. Confirmar el mismo suelo bajo los pies, sin salvar un borde ni atraer al saltar.
+            if ((!body.isGrounded || !onWalkableGround) && StandingSurface != null && baseCarry != Vector3.zero &&
+                ClimbProbe.TryRaycast(transform.position + Vector3.up * body.radius, Vector3.down,
+                                      body.radius + body.stepOffset, climbTuning.surfaceLayers, transform,
+                                      out RaycastHit support) &&
+                support.collider.GetComponentInParent<IClimbSurface>() == StandingSurface &&
+                ClimbProbe.IsWalkableSlope(support.normal, body.slopeLimit))
+                body.Move(Vector3.down * body.stepOffset);
+
+            edgeVelocity = !onWalkableGround && StandingSurface != null && !double.IsNaN(StandingSurface.BalanceStart)
+                ? baseVelocity : Vector3.zero;
+            if (onWalkableGround && groundSurface != StandingSurface) slip = default;
             baseCarry = Vector3.zero;
             UpdateSupport(now);
         }
@@ -765,8 +803,8 @@ namespace ANDES.Player
         // ---------------------------------------------------------------------------------------------------------
         // Base que se mueve (S2-3, issue #50; ADR-008 y ADR-015).
 
-        // Al empezar el frame: cuánto movió la base el punto donde estaba. De pie, se arrastra con ella (en el Move de
-        // este frame) y gira lo que giró sobre la vertical; agarrado, TickClimb ya sale del agarre. La superficie ya
+        // Al empezar el frame: cuánto movió la base el punto donde estaba. De pie, se arrastra con ella (antes de mover
+        // los pies) y gira lo que giró sobre la vertical; agarrado, TickClimb ya sale del agarre. La superficie ya
         // está en su sitio: MovingBody se mueve antes (orden -1000).
         void FollowBase(float dt)
         {
@@ -785,6 +823,26 @@ namespace ANDES.Player
 
             baseCarry = displacement;
             transform.rotation = basePoint.Turn() * transform.rotation;
+        }
+
+        // El coloso ya se movió. Arrastrar la cápsula desde dentro de la base con Move produce
+        // una segunda expulsión de PhysX y se pierde el contacto. Transportar primero en el marco
+        // del apoyo, salvo que el barrido encuentre un obstáculo. En ese caso Move resuelve el choque.
+        Vector3 CarryOnGround()
+        {
+            if (baseCarry == Vector3.zero) return Vector3.zero;
+            Vector3 center = transform.TransformPoint(body.center);
+            Vector3 half = Vector3.up * (body.height * 0.5f - body.radius);
+            if (Physics.CapsuleCast(center - half, center + half, body.radius, baseCarry.normalized,
+                                    out RaycastHit hit, baseCarry.magnitude, Physics.DefaultRaycastLayers,
+                                    QueryTriggerInteraction.Ignore) &&
+                (hit.collider.GetComponentInParent<IClimbSurface>() != StandingSurface ||
+                 !ClimbProbe.IsWalkableSlope(hit.normal, body.slopeLimit)))
+                return baseCarry;
+
+            transform.position += baseCarry;
+            Physics.SyncTransforms();
+            return Vector3.zero;
         }
 
         // Si algo que se mueve se metió en él (la losa o la pared barriendo a quien está de pie en el suelo), sale por el
@@ -954,40 +1012,6 @@ namespace ANDES.Player
             away = away.sqrMagnitude > 1e-4f ? away.normalized : -transform.forward;
             airLaunchSpeed = BackJump.AwaySpeedFor(jumpCharge, t.backJumpAwaySpeed, t.backJumpChargedAwaySpeed);
             return away * airLaunchSpeed + Vector3.up * t.backJumpUpSpeed;
-        }
-
-        // Sacudida del coloso (S3 · B4, issue #70): quien está de pie encima sale lanzado hacia el costado por el que está,
-        // con las velocidades de ClimbTuning. El costado es el eje lateral del hueso que pisa (en el coloso, a lo ancho
-        // del cuerpo); en el eje mismo, hacia donde mira. Sin entrada no frena en el aire, como el salto hacia atrás.
-        Vector3 Launch(IClimbSurface from)
-        {
-            ClimbTuning t = climbTuning;
-            Vector3 side = from.IsUsable()
-                ? ShakeLaunchDirection(from.Frame.right, from.Frame.position, transform.position, transform.forward)
-                : ShakeLaunchDirection(Vector3.zero, Vector3.zero, transform.position, transform.forward);
-            airLaunchSpeed = t.shakeLaunchAwaySpeed;
-            return side * t.shakeLaunchAwaySpeed + Vector3.up * t.shakeLaunchUpSpeed;
-        }
-
-        /// <summary>
-        /// Hacia dónde sale lanzado, en horizontal y normalizado, quien está de pie en plena Sacudida (S3 · B4): por el
-        /// eje lateral de lo que pisa (<paramref name="sideAxis"/>, su <c>right</c>), hacia el costado en que está
-        /// <paramref name="position"/>; a menos de 5 cm del eje, o sin eje horizontal, hacia donde mira.
-        /// </summary>
-        public static Vector3 ShakeLaunchDirection(Vector3 sideAxis, Vector3 framePosition, Vector3 position,
-            Vector3 forward)
-        {
-            Vector3 side = Vector3.ProjectOnPlane(sideAxis, Vector3.up);
-            if (side.sqrMagnitude > 1e-4f)
-            {
-                side.Normalize();
-                float offset = Vector3.Dot(position - framePosition, side);
-                if (Mathf.Abs(offset) < 0.05f) side = Vector3.zero;
-                else if (offset < 0f) side = -side;
-            }
-            else side = Vector3.zero;
-            if (side.sqrMagnitude < 1e-4f) side = Vector3.ProjectOnPlane(forward, Vector3.up);
-            return side.sqrMagnitude > 1e-4f ? side.normalized : Vector3.forward;
         }
 
         // Paga el salto y lo lanza por la cara en la dirección del stick, con el mismo «arriba» que usa trepar. La

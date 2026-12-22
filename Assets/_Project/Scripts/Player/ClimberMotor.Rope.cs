@@ -10,8 +10,8 @@ namespace ANDES.Player
     /// <list type="bullet">
     /// <item>La cuerda rodea lo que se interpone (el coloso, una pared): <see cref="RopeWrap"/> guarda los apoyos y el largo
     /// se mide por ellos. Atado, trepa y camina libre dentro del largo; un paso que lo alejaría más no se da.</item>
-    /// <item>La cuerda se recoge sola (<see cref="RopeCatch"/>): si cae (soltarse, agotarse, salir de un borde, salir
-    /// lanzado en la Sacudida), se bloquea al bajar <see cref="ClimbTuning.ropeCatchSlack"/> por debajo de donde dejó el
+    /// <item>La cuerda se recoge sola (<see cref="RopeCatch"/>): si cae (soltarse, agotarse, salir de un borde o
+    /// resbalar en la Sacudida), se bloquea al bajar <see cref="ClimbTuning.ropeCatchSlack"/> por debajo de donde dejó el
     /// apoyo y lo deja colgado ahí (<see cref="ClimberState.Hang"/>), sin herida: la caída se cancela como al agarrarse.
     /// Por encima del ancla cae hasta pasarla, como en escalada de verdad. En cordada solo si otro atado sigue agarrado
     /// (<see cref="RopeBears"/>); si no, sigue cayendo y queda desatado.</item>
@@ -475,7 +475,7 @@ namespace ANDES.Player
             if (TryFindGrip(now))
             {
                 ropeClimb = 0;
-                ChangeState(ClimberState.Climb, false, false, false, now);
+                ChangeState(ClimberState.Climb, false, false, now);
                 return;
             }
 
@@ -577,7 +577,7 @@ namespace ANDES.Player
             if (body.isGrounded && velocity.y <= 0f && onWalkableGround)
             {
                 ropeClimb = 0;
-                ChangeState(ClimberState.Walk, false, false, false, now);
+                ChangeState(ClimberState.Walk, false, false, now);
             }
         }
 

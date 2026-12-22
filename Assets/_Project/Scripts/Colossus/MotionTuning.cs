@@ -13,6 +13,9 @@ namespace ANDES.Colossus
         [Tooltip("Apagado, la superficie se queda en su pose de origen: corrida de control del banco.")]
         public bool moving = true;
 
+        [Tooltip("Banco de equilibrio en la losa. Segundos entre ventanas de prueba. Cero lo desactiva.")]
+        [Min(0f)] public float balanceTestSeconds;
+
         [Header("Traslación")]
         [Tooltip("Dirección en espacio de mundo.")]
         public Vector3 axis = Vector3.right;
