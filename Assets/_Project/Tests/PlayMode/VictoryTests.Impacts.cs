@@ -37,6 +37,171 @@ namespace ANDES.Tests
         }
 
         [UnityTest]
+        public IEnumerator Solo_SandboxSpawnsTogetherAndOnlyTheDefeatedMinionReturns()
+        {
+            var player = new GroundPlayer { OwnerClientId = 27, OnGround = true, ImpactCenter = new Vector3(0, 0.9f, 60) };
+            var floor = new GameObject("Suelo de esbirros", typeof(BoxCollider));
+            floor.transform.position = new Vector3(0, -0.5f, 60);
+            floor.transform.localScale = new Vector3(40, 1, 40);
+            ClimberRegistry.Add(player);
+            try
+            {
+                SpawnHost(enableMinions: true);
+                var director = colossusObject.GetComponent<MinionDirector>();
+                var body = colossusObject.GetComponent<ColossusBody>();
+                minionTuning.sandboxSpawns = true;
+                minionTuning.spawnAllOnAwake = true;
+                minionTuning.scaleWithPlayers = false;
+                minionTuning.groundMinionCount = 3;
+                minionTuning.bodyMinionCount = 2;
+                minionTuning.maxActiveMinions = 6;
+                minionTuning.groundSpawnDistance = 8;
+                minionTuning.spawnSeparation = 3;
+                minionTuning.fallVisualSeconds = 0.1f;
+                minionTuning.respawnEnabled = true;
+                minionTuning.respawnSeconds = 0.5f;
+                yield return null;
+
+                Assert.AreEqual(5, director.ActiveCount);
+                var ground = new List<Transform>();
+                int onBody = 0;
+                foreach (Transform child in director.transform)
+                {
+                    if (!child.gameObject.activeSelf) continue;
+                    if (child.name == "Esbirro de tierra") ground.Add(child);
+                    if (child.name == "Esbirro del cuerpo") onBody++;
+                }
+                Assert.AreEqual(3, ground.Count);
+                Assert.AreEqual(2, onBody);
+                for (int i = 0; i < ground.Count; i++)
+                    for (int j = 0; j < i; j++)
+                        Assert.GreaterOrEqual(Vector3.Distance(ground[i].position, ground[j].position),
+                            minionTuning.spawnSeparation);
+
+                double hitTime = body.SampleTime;
+                EventBus.Publish(new GroundImpact
+                {
+                    Source = body.NetworkObjectId, Stage = ImpactStage.Hit, Point = ground[0].position,
+                    Strength = 1f, CoreRadius = 1f, Id = 77
+                });
+                float deadline = Time.realtimeSinceStartup + TimeoutSeconds;
+                while (ground[0].gameObject.activeSelf && Time.realtimeSinceStartup < deadline) yield return null;
+                Assert.AreEqual(4, director.ActiveCount);
+                minionTuning.bodyMinionCount = 1;
+                yield return null;
+                Assert.AreEqual(3, director.ActiveCount);
+                while (!ground[0].gameObject.activeSelf && Time.realtimeSinceStartup < deadline) yield return null;
+                Assert.GreaterOrEqual(body.SampleTime - hitTime,
+                    (double)minionTuning.fallVisualSeconds + minionTuning.respawnSeconds);
+                Assert.AreEqual(4, director.ActiveCount);
+                Assert.IsTrue(ground[0].GetComponentInChildren<LineRenderer>().enabled, "reaparece con aviso");
+
+                minionTuning.bodyMinionCount = 0;
+                minionTuning.groundMinionCount = 6;
+                yield return null;
+                Assert.AreEqual(6, director.ActiveCount);
+                ground.Clear();
+                foreach (Transform child in director.transform)
+                {
+                    if (child.name != "Esbirro de tierra" || !child.gameObject.activeSelf) continue;
+                    foreach (Transform other in ground)
+                        Assert.GreaterOrEqual(Vector3.Distance(other.position, child.position), minionTuning.spawnSeparation);
+                    ground.Add(child);
+                }
+                Assert.AreEqual(6, ground.Count);
+                minionTuning.groundMinionCount = 0;
+                yield return null;
+                Assert.AreEqual(0, director.ActiveCount);
+                minionTuning.sandboxSpawns = false;
+                yield return null;
+                Assert.AreEqual(1, director.ActiveCount, "vuelve el calendario del GDD");
+            }
+            finally
+            {
+                ClimberRegistry.Remove(player);
+                Object.Destroy(floor);
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator GroundMinion_RollsOnceAndPushesWithoutDamage() => CheckRoll(false);
+
+        [UnityTest]
+        public IEnumerator GroundMinion_LateralDodgeAvoidsPush() => CheckRoll(true);
+
+        IEnumerator CheckRoll(bool dodge)
+        {
+            var floor = new GameObject("Suelo de esbirros", typeof(BoxCollider));
+            floor.transform.position = new Vector3(0, -0.5f, 65);
+            floor.transform.localScale = new Vector3(30, 1, 30);
+            var player = new GroundPlayer { OwnerClientId = 27, OnGround = true, ImpactCenter = new Vector3(0, 0.9f, 60) };
+            var hits = new List<ClimberHit>();
+            var mesh = new Mesh();
+            ClimberRegistry.Add(player);
+            EventBus.Subscribe<ClimberHit>(hits.Add);
+            try
+            {
+                SpawnHost(enableMinions: true);
+                var director = colossusObject.GetComponent<MinionDirector>();
+                // Esta prueba necesita un tramo de marcha antes de la rodada, incluso al ajustar el alcance en Play.
+                minionTuning.groundSpawnDistance = 8f;
+                minionTuning.groundAttackRange = 2.2f;
+                minionTuning.rollSpeed = 7f;
+                minionTuning.groundSpeed = 5f;
+                yield return null;
+                var ground = director.transform.Find("Esbirro de tierra");
+                var renderer = ground.GetComponentInChildren<SkinnedMeshRenderer>(true);
+                var warning = ground.GetComponentInChildren<LineRenderer>(true);
+                float deadline = Time.realtimeSinceStartup + TimeoutSeconds;
+                bool measured = false;
+                while (Time.realtimeSinceStartup < deadline)
+                {
+                    yield return null;
+                    if (!ground.gameObject.activeSelf) continue;
+                    if (measured && warning.enabled) break;
+                    if (warning.enabled || ground.position.z >= player.ImpactCenter.z + director.Tuning.groundSpawnDistance)
+                        continue;
+                    renderer.BakeMesh(mesh);
+                    float lowest = float.PositiveInfinity, highest = float.NegativeInfinity;
+                    foreach (Vector3 vertex in mesh.vertices)
+                    {
+                        float height = (renderer.transform.position + renderer.transform.rotation * vertex).y;
+                        lowest = Mathf.Min(lowest, height);
+                        highest = Mathf.Max(highest, height);
+                    }
+                    Assert.That(lowest, Is.EqualTo(0f).Within(0.01f), "planta al caminar");
+                    Assert.That(highest - lowest, Is.EqualTo(minionTuning.visualHeight).Within(minionTuning.visualHeight * 0.15f),
+                        "la altura de la malla animada debe seguir el valor configurado");
+                    measured = true;
+                }
+                Assert.IsTrue(measured && warning.enabled, "persecución y aviso");
+                Vector3 origin = ground.position;
+                if (dodge) player.ImpactCenter += Vector3.right * (director.Tuning.groundDodgeMargin + 0.2f);
+                while (warning.enabled && Time.realtimeSinceStartup < deadline) yield return null;
+                float end = Time.time + director.Tuning.groundAttackRange / director.Tuning.rollSpeed;
+                while (Time.time <= end && Time.realtimeSinceStartup < deadline) yield return null;
+                yield return null;
+                Assert.That(Vector3.Distance(origin, ground.position),
+                    Is.EqualTo(director.Tuning.groundAttackRange).Within(0.01f));
+                Assert.AreEqual(dodge ? 0 : 1, hits.Count);
+                if (!dodge)
+                {
+                    Assert.AreEqual(player.OwnerClientId, hits[0].ClientId);
+                    Assert.AreEqual(0f, hits[0].Damage);
+                    Assert.AreEqual(false, hits[0].Detach);
+                    Assert.That(hits[0].Push.z, Is.EqualTo(-director.Tuning.groundPushSpeed).Within(0.01f));
+                }
+            }
+            finally
+            {
+                EventBus.Unsubscribe<ClimberHit>(hits.Add);
+                ClimberRegistry.Remove(player);
+                Object.Destroy(mesh);
+                Object.Destroy(floor);
+            }
+        }
+
+        [UnityTest]
         public IEnumerator Solo_ShakeRequiresRiderAndCancelsWarningOnDismount()
         {
             SpawnHost(shake: true);

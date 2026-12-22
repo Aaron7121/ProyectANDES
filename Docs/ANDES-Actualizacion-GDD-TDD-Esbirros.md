@@ -1,6 +1,6 @@
 # ANDES. Esbirros del coloso
 
-Actualización propuesta del GDD y del TDD. Corte del 21 de diciembre de 2026.
+Actualización propuesta del GDD y del TDD. Corte del 22 de diciembre de 2026.
 
 **Alcance del corte.** Trabajo local de `feat/esbirros` desde `c1ba0cc`. Los esbirros son minigólems del anfitrión que aparecen de forma progresiva durante Despertar y Caos. No agarran: empujan. El empuje no resta vida por sí mismo; la caída resultante aplica las reglas de vida existentes. Las cifras son las iniciales del prototipo y se ajustan en playtest.
 
@@ -28,13 +28,29 @@ Los esbirros solo actúan en Despertar y Caos. Al volver a Calma, al resolverse 
 
 Los puntos débiles se cuentan cuando completan su carga por primera vez, aunque después venza su ventana de sincronía. Si el cupo no permite liberar un puesto cuando llega su condición, el puesto queda omitido para el resto del encuentro y no se recupera si después entran más jugadores.
 
+## Sandbox. Probar grupos y reapariciones
+
+En [MinionTuning.asset](../Assets/_Project/Tuning/MinionTuning.asset), abre **Spawn Settings · Pruebas de esbirros**. En el Editor o en la escena `Sandbox_Colossus`, activa **Sandbox Spawns** para probar grupos al despertar, incluso con un único anfitrión. Desactívalo para recuperar el calendario del GDD. Cambiar de calendario reinicia los puestos.
+
+| Campo | Inicial | Efecto |
+| --- | ---: | --- |
+| Ground Minion Count / Body Minion Count | 3 / 2 | Cantidades de tierra y del cuerpo. Cero desactiva el tipo correspondiente. |
+| Spawn All On Awake | Sí | Todos emergen a la vez al entrar en Despertar o directamente en Caos. |
+| Spawn Interval | 2 s | Con la opción anterior apagada, separa las primeras apariciones. Primero salen los de tierra y luego los del cuerpo. |
+| Spawn Separation | 3 m | Separación mínima prevista en el círculo inicial de tierra y distancia lateral entre puestos de un mismo apoyo. |
+| Respawn Enabled / Respawn Seconds | Sí / 15 s | Cada puesto derrotado cuenta su propia espera desde el fin de la caída. Después vuelve a emerger con el aviso completo. |
+| Max Active Minions | 6 | Tope conjunto ajustable hasta 12. Si se supera el tope, se reparte entre ambos tipos según las cantidades solicitadas. |
+| Scale With Players | No | Si se activa, el anfitrión multiplica las cantidades por el número de jugadores antes de aplicar el tope. |
+
+Para probar solo cinco rodadas simultáneas, usa cinco de tierra, cero del cuerpo y un tope de al menos cinco. Un tropiezo es una recuperación y conserva el puesto. La Sacudida y los golpes dirigidos del jefe sí pueden derrotar esbirros. Los del cuerpo esperan a que termine la Sacudida para reaparecer. Calma y Resolución cancelan todos los temporizadores.
+
 ## GDD. Qué hacen y cómo se leen
 
 ### Esbirro de tierra
 
 Camina por el suelo del mundo y persigue al escalador consciente que esté en tierra y no sobre el coloso. No puede atacar a quien está agarrado, de pie sobre el cuerpo o incapacitado.
 
-Al llegar al alcance se detiene, adopta una pose de alerta y dibuja un anillo en el suelo durante al menos 1,5 s. El aviso combina forma, movimiento y sonido; no depende solo del color. Al terminar el aviso se lanza en línea recta hacia la última posición conocida del objetivo. Si el objetivo sigue dentro del alcance más el margen de esquiva, lo empuja horizontalmente sin daño directo y recarga. Si se apartó o subió al coloso, falla y tropieza durante 4 s.
+Al llegar al alcance se detiene y fija el rumbo. Durante al menos 1,5 s dibuja en el suelo el recorrido completo con los extremos redondeados. El esbirro se recoge y rueda en línea recta. Si alcanza al escalador al que apuntó, lo empuja una sola vez en la dirección anunciada, sin daño directo, y recarga. Se puede salir lateralmente de la zona, saltar durante el contacto o subir al coloso. Si falla, tropieza durante 4 s.
 
 Un golpe dirigido del coloso (golpe frontal o masivo, no un paso ni una pisada) entierra al esbirro si cae dentro del núcleo del impacto más un margen de 0,8 m. La Sacudida no afecta a los esbirros de tierra.
 
@@ -55,6 +71,8 @@ La Sacudida derrota a todos los esbirros del cuerpo que sigan activos, incluidos
 | Aparición | Altura sobre el apoyo del cuerpo | 0,35 m |
 | Tierra | Velocidad / alcance | 5 m/s / 2,2 m |
 | Tierra | Aviso / margen de esquiva | 1,5 s / 1,2 m |
+| Tierra | Velocidad de rodada / radio visual / tiempo de recogida | 7 m/s / 0,74 m / 0,38 s |
+| Tierra | Altura de sondeo al aparecer / desnivel por paso / pendiente máxima | 5 m / 0,55 m / 48° |
 | Tierra | Empuje / recarga / recuperación | 9 m/s / 4 s / 1 s |
 | Tierra | Tropiezo tras fallar | 4 s |
 | Cuerpo | Velocidad / alcance | 2 m/s / 2 m |
@@ -71,13 +89,13 @@ Los pasos tienen fuerza 0,35, las pisadas 0,65 y el golpe frontal 1; el umbral d
 
 **ADR-002.** El anfitrión es dueño de la simulación de los esbirros: decide apariciones, objetivos, avisos, empujes y derrotas. Cada cliente solo dibuja las poses locales a partir del estado replicado; no se replican huesos ni física de los esbirros.
 
-`MinionDirector` es un `NetworkBehaviour` en la raíz de `Colossus.prefab`, con orden de ejecución posterior a `ColossusBody` y `WeakPoints`. Publica una `NetworkList<MinionSnapshot>` de cuatro puestos fijos, uno por `MinionSlot`. Cada instantánea lleva tipo, fase, posición de mundo, rumbo, marcas de tiempo `Since` y `Until` en reloj del servidor, objetivo y variante. Los clientes reproducen la fase con el reloj local usando esas marcas, de modo que un aviso de 1,5 s se ve igual en todas las máquinas.
+`MinionDirector` es un `NetworkBehaviour` en la raíz de `Colossus.prefab`, con orden de ejecución posterior a `ColossusBody` y `WeakPoints`. Publica una `NetworkList<MinionSnapshot>` de cuatro puestos para el GDD o doce para pruebas. Cada instantánea lleva tipo, fase, posición de mundo, rumbo, distancia de marcha, marcas de tiempo `Since` y `Until` en reloj del servidor, objetivo y variante. Los clientes crean el visual al activarse cada puesto y lo reutilizan al reaparecer.
 
 Cada frame, el anfitrión:
 
 1. Lee la fase del coloso con `ColossusStates.PhaseAt`. Fuera de Despertar y Caos llama a `ResetEncounter` y publica puestos vacíos.
 2. Detecta el primer agarre consultando `ClimberRegistry` y comprueba los puntos débiles ya activos.
-3. Avanza `MinionRoster`, que libera cada puesto una sola vez según las condiciones y los cupos de `MinionRules`.
+3. Avanza `MinionRoster` en el calendario del GDD. En pruebas usa `StepSandbox` para calcular cupos y tiempos sin exigir agarres o puntos débiles.
 4. Mueve a los esbirros, resuelve avisos y golpes, y detecta la Sacudida y los `GroundImpact` dirigidos.
 5. Publica solo los puestos que cambiaron.
 
@@ -99,22 +117,28 @@ Las reglas puras viven en `MinionRules` y el calendario en `MinionRoster`; ambos
 
 `MinionVisual` instancia en local el mismo modelo del jefe (`Golem.fbx`, material `Golem.mat`, sin plataformas `Descanso_*` ni colisionadores, en capa ignorada por rayos), lo escala a 1,8 m y lo tiñe con `MaterialPropertyBlock`: piedra terrosa y musgo verde para tierra, basalto frío y liquen gris azulado para el cuerpo. La distinción entre tipos es por tinte, no por una malla nueva; `Golem.fbx` no trae los ojos como submalla aparte. Comparte malla, material y clips sin modificarlos.
 
-Cada esbirro tiene su `Animator` en `Esqueleto` y un `PlayableGraph` manual con los clips del jefe: `Despertar` al emerger, `Caminar` en persecución (el ciclo avanza según la velocidad y `walkStrideMeters`), `Ataque1` durante el aviso y la recuperación —el pie golpea al final del aviso, en `strikeFraction`—, `Alerta` al tropezar y `Sacudida` al caer. Antes de muestrear se restablece el esqueleto a reposo, de modo que la pose es determinista a partir de la fase y del tiempo local (`Since`, `Until`). En las poses apoyadas (persecución, aviso, recuperación y tropiezo) se mide el hueso de pata más bajo tras muestrear el clip y se desplaza el modelo en Y para que la planta toque el suelo; emerger y caer conservan su hundimiento vertical. El anillo de aviso sigue siendo un `LineRenderer` que no depende solo del color. Al despawn se destruyen el grafo, los visuales y el material temporal del anillo.
+Cada esbirro tiene su `Animator` en `Esqueleto` y un `PlayableGraph` manual. Conserva `Despertar` al emerger, `Caminar` en persecución, `Ataque1` al empujar desde el cuerpo y `Sacudida` al caer. El anfitrión acumula en `MinionSnapshot.WalkMeters` la distancia de marcha sin el arrastre del coloso. El ciclo se detiene al parar. La altura se obtiene de la malla en reposo y las plantas se apoyan con los vértices de las cinco patas transformados por sus huesos. El anfitrión vuelve a sondear el terreno al avanzar.
+
+**Rodada en tierra, 22 de diciembre de 2026.** Excepción autorizada a ADR-004 para esta animación por código en Unity. La pose parte de `Alerta`. La recogida empieza al final del aviso, la fase `Rolling` gira el modelo alrededor del centro y la salida completa la vuelta antes de recuperar el apoyo. Cada máquina calcula el giro con el reloj del servidor. El anfitrión barre el segmento recorrido en cada actualización con radio `groundDodgeMargin`, valida el objetivo y limita el empuje a uno por ataque. El tipo de fase y la distancia de marcha requieren la misma versión en todos los pares.
+
+`MinionAura` mantiene humo local y emite destellos en espacio de mundo por metro de avance. El núcleo de la bola usa el mismo giro que el modelo. `MinionTuning` controla la silueta, el tamaño, las duraciones y la densidad. El jefe usa `OndaColoso` para dibujar cuatro filos azules y una cruz dentro del frente circular de la onda y de su eco. El borde sigue el radio de contacto de `GroundImpact.FrontAt`. El dibujo interior es decorativo.
 
 **Pendiente.** Falta validar en Multiplayer Play Mode con 2 y 4 jugadores la coincidencia de avisos, empujes, bloqueos de reagarre e interrupciones de carga, como exige la guía para código de red, y comprobar visualmente el tamaño, la orientación y el tinte de los esbirros frente al jefe en `Sandbox_Colossus`.
 
 ## TDD. Validación y decisiones pendientes
 
-Las pruebas se ejecutaron en Unity 6000.3.28f1 en modo por lotes, sin gráficos. Las cifras incluyen las pruebas que ya existían en el proyecto.
+Las pruebas del 22 de diciembre se ejecutaron en una copia local con Unity 6000.3.28f1 por lotes. Incluyen el cambio local previo de posición inicial en `Climber.prefab`, que queda fuera de los cambios de los esbirros. Los resultados de cámara corresponden a esa copia.
 
 | Conjunto | Pasaron | Cobertura relevante para esta rama |
 | --- | ---: | --- |
-| `EditMode` | 777/777 | Cupos de 1 a 4 jugadores, calendario único, condiciones que no gastan puestos, reset, tipos de puesto, huesos permitidos, objetivos de tierra, alcance y esquiva, umbral de golpe dirigido, instantánea activa, valores seguros del asset, enlaces visuales del modelo y los clips del jefe y altura medible del modelo. |
-| `PlayMode` | 6/9 | Se mantienen las pruebas de anfitrión, impactos y victoria. Los 3 fallos son los de `ClimberCameraTests` ya presentes en `main` (profundidad, plano en agarre y rig local); no tocan la rama de esbirros. |
+| `EditMode` | 793/793 | Incluye los cupos fijos y por jugador, intervalos, tiempos de reaparición, separación, barrido horizontal, esquiva lateral, distancia de marcha y recursos visuales. |
+| `PlayMode` | 12/12 | Anfitrión local, aparición simultánea de cinco esbirros, reaparición individual, cambios de cantidad en Play, apoyo de las patas, rodada, esquiva, impactos del jefe, cámara y victoria. |
 
-En `VictoryTests.SpawnHost` se desactiva `MinionDirector` para que las pruebas del coloso y de los puntos débiles midan solo el comportamiento existente. Las pruebas de esbirros son de reglas y assets; falta la prueba de integración en red con jugadores reales.
+Las dos pruebas de rodada y la de aparición activan `MinionDirector` con `SpawnHost(enableMinions: true)`, una copia de los ajustes y un objetivo simulado. Las demás pruebas de anfitrión lo dejan desactivado para aislar al coloso y los puntos débiles.
 
 ### Comprobación manual pendiente en Multiplayer Play Mode
+
+Con 2 y 4 jugadores, prueba primero **Sandbox Spawns** con cantidades fijas. Comprueba en todos los clientes el mismo grupo, el retorno individual de cada derrotado, la entrada tardía y el reinicio. Después desactiva **Sandbox Spawns** para comprobar el calendario siguiente.
 
 Con 4 jugadores: despertar el coloso y ver salir a tierra #1; agarrarse y ver salir a cuerpo #1; completar un punto y ver tierra #2; completar el segundo y ver cuerpo #2. Con 3 jugadores no debe aparecer tierra #2 y con 2 no deben aparecer los segundos esbirros. En todos los casos, comprobar que el aviso dura al menos 1,5 s, que el empuje de tierra solo desplaza, que el del cuerpo desengancha y corta una carga, que la Sacudida retira a los del cuerpo, que un golpe frontal entierra a los de tierra y que un paso o pisada no lo hace. Repetir con 2 jugadores y con un cliente que entre tarde.
 
@@ -146,4 +170,4 @@ Las rutas de código y pruebas parten de `Assets/_Project`. Los archivos de cód
 
 ### Pruebas nuevas y adaptadas
 
-En Tests/EditMode se añadió [`MinionTests`](../Assets/_Project/Tests/EditMode/MinionTests.cs). En Tests/PlayMode se ajustó [`VictoryTests`](../Assets/_Project/Tests/PlayMode/VictoryTests.cs) para aislar las pruebas del coloso de los esbirros.
+En Tests/EditMode se añadió [`MinionTests`](../Assets/_Project/Tests/EditMode/MinionTests.cs). En Tests/PlayMode se ajustó [`VictoryTests`](../Assets/_Project/Tests/PlayMode/VictoryTests.cs) y se añadieron los casos de contacto y esquiva en [`VictoryTests.Impacts`](../Assets/_Project/Tests/PlayMode/VictoryTests.Impacts.cs).

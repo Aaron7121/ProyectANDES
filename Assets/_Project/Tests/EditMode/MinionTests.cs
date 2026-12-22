@@ -14,6 +14,91 @@ namespace ANDES.Tests
     {
         static readonly MinionSlot[] Pending = new MinionSlot[MinionRules.SlotCount];
 
+        [TestCase(1, false, 3, 2, 6, 3, 2)]
+        [TestCase(4, false, 3, 2, 6, 3, 2)]
+        [TestCase(2, true, 2, 1, 8, 4, 2)]
+        [TestCase(4, true, 3, 2, 6, 4, 2)]
+        [TestCase(1, false, 0, 0, 6, 0, 0)]
+        [TestCase(1, false, 0, 8, 6, 0, 6)]
+        [TestCase(1, false, 12, 0, 12, 12, 0)]
+        public void Sandbox_CountsRespectBothTypesAndCap(int players, bool scale, int ground, int body, int cap,
+            int expectedGround, int expectedBody)
+        {
+            var tuning = ScriptableObject.CreateInstance<MinionTuning>();
+            try
+            {
+                tuning.groundMinionCount = ground;
+                tuning.bodyMinionCount = body;
+                tuning.maxActiveMinions = cap;
+                tuning.scaleWithPlayers = scale;
+                Assert.AreEqual((expectedGround, expectedBody), MinionRules.SandboxCounts(tuning, players));
+            }
+            finally { Object.DestroyImmediate(tuning); }
+        }
+
+        [Test]
+        public void Sandbox_IntervalAppliesOnlyToFirstWaveAndEachDefeatHasItsOwnClock()
+        {
+            var tuning = ScriptableObject.CreateInstance<MinionTuning>();
+            try
+            {
+                tuning.spawnAllOnAwake = true;
+                Assert.IsTrue(MinionRules.SandboxReady(tuning, 5, 10, null, 10));
+                tuning.spawnAllOnAwake = false;
+                tuning.spawnInterval = 2;
+                Assert.IsTrue(MinionRules.SandboxReady(tuning, 0, 10, null, 10));
+                Assert.IsFalse(MinionRules.SandboxReady(tuning, 2, 10, null, 13.99));
+                Assert.IsTrue(MinionRules.SandboxReady(tuning, 2, 10, null, 14));
+                tuning.respawnEnabled = true;
+                tuning.respawnSeconds = 5;
+                Assert.IsTrue(MinionRules.SandboxReady(tuning, 1, 10, 20, 25));
+                Assert.IsFalse(MinionRules.SandboxReady(tuning, 0, 10, 21, 25));
+                tuning.respawnSeconds = 0;
+                Assert.IsTrue(MinionRules.SandboxReady(tuning, 0, 10, 21, 21));
+                tuning.respawnEnabled = false;
+                Assert.IsFalse(MinionRules.SandboxReady(tuning, 0, 10, 21, 1000));
+            }
+            finally { Object.DestroyImmediate(tuning); }
+        }
+
+        [Test]
+        public void Sandbox_TwelveGroundMinionsHaveRoomEvenWithSmallRadius()
+        {
+            for (int i = 0; i < 12; i++)
+            {
+                Vector3 a = MinionRules.GroundOffset(Vector3.forward, i, 12, 1, 3);
+                Vector3 b = MinionRules.GroundOffset(Vector3.forward, (i + 1) % 12, 12, 1, 3);
+                Assert.That(Vector3.Distance(a, b), Is.EqualTo(3f).Within(0.001f));
+            }
+        }
+
+        [Test]
+        public void WalkDistanceIsPartOfTheReplicatedPose()
+        {
+            var sample = new MinionSnapshot { Kind = MinionKind.Ground, Phase = MinionPhase.Chase };
+            var moved = sample;
+            moved.WalkMeters = 1f;
+            Assert.AreNotEqual(sample, moved);
+        }
+
+        [TestCase(0f, 1.1f, true)]  // atraviesa el centro en un solo frame
+        [TestCase(1.21f, 1.1f, false)] // esquiva lateral dentro del antiguo radio
+        [TestCase(0f, 3.39f, true)]
+        [TestCase(0f, 3.41f, false)]
+        [TestCase(0f, -1.21f, false)]
+        public void RollSweepsOnlyTheAnnouncedLane(float x, float z, bool hit)
+        {
+            Assert.AreEqual(hit, MinionRules.RollConnects(Vector3.zero, Vector3.forward * 2.2f,
+                new Vector3(x, 0.9f, z), 1.2f));
+        }
+
+        [Test]
+        public void StationaryRollSampleUsesContactRadius()
+        {
+            Assert.IsTrue(MinionRules.RollConnects(Vector3.one, Vector3.one, Vector3.one, 0.5f));
+            Assert.IsFalse(MinionRules.RollConnects(Vector3.one, Vector3.one, Vector3.zero, 0.5f));
+        }
+
         static int Step(MinionRoster roster, bool awake, bool gripped, int points, int players)
         {
             return roster.Step(awake, gripped, points, players, Pending);
@@ -201,8 +286,8 @@ namespace ANDES.Tests
             var tuning = AssetDatabase.LoadAssetAtPath<MinionTuning>("Assets/_Project/Tuning/MinionTuning.asset");
             Assert.IsNotNull(tuning);
             Assert.GreaterOrEqual(tuning.emergeSeconds, 1.5f);
-            Assert.GreaterOrEqual(tuning.groundTelegraphSeconds, 1.5f);
-            Assert.GreaterOrEqual(tuning.bodyTelegraphSeconds, 1.5f);
+            Assert.GreaterOrEqual(tuning.GroundWarning, 1.5f);
+            Assert.GreaterOrEqual(tuning.BodyWarning, 1.5f);
         }
 
         [Test]
@@ -212,6 +297,11 @@ namespace ANDES.Tests
             Assert.IsNotNull(tuning);
             Assert.IsNotNull(tuning.golemModel);
             Assert.IsNotNull(tuning.golemMaterial);
+            Assert.IsNotNull(tuning.auraShader);
+            Assert.IsFalse(ShaderUtil.ShaderHasError(tuning.auraShader));
+            Assert.Greater(tuning.rollSpeed, 0f);
+            Assert.Greater(tuning.sparksPerMeter, 0f);
+            Assert.IsTrue(tuning.golemModel.GetComponentInChildren<SkinnedMeshRenderer>(true).sharedMesh.isReadable);
             Assert.IsNotNull(tuning.golemModel.GetComponentInChildren<SkinnedMeshRenderer>(true),
                 "el modelo del jefe debe traer su malla con pesos");
             Assert.IsNotNull(tuning.walkClip);
@@ -224,7 +314,7 @@ namespace ANDES.Tests
             Assert.Greater(tuning.attackClip.length, 0f);
             Assert.Greater(tuning.awakenClip.length, 0f);
             Assert.Greater(tuning.shakeClip.length, 0f);
-            Assert.AreEqual(1.8f, tuning.visualHeight, 0.001f);
+            Assert.That(tuning.visualHeight, Is.GreaterThanOrEqualTo(0.5f), "la altura de prueba puede ajustarse");
             Assert.Greater(tuning.walkStrideMeters, 0f);
             Assert.Greater(tuning.strikeFraction, 0f);
             Assert.Less(tuning.strikeFraction, 1f);

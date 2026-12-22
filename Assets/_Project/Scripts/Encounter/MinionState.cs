@@ -22,6 +22,7 @@ namespace ANDES.Encounter
         Recover = 4,
         Stagger = 5,
         Falling = 6,
+        Rolling = 7,
     }
 
     /// <summary>Los cuatro puestos fijos de esbirro, en el orden de aparición aprobado.</summary>
@@ -43,6 +44,7 @@ namespace ANDES.Encounter
         public MinionPhase Phase;
         public Vector3 Position;
         public float Yaw;
+        public float WalkMeters;
         public double Since;
         public double Until;
         public ulong Target;
@@ -56,6 +58,7 @@ namespace ANDES.Encounter
             serializer.SerializeValue(ref Phase);
             serializer.SerializeValue(ref Position);
             serializer.SerializeValue(ref Yaw);
+            serializer.SerializeValue(ref WalkMeters);
             serializer.SerializeValue(ref Since);
             serializer.SerializeValue(ref Until);
             serializer.SerializeValue(ref Target);
@@ -65,11 +68,11 @@ namespace ANDES.Encounter
         public bool Equals(MinionSnapshot other) =>
             Kind == other.Kind && Phase == other.Phase && Position.Equals(other.Position) &&
             Yaw.Equals(other.Yaw) && Since.Equals(other.Since) && Until.Equals(other.Until) &&
-            Target == other.Target && Variant == other.Variant;
+            WalkMeters.Equals(other.WalkMeters) && Target == other.Target && Variant == other.Variant;
 
         public override bool Equals(object obj) => obj is MinionSnapshot other && Equals(other);
 
         public override int GetHashCode() =>
-            HashCode.Combine(Kind, Phase, Position, Yaw, Since, Until, Target, Variant);
+            HashCode.Combine(Kind, Phase, Position, Yaw, Since, Until, Target, (Variant, WalkMeters));
     }
 }

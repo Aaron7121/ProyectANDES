@@ -11,7 +11,7 @@ namespace ANDES.Encounter
     /// jefe y sus clips, escalado a la altura del escalador. El de tierra lleva un tinte terroso con musgo; el del cuerpo,
     /// basalto frío con liquen gris azulado. Sin colisionador: no se agarra ni se pisa. La pose sale solo del estado y
     /// del tiempo (ADR-002), así que todas las máquinas ven lo mismo sin replicar nada más. El aviso se lee sin color
-    /// (GDD 8): el gólem levanta el pie y lo estrella, tiembla y aparece un anillo en el suelo.
+    /// (GDD 8): en tierra se marca el barrido de la rodada y sobre el coloso aparece un anillo.
     /// </summary>
     sealed class MinionVisual
     {
@@ -27,19 +27,18 @@ namespace ANDES.Encounter
         readonly Transform anim;
         readonly Transform ringTransform;
         readonly LineRenderer ring;
+        readonly MinionAura aura;
+        SkinnedMeshRenderer skin;
         readonly bool ground;
+        public bool Ground => ground;
         readonly float phaseOffset;
         readonly List<Transform> skeleton = new();
         readonly List<Vector3> restPositions = new();
         readonly List<Quaternion> restRotations = new();
         readonly List<Vector3> restScales = new();
-        readonly Transform[] feet = new Transform[FootNames.Length];
+        readonly List<(Transform bone, Vector3[] points)> soles = new();
         readonly AnimationClip[] clips = new AnimationClip[ClipCount];
         readonly AnimationClipPlayable[] playables = new AnimationClipPlayable[ClipCount];
-        Transform model;
-        Vector3 modelBasePosition;
-        float soleOffset;
-        bool hasFeet;
         AnimationMixerPlayable mixer;
         PlayableGraph graph;
         bool hasGraph;
@@ -56,6 +55,7 @@ namespace ANDES.Encounter
             anim.SetParent(root.transform, false);
 
             BuildModel(tuning);
+            aura = new MinionAura(root.transform, tuning, seed);
 
             var ringObject = new GameObject("Anillo de aviso") { layer = IgnoreRaycastLayer };
             ringTransform = ringObject.transform;
@@ -64,16 +64,24 @@ namespace ANDES.Encounter
             ring.useWorldSpace = false;
             ring.loop = true;
             ring.positionCount = RingSegments;
-            for (int i = 0; i < RingSegments; i++)
-            {
-                float a = i * 2f * Mathf.PI / RingSegments;
-                ring.SetPosition(i, new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a)));
-            }
+            SetOutline(1f, 0f);
             ring.numCapVertices = 0;
             ring.shadowCastingMode = ShadowCastingMode.Off;
             ring.receiveShadows = false;
             ring.sharedMaterial = alertMaterial;
             ring.enabled = false;
+        }
+
+        void SetOutline(float radius, float distance)
+        {
+            const int half = RingSegments / 2;
+            for (int i = 0; i < RingSegments; i++)
+            {
+                bool front = i < half;
+                float a = (front ? 0f : Mathf.PI) + (i % half) * Mathf.PI / (half - 1);
+                ring.SetPosition(i, new Vector3(radius * Mathf.Cos(a), 0f,
+                    radius * Mathf.Sin(a) + (front ? distance : 0f)));
+            }
         }
 
         void BuildModel(MinionTuning tuning)
@@ -103,7 +111,7 @@ namespace ANDES.Encounter
             animator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
             animator.runtimeAnimatorController = null;
 
-            SkinnedMeshRenderer skin = instance.GetComponentInChildren<SkinnedMeshRenderer>(true);
+            skin = instance.GetComponentInChildren<SkinnedMeshRenderer>(true);
             if (skin != null)
             {
                 int slots = Mathf.Max(1, skin.sharedMesh != null ? skin.sharedMesh.subMeshCount : 1);
@@ -127,8 +135,8 @@ namespace ANDES.Encounter
             float scale = 1f;
             if (skin != null)
             {
-                Bounds bounds = skin.localBounds;
-                if (bounds.size.sqrMagnitude < 1e-6f && skin.sharedMesh != null) bounds = skin.sharedMesh.bounds;
+                // localBounds es la caja de descarte alrededor de Pelvis. La malla en reposo vive en otro espacio.
+                Bounds bounds = skin.sharedMesh != null ? skin.sharedMesh.bounds : skin.localBounds;
                 if (bounds.size.sqrMagnitude > 1e-6f)
                 {
                     Matrix4x4 toModel = RelativeMatrix(skin.transform, instance.transform);
@@ -156,19 +164,8 @@ namespace ANDES.Encounter
             instance.transform.localRotation = orientation;
             instance.transform.localScale = Vector3.one * scale;
             instance.transform.localPosition = -(orientation * center) * scale;
-            model = instance.transform;
-            modelBasePosition = model.localPosition;
 
-            float lowestFoot = float.MaxValue;
-            for (int i = 0; i < FootNames.Length; i++)
-            {
-                feet[i] = FindDeep(instance.transform, FootNames[i]);
-                if (feet[i] == null) continue;
-                float y = RelativeMatrix(feet[i], anim).MultiplyPoint3x4(Vector3.zero).y;
-                if (y < lowestFoot) lowestFoot = y;
-            }
-            hasFeet = lowestFoot < float.MaxValue;
-            soleOffset = hasFeet ? lowestFoot : 0f;
+            if (skin != null) CacheSoles(skin);
 
             foreach (Transform t in instance.GetComponentsInChildren<Transform>(true))
             {
@@ -240,10 +237,32 @@ namespace ANDES.Encounter
             anim.localPosition = Vector3.zero;
             anim.localRotation = Quaternion.identity;
             anim.localScale = Vector3.one;
-            if (model != null) model.localPosition = modelBasePosition;
 
             float t = Mathf.Max(0f, (float)(now - s.Since));
             float u = Progress(s, now);
+            float curl = 0f, spin = 0f;
+            if (ground)
+            {
+                float duration = Mathf.Min(tuning.curlSeconds, (float)(s.Until - s.Since));
+                float endAngle = tuning.groundAttackRange / tuning.rollRadius;
+                if (s.Phase == MinionPhase.Telegraph)
+                    curl = Mathf.SmoothStep(1f, 0f, (float)(s.Until - now) / duration);
+                else if (s.Phase == MinionPhase.Rolling)
+                {
+                    curl = 1f;
+                    spin = u * endAngle;
+                }
+                else if (s.Phase is MinionPhase.Recover or MinionPhase.Stagger && duration > 0f)
+                {
+                    // Termina la vuelta mientras sigue recogido y luego planta de nuevo las patas.
+                    float exit = Mathf.Clamp01(t / duration);
+                    float turn = 2f * Mathf.PI;
+                    spin = Mathf.Lerp(endAngle, Mathf.Ceil(endAngle / turn) * turn, Mathf.SmoothStep(0f, 1f, exit * 2f));
+                    curl = Mathf.SmoothStep(1f, 0f, exit * 2f - 1f);
+                }
+            }
+            aura.Show(s, tuning, curl, spin);
+            if (skin != null) skin.enabled = curl < 1f || !aura.HasCore;
             float range = ground ? tuning.groundAttackRange : tuning.bodyAttackRange;
             bool showRing = false;
             float ringRadius = 0f;
@@ -274,9 +293,8 @@ namespace ANDES.Encounter
                 }
                 case MinionPhase.Chase:
                 {
-                    float speed = ground ? tuning.groundSpeed : tuning.bodySpeed;
                     float stride = Mathf.Max(0.1f, tuning.walkStrideMeters);
-                    float cycle = t * (speed / stride) + phaseOffset;
+                    float cycle = s.WalkMeters / stride + phaseOffset;
                     PoseNormalized(ClipWalk, cycle - Mathf.Floor(cycle));
                     GroundModel();
                     break;
@@ -285,19 +303,24 @@ namespace ANDES.Encounter
                 {
                     float p = Mathf.SmoothStep(0f, 1f, u);
                     float tremble = Mathf.Sin(t * 42f) * 0.03f * p;
-                    PoseNormalized(ClipAttack, p * tuning.strikeFraction);
-                    GroundModel();
+                    PoseNormalized(ground ? ClipAlert : ClipAttack, ground ? p : p * tuning.strikeFraction);
                     anim.localPosition = new Vector3(tremble, 0f, ground ? -0.08f * p : 0f);
                     anim.localRotation = Quaternion.Euler(ground ? 0f : -6f * p, 0f, tremble * 120f);
+                    GroundModel();
                     showRing = true;
                     ringRadius = range * (0.96f + 0.04f * Mathf.Sin(t * 14f));
                     ringColor.a = Mathf.Lerp(0.45f, 0.95f, 0.5f + 0.5f * Mathf.Sin(t * 12f));
                     break;
                 }
+                case MinionPhase.Rolling:
+                    PoseNormalized(ClipAlert, 1f);
+                    GroundModel();
+                    break;
                 case MinionPhase.Recover:
                 {
                     float p = Mathf.SmoothStep(0f, 1f, u);
-                    PoseNormalized(ClipAttack, Mathf.Lerp(tuning.strikeFraction, 1f, p));
+                    if (ground) PoseNormalized(ClipAlert, 1f - p);
+                    else PoseNormalized(ClipAttack, Mathf.Lerp(tuning.strikeFraction, 1f, p));
                     GroundModel();
                     break;
                 }
@@ -305,10 +328,10 @@ namespace ANDES.Encounter
                 {
                     float sway = Mathf.Sin(t * 7f + phaseOffset);
                     float sway2 = Mathf.Sin(t * 5.1f + phaseOffset * 2f);
-                    PoseNormalized(ClipAlert, 0.12f);
-                    GroundModel();
+                    PoseNormalized(ClipAlert, Mathf.Lerp(0.12f, 1f, curl));
                     anim.localRotation = Quaternion.Euler(12f * sway2, Mathf.Sin(t * 3f) * 10f, 14f * sway);
                     anim.localPosition = new Vector3(0f, Mathf.Abs(sway2) * 0.04f, 0f);
+                    GroundModel();
                     break;
                 }
                 case MinionPhase.Falling:
@@ -333,12 +356,26 @@ namespace ANDES.Encounter
                     return;
             }
 
+            if (curl > 0f)
+            {
+                // El giro se aplica alrededor del centro del cuerpo, nunca alrededor de las plantas.
+                float diameter = 2f * tuning.rollRadius;
+                Vector3 folded = tuning.curlScale * (diameter / tuning.visualHeight);
+                Quaternion rotation = Quaternion.AngleAxis(spin * Mathf.Rad2Deg, Vector3.right);
+                Vector3 pivot = Vector3.up * (tuning.visualHeight * 0.5f);
+                Vector3 offset = Vector3.up * tuning.rollRadius + rotation * Vector3.Scale(anim.localPosition - pivot, folded);
+                anim.localPosition = Vector3.Lerp(anim.localPosition, offset, curl);
+                anim.localScale = Vector3.Lerp(Vector3.one, folded, curl);
+                anim.localRotation = rotation * Quaternion.Slerp(anim.localRotation, Quaternion.identity, curl);
+            }
             ring.enabled = showRing;
             if (showRing)
             {
                 ringTransform.localPosition = new Vector3(0f, 0.04f, 0f);
                 ringTransform.localRotation = Quaternion.identity;
-                ringTransform.localScale = Vector3.one * ringRadius;
+                bool sweep = ground && s.Phase == MinionPhase.Telegraph;
+                SetOutline(sweep ? tuning.groundDodgeMargin : ringRadius, sweep ? range : 0f);
+                ringTransform.localScale = Vector3.one;
                 ring.widthMultiplier = ground ? 0.07f : 0.06f;
                 ring.startColor = ringColor;
                 ring.endColor = ringColor;
@@ -356,19 +393,39 @@ namespace ANDES.Encounter
             Pose(clipIndex, Mathf.Clamp01(normalized) * clip.length);
         }
 
+        // Guarda los vértices bajos en el espacio de cada pata. No hace BakeMesh ni lee pesos por frame.
+        void CacheSoles(SkinnedMeshRenderer skin)
+        {
+            Mesh mesh = skin.sharedMesh;
+            if (mesh == null || !mesh.isReadable) return;
+            var vertices = mesh.vertices;
+            var weights = mesh.boneWeights;
+            var bind = mesh.bindposes;
+            var bones = skin.bones;
+            for (int b = 0; b < bones.Length; b++)
+            {
+                if (bones[b] == null || System.Array.IndexOf(FootNames, bones[b].name) < 0) continue;
+                var points = new List<Vector3>();
+                for (int i = 0; i < weights.Length; i++)
+                {
+                    if (weights[i].boneIndex0 != b) continue;
+                    points.Add(bind[b].MultiplyPoint3x4(vertices[i]));
+                }
+                if (points.Count > 0) soles.Add((bones[b], points.ToArray()));
+            }
+        }
+
         void GroundModel()
         {
-            if (model == null || !hasFeet) return;
+            if (soles.Count == 0) return;
             float lowest = float.MaxValue;
-            for (int i = 0; i < feet.Length; i++)
+            foreach (var (bone, points) in soles)
             {
-                Transform foot = feet[i];
-                if (foot == null) continue;
-                float y = RelativeMatrix(foot, anim).MultiplyPoint3x4(Vector3.zero).y;
-                if (y < lowest) lowest = y;
+                Matrix4x4 m = RelativeMatrix(bone, root.transform);
+                foreach (Vector3 p in points)
+                    lowest = Mathf.Min(lowest, m.m10 * p.x + m.m11 * p.y + m.m12 * p.z + m.m13);
             }
-            if (lowest == float.MaxValue) return;
-            model.localPosition = modelBasePosition + new Vector3(0f, -(lowest - soleOffset), 0f);
+            anim.localPosition -= Vector3.up * lowest;
         }
 
         void Pose(int clipIndex, float time)
@@ -396,12 +453,15 @@ namespace ANDES.Encounter
         public void Hide()
         {
             if (root == null) return;
-            if (root.activeSelf) root.SetActive(false);
+            if (!root.activeSelf) return;
+            aura.Clear();
+            root.SetActive(false);
         }
 
         public void Destroy()
         {
             if (graph.IsValid()) graph.Destroy();
+            aura.Destroy();
             if (root != null) Object.Destroy(root);
         }
 

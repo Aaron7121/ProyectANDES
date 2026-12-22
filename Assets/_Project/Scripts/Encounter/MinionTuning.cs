@@ -1,3 +1,4 @@
+using ANDES.Colossus;
 using UnityEngine;
 
 namespace ANDES.Encounter
@@ -10,6 +11,31 @@ namespace ANDES.Encounter
     [CreateAssetMenu(fileName = "MinionTuning", menuName = "ANDES/Encuentro/Minion Tuning")]
     public class MinionTuning : ScriptableObject
     {
+        // Capacidad de la lista de red en pruebas. El límite de juego se ajusta con maxActiveMinions.
+        public const int SandboxCapacity = 12;
+
+        [Header("Spawn Settings · Pruebas de esbirros")]
+        [Tooltip("Activa el calendario de pruebas en el Editor o en Sandbox_Colossus. Desactívalo para usar el calendario del GDD.")]
+        public bool sandboxSpawns;
+        [Tooltip("Esbirros de tierra al despertar, incluso jugando solo. Cero desactiva este tipo.")]
+        [Range(0, SandboxCapacity)] public int groundMinionCount = 3;
+        [Tooltip("Esbirros sobre el coloso al despertar. Cero desactiva este tipo.")]
+        [Range(0, SandboxCapacity)] public int bodyMinionCount = 2;
+        [Tooltip("Todos emergen en el mismo instante al despertar. Desactivado usa Spawn Interval.")]
+        public bool spawnAllOnAwake = true;
+        [Tooltip("Segundos entre las primeras apariciones si Spawn All On Awake está desactivado. Cero las hace simultáneas.")]
+        [Min(0f)] public float spawnInterval = 2f;
+        [Tooltip("Separación en metros entre vecinos del círculo de tierra y entre puestos de un mismo apoyo del cuerpo.")]
+        [Min(0f)] public float spawnSeparation = 3f;
+        [Tooltip("Permite volver a los esbirros derrotados mientras dure el encuentro.")]
+        public bool respawnEnabled = true;
+        [Tooltip("Espera individual en segundos desde que termina la caída hasta que vuelve a emerger.")]
+        [Min(0f)] public float respawnSeconds = 15f;
+        [Tooltip("Límite total entre tierra y cuerpo. Si se supera, se reparte en proporción a las cantidades.")]
+        [Range(1, SandboxCapacity)] public int maxActiveMinions = 6;
+        [Tooltip("Multiplica las cantidades por el número de jugadores hasta el límite total. Desactivado usa cantidades fijas.")]
+        public bool scaleWithPlayers;
+
         [Header("Aparición")]
         [Tooltip("Segundos que el esbirro tarda en emerger antes de poder actuar. Al menos 1,5 s: toda amenaza se " +
                  "telegrafía (GDD 5.1).")]
@@ -25,14 +51,26 @@ namespace ANDES.Encounter
         [Tooltip("Velocidad de persecución por el suelo, en m/s.")]
         [Min(0f)] public float groundSpeed = 5f;
 
+        [Tooltip("Desnivel máximo entre muestras del terreno al avanzar.")]
+        [Min(0.01f)] public float groundStepHeight = 0.55f;
+        [Min(0.1f)] public float groundSpawnProbe = 5f;
+        [Range(0f, 89f)] public float groundSlopeLimit = 48f;
+        [Min(0.1f)] public float rollSpeed = 7f;
+        [Tooltip("Radio del núcleo de humo durante la rodada, en metros.")]
+        [Min(0.1f)] public float rollRadius = 0.74f;
+        [Tooltip("Tiempo de recogida al final del aviso y de despliegue al salir de la rodada.")]
+        [Min(0.01f)] public float curlSeconds = 0.38f;
+        [Tooltip("Escala por eje del gólem recogido, relativa al diámetro de la bola.")]
+        public Vector3 curlScale = new(0.49f, 0.62f, 0.4f);
+
         [Tooltip("Distancia (m) a la que empieza a preparar la embestida.")]
         [Min(0.1f)] public float groundAttackRange = 2.2f;
 
         [Tooltip("Segundos de aviso antes de embestir (pose de alerta y anillo). Mínimo 1,5 s (GDD 5.1).")]
-        [Min(1.5f)] public float groundTelegraphSeconds = 1.5f;
+        [Min(0.0f)] public float groundTelegraphSeconds = 1.5f;
+        public float GroundWarning => Mathf.Max(CombatSettings.MinWarning, groundTelegraphSeconds);
 
-        [Tooltip("Margen (m) más allá del alcance dentro del cual la embestida aún conecta si el objetivo no se ha " +
-                 "movido lo suficiente. Fuera de esto, el esbirro falla y tropieza.")]
+        [Tooltip("Radio del barrido de la rodada en metros. Se suma al alcance en el extremo del recorrido.")]
         [Min(0f)] public float groundDodgeMargin = 1.2f;
 
         [Tooltip("Velocidad (m/s) del empuje al escalador en el suelo. Sin daño directo: solo lo desplaza.")]
@@ -55,7 +93,8 @@ namespace ANDES.Encounter
         [Min(0.1f)] public float bodyAttackRange = 2f;
 
         [Tooltip("Segundos de aviso antes de empujar. Mínimo 1,5 s (GDD 5.1).")]
-        [Min(1.5f)] public float bodyTelegraphSeconds = 1.5f;
+        [Min(0.0f)] public float bodyTelegraphSeconds = 1.5f;
+        public float BodyWarning => Mathf.Max(CombatSettings.MinWarning, bodyTelegraphSeconds);
 
         [Tooltip("Margen (m) para que el empujón conecte si el objetivo sigue agarrado al cuerpo.")]
         [Min(0f)] public float bodyDodgeMargin = 1f;
@@ -134,5 +173,15 @@ namespace ANDES.Encounter
 
         [Tooltip("Color del anillo de aviso de la embestida o empujón.")]
         public Color alertColor = new(1f, 0.55f, 0.1f, 0.9f);
+
+        [Header("Humo y destellos")]
+        public Shader auraShader;
+        [Range(0, 64)] public int smokeCount = 26;
+        [Min(0.01f)] public float smokeSize = 1.12f;
+        [Min(0.01f)] public float smokeSeconds = 0.85f;
+        [Min(0f)] public float sparksPerMeter = 9f;
+        [Min(0.01f)] public float sparkSize = 0.24f;
+        [Min(0.01f)] public float sparkSeconds = 0.48f;
+        [ColorUsage(true, true)] public Color sparkColor = new(4f, 1.35f, 0.22f, 1f);
     }
 }

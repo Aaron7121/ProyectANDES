@@ -8,7 +8,7 @@ namespace ANDES.Encounter
 {
     /// <summary>
     /// Esbirros del coloso (mini gólems), con autoridad del anfitrión (ADR-002). Vive en el prefab del coloso. El
-    /// anfitrión decide cuándo aparecen, a quién persiguen y cuándo empujan; publica cuatro puestos fijos en una lista de
+    /// anfitrión decide cuándo aparecen, a quién persiguen y cuándo empujan; publica los puestos en una lista de
     /// red y cada máquina los dibuja en local. Los esbirros no son NetworkObjects ni replican huesos.
     /// <para>Calendario (aprobado): 1 tierra al iniciar Despertar, 1 cuerpo en el primer agarre al coloso, 1 tierra al
     /// completarse el primer punto débil y 1 cuerpo al completarse el segundo. Cupos: 2 jugadores 1+1, 3 jugadores 1+2,
@@ -18,7 +18,7 @@ namespace ANDES.Encounter
     /// segundos y la carga del punto débil se corta en el anfitrión. El empuje no hace daño directo; la caída usa la vida
     /// de siempre.</para>
     /// <para>Derrotados: los de tierra quedan enterrados por un golpe dirigido del coloso; los del cuerpo resbalan si
-    /// fallan el empujón y los tira una Sacudida. No vuelven hasta reiniciar.</para>
+    /// fallan el empujón y los tira una Sacudida. Solo el calendario de pruebas permite reapariciones.</para>
     /// </summary>
     [RequireComponent(typeof(ColossusBody), typeof(WeakPoints))]
     [DisallowMultipleComponent]
@@ -31,7 +31,10 @@ namespace ANDES.Encounter
             public ColossusBone Anchor;
             public Vector3 LastAnchor;
             public double AttackReadyAt;
+            public Vector3 RollOrigin;
+            public bool RollHit;
             public bool Active;
+            public double? DefeatedAt;
         }
 
         [SerializeField, Tooltip("Asset MinionTuning (Assets/_Project/Tuning). Mismo asset en todas las máquinas.")]
@@ -41,9 +44,10 @@ namespace ANDES.Encounter
         bool logEvents = true;
 
         readonly MinionRoster roster = new();
-        readonly Runtime[] runtime = new Runtime[MinionRules.SlotCount];
+        readonly Runtime[] runtime = new Runtime[MinionTuning.SandboxCapacity];
         readonly MinionSlot[] pending = new MinionSlot[MinionRules.SlotCount];
         readonly bool[] pointDone = new bool[8];
+        readonly RaycastHit[] groundHits = new RaycastHit[16];
         NetworkList<MinionSnapshot> minions;
         ColossusBody body;
         WeakPoints weakPoints;
@@ -52,7 +56,8 @@ namespace ANDES.Encounter
         bool everGripped;
         int everActivePoints;
         bool wasShaking;
-        bool loggedAwake;
+        bool sandbox;
+        double? encounterStart;
         double lastHostTime;
 
         public MinionTuning Tuning => tuning;
@@ -81,10 +86,8 @@ namespace ANDES.Encounter
         {
             if (IsServer)
             {
-                minions.Clear();
-                for (int i = 0; i < MinionRules.SlotCount; i++) minions.Add(default);
+                ConfigureSlots();
                 EventBus.Subscribe<GroundImpact>(OnGroundImpact);
-                ResetEncounter(); // el coloso suele empezar en Calma
             }
             BuildVisuals();
         }
@@ -98,7 +101,7 @@ namespace ANDES.Encounter
         public override void OnDestroy()
         {
             DestroyVisuals();
-            DestroyMaterial(alertMat);
+            base.OnDestroy();
         }
 
         // Después de ColossusBody y WeakPoints: lee la fase, la Sacudida y los puntos ya actualizados en este frame.
@@ -118,9 +121,21 @@ namespace ANDES.Encounter
         // -------------------------------------------------------------------------------------------------------------
         // Anfitrión
 
+        bool UseSandbox => tuning != null && tuning.sandboxSpawns &&
+            (Application.isEditor || gameObject.scene.name == "Sandbox_Colossus");
+
+        void ConfigureSlots()
+        {
+            ResetEncounter();
+            sandbox = UseSandbox;
+            int capacity = sandbox ? MinionTuning.SandboxCapacity : MinionRules.SlotCount;
+            minions.Clear();
+            for (int i = 0; i < capacity; i++) minions.Add(default);
+        }
+
         void StepHost(double now, ColossusPhase phase)
         {
-            if (minions.Count < MinionRules.SlotCount) return;
+            if (sandbox != UseSandbox) ConfigureSlots();
 
             if (phase is not (ColossusPhase.Awaken or ColossusPhase.Chaos))
             {
@@ -133,12 +148,21 @@ namespace ANDES.Encounter
             if (dt <= 0f) dt = Mathf.Min(Time.deltaTime, 0.05f);
             lastHostTime = now;
 
-            if (!loggedAwake && phase == ColossusPhase.Awaken)
-            {
-                loggedAwake = true;
-                Log("el coloso despierta: aparece el primer esbirro de tierra");
-            }
+            encounterStart ??= now;
+            bool shaking = body.CurrentShake.Stage == ColossusShakeStage.Shake;
+            if (sandbox) StepSandbox(now, shaking);
+            else StepRoster(now);
 
+            if (shaking && !wasShaking) DefeatBodyMinions(now, "Sacudida");
+            wasShaking = shaking;
+
+            for (int i = 0; i < minions.Count; i++)
+                if (runtime[i].Active) StepOne(i, now, dt);
+            Publish();
+        }
+
+        void StepRoster(double now)
+        {
             // Primer agarre/escalada de este encuentro (cualquier parte del coloso).
             for (int i = 0; i < ClimberRegistry.All.Count; i++)
             {
@@ -161,19 +185,35 @@ namespace ANDES.Encounter
             everActivePoints = Mathf.Max(everActivePoints, done);
 
             int spawnCount = roster.Step(true, everGripped, everActivePoints, ClimberRegistry.All.Count, pending);
-            for (int i = 0; i < spawnCount; i++) Spawn(pending[i], now);
+            for (int i = 0; i < spawnCount; i++)
+            {
+                MinionSlot slot = pending[i];
+                int ordinal = slot is MinionSlot.GroundTwo or MinionSlot.BodyTwo ? 1 : 0;
+                Spawn((int)slot, MinionRules.KindOf(slot), ordinal, 1, now);
+            }
+        }
 
-            // La Sacudida tira a los esbirros del cuerpo que estén activos.
-            bool shaking = body.CurrentShake.Stage == ColossusShakeStage.Shake;
-            if (shaking && !wasShaking) DefeatBodyMinions(now, "Sacudida");
-            wasShaking = shaking;
-
+        void StepSandbox(double now, bool shaking)
+        {
+            var (ground, onBody) = MinionRules.SandboxCounts(tuning, ClimberRegistry.All.Count);
+            // Tierra ocupa el principio y cuerpo el final. Cambiar una cantidad conserva los demás y sus relojes.
             for (int i = 0; i < runtime.Length; i++)
             {
-                if (!runtime[i].Active) continue;
-                StepOne(i, now, dt);
+                ref Runtime r = ref runtime[i];
+                bool onGround = i < ground;
+                int ordinal = onGround ? i : runtime.Length - 1 - i;
+                if (!onGround && ordinal >= onBody)
+                {
+                    r = default;
+                    continue;
+                }
+                MinionKind kind = onGround ? MinionKind.Ground : MinionKind.Body;
+                if (r.Snapshot.Kind != kind) r = default;
+                if (r.Active || (!onGround && shaking)) continue;
+                int order = onGround ? ordinal : ground + ordinal;
+                if (MinionRules.SandboxReady(tuning, order, encounterStart.Value, r.DefeatedAt, now))
+                    Spawn(i, kind, ordinal, onGround ? ground : onBody, now);
             }
-            Publish();
         }
 
         void ResetEncounter()
@@ -182,43 +222,46 @@ namespace ANDES.Encounter
             everGripped = false;
             everActivePoints = 0;
             wasShaking = false;
-            loggedAwake = false;
+            encounterStart = null;
             lastHostTime = 0.0;
             Array.Clear(pointDone, 0, pointDone.Length);
             for (int i = 0; i < runtime.Length; i++)
                 runtime[i] = default;
         }
 
-        void Spawn(MinionSlot slot, double now)
+        void Spawn(int index, MinionKind kind, int ordinal, int groupSize, double now)
         {
-            int index = (int)slot;
-            MinionKind kind = MinionRules.KindOf(slot);
-            if (tuning == null) return;
-
             Runtime r = default;
             r.Active = true;
             r.AttackReadyAt = now;
             r.Snapshot.Kind = kind;
             r.Snapshot.Phase = MinionPhase.Emerging;
             r.Snapshot.Since = now;
-            r.Snapshot.Until = now + tuning.emergeSeconds;
-            r.Snapshot.Variant = (byte)(index == 3 ? 1 : 0);
+            r.Snapshot.Until = now + Mathf.Max(CombatSettings.MinWarning, tuning.emergeSeconds);
+            r.Snapshot.Variant = (byte)ordinal;
 
             if (kind == MinionKind.Ground)
             {
-                r.Snapshot.Position = GroundSpawnPoint(out Vector3 lookAt);
+                r.Snapshot.Position = GroundSpawnPoint(ordinal, groupSize, out Vector3 lookAt);
                 r.Snapshot.Yaw = YawTowards(r.Snapshot.Position, lookAt);
             }
             else
             {
                 r.Anchor = ColossusBone.Pelvis;
-                r.Snapshot.Position = BodySpawnPoint(index == (int)MinionSlot.BodyTwo ? 1 : 0);
+                r.Snapshot.Position = BodySpawnPoint(ordinal % 2);
+                if (sandbox)
+                {
+                    // En cada apoyo se ocupa primero el centro y después ambos lados de forma alterna.
+                    int rank = ordinal / 2;
+                    int offset = (rank + 1) / 2 * (rank % 2 == 0 ? -1 : 1);
+                    r.Snapshot.Position += body.Root.right * (offset * Mathf.Max(tuning.spawnSeparation, tuning.visualHeight));
+                }
                 r.LastAnchor = body.Bone(r.Anchor) != null ? body.Bone(r.Anchor).position : body.Root.position;
                 r.Snapshot.Yaw = body.Root.eulerAngles.y;
             }
 
             runtime[index] = r;
-            Log($"{SlotName(slot)} aparece en {r.Snapshot.Position} ({tuning.emergeSeconds:0.0} s de aviso)");
+            Log($"{SlotName(index)} aparece en {r.Snapshot.Position} ({r.Snapshot.Until - now:0.0} s de aviso)");
         }
 
         void StepOne(int index, double now, float dt)
@@ -246,16 +289,28 @@ namespace ANDES.Encounter
                     break;
 
                 case MinionPhase.Chase:
+                    Vector3 previous = s.Position;
                     if (isBody) StepBodyChase(ref r, ref s, now, dt);
                     else StepGroundChase(ref r, ref s, now, dt);
+                    // No cuenta el arrastre de la pelvis ni hace caminar al esbirro mientras espera.
+                    s.WalkMeters += Vector3.Distance(previous, s.Position);
                     break;
 
                 case MinionPhase.Telegraph:
                     if (now >= s.Until)
                     {
                         if (isBody) ResolveBodyStrike(ref r, ref s, now);
-                        else ResolveGroundStrike(ref r, ref s, now);
+                        else
+                        {
+                            r.RollOrigin = s.Position;
+                            r.RollHit = false;
+                            Enter(ref s, MinionPhase.Rolling, now, tuning.groundAttackRange / tuning.rollSpeed);
+                        }
                     }
+                    break;
+
+                case MinionPhase.Rolling:
+                    StepRoll(ref r, ref s, now);
                     break;
 
                 case MinionPhase.Recover:
@@ -266,8 +321,9 @@ namespace ANDES.Encounter
                 case MinionPhase.Falling:
                     if (now >= s.Until)
                     {
-                        s = default;
                         r = default;
+                        r.Snapshot.Kind = s.Kind;
+                        r.DefeatedAt = s.Until;
                         break;
                     }
                     break;
@@ -292,15 +348,15 @@ namespace ANDES.Encounter
 
             if (distance <= tuning.groundAttackRange && now >= r.AttackReadyAt)
             {
-                Log($"{SlotName(MinionSlot.GroundOne)} avisa a {view.OwnerClientId} ({tuning.groundTelegraphSeconds:0.0} s)");
-                Enter(ref s, MinionPhase.Telegraph, now, tuning.groundTelegraphSeconds);
+                Enter(ref s, MinionPhase.Telegraph, now, tuning.GroundWarning);
+                Log($"{SlotName(s)} avisa a {view.OwnerClientId} ({s.Until - now:0.0} s)");
                 return;
             }
 
-            if (distance > Mathf.Max(0.05f, tuning.groundAttackRange * 0.6f) && tuning.groundSpeed > 0f)
+            if (distance > tuning.groundAttackRange && tuning.groundSpeed > 0f)
             {
-                Vector3 step = delta / distance * (tuning.groundSpeed * dt);
-                s.Position += step;
+                float step = Mathf.Min(tuning.groundSpeed * dt, distance);
+                TryAdvance(ref s, delta / distance * step);
             }
         }
 
@@ -319,8 +375,8 @@ namespace ANDES.Encounter
 
             if (distance <= tuning.bodyAttackRange && now >= r.AttackReadyAt)
             {
-                Log($"{SlotName(MinionSlot.BodyOne)} avisa a {view.OwnerClientId} ({tuning.bodyTelegraphSeconds:0.0} s)");
-                Enter(ref s, MinionPhase.Telegraph, now, tuning.bodyTelegraphSeconds);
+                Enter(ref s, MinionPhase.Telegraph, now, tuning.BodyWarning);
+                Log($"{SlotName(s)} avisa a {view.OwnerClientId} ({s.Until - now:0.0} s)");
                 return;
             }
 
@@ -328,37 +384,36 @@ namespace ANDES.Encounter
                 s.Position = Vector3.MoveTowards(s.Position, center, tuning.bodySpeed * dt);
         }
 
-        void ResolveGroundStrike(ref Runtime r, ref MinionSnapshot s, double now)
+        void StepRoll(ref Runtime r, ref MinionSnapshot s, double now)
         {
-            bool hit = false;
+            Vector3 dir = Quaternion.Euler(0f, s.Yaw, 0f) * Vector3.forward;
+            float u = Mathf.Clamp01((float)((now - s.Since) / (s.Until - s.Since)));
+            Vector3 from = s.Position;
+            Vector3 step = r.RollOrigin + dir * (tuning.groundAttackRange * u) - from;
+            step.y = 0f;
+            bool blocked = !TryAdvance(ref s, step);
             IClimberView view = ClimberRegistry.Find(s.Target);
-            if (view is IImpactTarget target)
+            if (!r.RollHit && !blocked && view is IImpactTarget target &&
+                MinionRules.CanGroundTarget(view.IsIncapacitated, target.OnGround, target.Riding(body.Root)) &&
+                MinionRules.RollConnects(from, s.Position, target.ImpactCenter, tuning.groundDodgeMargin))
             {
-                bool valid = MinionRules.CanGroundTarget(view.IsIncapacitated, target.OnGround, target.Riding(body.Root));
-                Vector3 center = target.ImpactCenter;
-                Vector3 delta = center - s.Position;
-                delta.y = 0f;
-                float distance = delta.magnitude;
-                hit = MinionRules.StrikeConnects(valid, distance, tuning.groundAttackRange, tuning.groundDodgeMargin);
-                if (hit)
+                r.RollHit = true;
+                EventBus.Publish(new ClimberHit
                 {
-                    Vector3 dir = distance > 1e-3f ? delta / distance : Quaternion.Euler(0f, s.Yaw, 0f) * Vector3.forward;
-                    EventBus.Publish(new ClimberHit
-                    {
-                        ClientId = s.Target, Damage = 0f, Push = dir * tuning.groundPushSpeed,
-                    });
-                    Log($"{SlotName(MinionSlot.GroundOne)} empuja a {s.Target} sin daño");
-                }
+                    ClientId = s.Target, Damage = 0f, Push = dir * tuning.groundPushSpeed,
+                });
+                Log($"Rodada empuja a {s.Target} sin daño");
             }
 
-            if (hit)
+            if (!blocked && now < s.Until) return;
+            if (r.RollHit)
             {
                 r.AttackReadyAt = now + tuning.groundCooldownSeconds;
                 Enter(ref s, MinionPhase.Recover, now, tuning.groundRecoverySeconds);
             }
             else
             {
-                Log($"{SlotName(MinionSlot.GroundOne)} falla y tropieza {tuning.groundStaggerSeconds:0.0} s");
+                Log($"{SlotName(s)} falla y tropieza {tuning.groundStaggerSeconds:0.0} s");
                 Enter(ref s, MinionPhase.Stagger, now, tuning.groundStaggerSeconds);
             }
         }
@@ -386,7 +441,7 @@ namespace ANDES.Encounter
                         RegrabBlock = tuning.bodyRegrabBlockSeconds,
                     });
                     weakPoints.ServerInterruptCharge(s.Target);
-                    Log($"{SlotName(MinionSlot.BodyOne)} desengancha a {s.Target} y corta su carga");
+                    Log($"{SlotName(s)} desengancha a {s.Target} y corta su carga");
                 }
             }
 
@@ -397,7 +452,7 @@ namespace ANDES.Encounter
             }
             else
             {
-                Log($"{SlotName(MinionSlot.BodyOne)} falla y resbala fuera del coloso");
+                Log($"{SlotName(s)} falla y resbala fuera del coloso");
                 Enter(ref s, MinionPhase.Falling, now, tuning.fallVisualSeconds);
             }
         }
@@ -406,7 +461,7 @@ namespace ANDES.Encounter
         {
             s.Phase = phase;
             s.Since = now;
-            s.Until = duration > 0f ? now + duration : double.PositiveInfinity;
+            s.Until = phase == MinionPhase.Chase ? double.PositiveInfinity : now + Mathf.Max(0f, duration);
         }
 
         // -------------------------------------------------------------------------------------------------------------
@@ -467,31 +522,64 @@ namespace ANDES.Encounter
             return false;
         }
 
-        Vector3 GroundSpawnPoint(out Vector3 lookAt)
+        Vector3 GroundSpawnPoint(int ordinal, int count, out Vector3 lookAt)
         {
-            if (TryFindGroundTarget(body.Root.position, out _, out Vector3 targetCenter))
+            if (!TryFindGroundTarget(body.Root.position, out _, out lookAt))
+                lookAt = body.Root.position + body.Root.forward * 4f;
+            Vector3 flat = lookAt - body.Root.position;
+            flat.y = 0f;
+            Vector3 dir = flat.sqrMagnitude > 0.01f ? flat.normalized : body.Root.forward;
+            float separation = Mathf.Max(tuning.spawnSeparation, tuning.visualHeight);
+            Vector3 fallback = lookAt;
+            float bestClearance = -1f;
+            // Al subir la cantidad en Play o reponer una baja, un puesto del nuevo círculo puede estar ocupado.
+            for (int attempt = 0; attempt < count; attempt++)
             {
-                lookAt = targetCenter;
-                Vector3 flat = targetCenter - body.Root.position;
-                flat.y = 0f;
-                Vector3 dir = flat.sqrMagnitude > 0.01f ? flat.normalized : body.Root.forward;
-                Vector3 candidate = targetCenter + dir * tuning.groundSpawnDistance;
-                return SnapToGround(candidate, targetCenter.y);
+                Vector3 candidate = lookAt + MinionRules.GroundOffset(dir, (ordinal + attempt) % count, count,
+                    tuning.groundSpawnDistance, separation);
+                if (!TryGround(candidate, tuning.groundSpawnProbe, out Vector3 floor))
+                {
+                    if (attempt == 0) fallback = new Vector3(candidate.x, body.Root.position.y, candidate.z);
+                    continue;
+                }
+                float clearance = float.PositiveInfinity;
+                foreach (ref readonly Runtime other in runtime.AsSpan())
+                {
+                    if (!other.Active || other.Snapshot.Kind != MinionKind.Ground) continue;
+                    clearance = Mathf.Min(clearance, (other.Snapshot.Position - floor).sqrMagnitude);
+                }
+                if (clearance >= separation * separation || Mathf.Approximately(clearance, separation * separation))
+                    return floor;
+                if (clearance <= bestClearance) continue;
+                bestClearance = clearance;
+                fallback = floor;
             }
-
-            lookAt = body.Root.position + body.Root.forward * 4f;
-            Vector3 fallback = body.Root.position + body.Root.forward * (tuning.groundSpawnDistance + 4f);
-            return SnapToGround(fallback, body.Root.position.y);
+            return fallback;
         }
 
-        static Vector3 SnapToGround(Vector3 candidate, float fallbackY)
+        bool TryAdvance(ref MinionSnapshot s, Vector3 step)
         {
-            Vector3 origin = candidate + Vector3.up * 5f;
-            if (Physics.Raycast(origin, Vector3.down, out RaycastHit hit, 30f, Physics.DefaultRaycastLayers,
-                    QueryTriggerInteraction.Ignore))
-                return hit.point;
-            candidate.y = fallbackY;
-            return candidate;
+            if (!TryGround(s.Position + step, tuning.groundStepHeight, out Vector3 floor)) return false;
+            s.Position = floor;
+            return true;
+        }
+
+        bool TryGround(Vector3 candidate, float height, out Vector3 floor)
+        {
+            int count = Physics.RaycastNonAlloc(candidate + Vector3.up * height, Vector3.down, groundHits,
+                height * 2f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+            float closest = float.PositiveInfinity;
+            float minUp = Mathf.Cos(tuning.groundSlopeLimit * Mathf.Deg2Rad);
+            floor = candidate;
+            for (int i = 0; i < count; i++)
+            {
+                RaycastHit hit = groundHits[i];
+                if (hit.distance >= closest || hit.normal.y < minUp || hit.collider is CharacterController ||
+                    hit.transform.IsChildOf(transform)) continue;
+                closest = hit.distance;
+                floor = hit.point;
+            }
+            return closest < float.PositiveInfinity;
         }
 
         Vector3 BodySpawnPoint(int which)
@@ -525,7 +613,8 @@ namespace ANDES.Encounter
 
         void OnGroundImpact(GroundImpact e)
         {
-            if (!IsServer || !IsSpawned || tuning == null || e.Stage != ImpactStage.Hit) return;
+            if (!IsServer || !IsSpawned || tuning == null || e.Stage != ImpactStage.Hit ||
+                e.Source != body.NetworkObjectId || e.IsEcho) return;
             if (e.Strength < tuning.directedImpactMinStrength) return;
             double now = body.SampleTime;
             for (int i = 0; i < runtime.Length; i++)
@@ -537,7 +626,7 @@ namespace ANDES.Encounter
                 delta.y = 0f;
                 if (!MinionRules.DirectedImpactDefeats(e.Strength, tuning.directedImpactMinStrength, delta.magnitude,
                         e.CoreRadius, tuning.impactDefeatMargin)) continue;
-                Log($"{SlotName((MinionSlot)i)} queda enterrado por un golpe dirigido del coloso");
+                Log($"{SlotName(i)} queda enterrado por un golpe dirigido del coloso");
                 Enter(ref runtime[i].Snapshot, MinionPhase.Falling, now, tuning.fallVisualSeconds);
             }
         }
@@ -548,28 +637,26 @@ namespace ANDES.Encounter
             {
                 if (!runtime[i].Active || runtime[i].Snapshot.Kind != MinionKind.Body ||
                     runtime[i].Snapshot.Phase is MinionPhase.Falling or MinionPhase.Inactive) continue;
-                Log($"{SlotName((MinionSlot)i)} cae por {why}");
+                Log($"{SlotName(i)} cae por {why}");
                 Enter(ref runtime[i].Snapshot, MinionPhase.Falling, now, tuning.fallVisualSeconds);
             }
         }
 
         void Publish()
         {
-            for (int i = 0; i < MinionRules.SlotCount; i++)
+            for (int i = 0; i < minions.Count; i++)
             {
                 MinionSnapshot next = runtime[i].Active ? runtime[i].Snapshot : default;
                 if (!next.Equals(minions[i])) minions[i] = next;
             }
         }
 
-        static string SlotName(MinionSlot slot) => slot switch
+        string SlotName(int index) => SlotName(runtime[index].Snapshot);
+
+        static string SlotName(in MinionSnapshot s)
         {
-            MinionSlot.GroundOne => "Esbirro de tierra 1",
-            MinionSlot.GroundTwo => "Esbirro de tierra 2",
-            MinionSlot.BodyOne => "Esbirro del cuerpo 1",
-            MinionSlot.BodyTwo => "Esbirro del cuerpo 2",
-            _ => slot.ToString(),
-        };
+            return (s.Kind == MinionKind.Ground ? "Esbirro de tierra " : "Esbirro del cuerpo ") + (s.Variant + 1);
+        }
 
         void Log(string message)
         {
@@ -585,28 +672,35 @@ namespace ANDES.Encounter
             if (tuning == null) return;
             alertMat = UnlitMaterial(Color.white);
 
-            visuals = new MinionVisual[MinionRules.SlotCount];
-            for (int i = 0; i < visuals.Length; i++)
-            {
-                MinionKind kind = MinionRules.KindOf((MinionSlot)i);
-                bool ground = kind == MinionKind.Ground;
-                visuals[i] = new MinionVisual(transform, ground ? "Esbirro de tierra" : "Esbirro del cuerpo", ground,
-                    tuning, alertMat, i);
-            }
+            visuals = new MinionVisual[MinionTuning.SandboxCapacity];
         }
 
         void DestroyVisuals()
         {
             foreach (MinionVisual visual in visuals) visual?.Destroy();
             visuals = Array.Empty<MinionVisual>();
+            DestroyMaterial(alertMat);
+            alertMat = null;
         }
 
         void ShowVisuals(double now)
         {
             for (int i = 0; i < visuals.Length; i++)
             {
-                if (visuals[i] == null) continue;
                 MinionSnapshot s = minions != null && i < minions.Count ? minions[i] : default;
+                if (!s.Active)
+                {
+                    visuals[i]?.Hide();
+                    continue;
+                }
+                // Un cliente tardío recibe tipo y puesto del anfitrión, sin depender de sus ajustes de aparición.
+                bool ground = s.Kind == MinionKind.Ground;
+                if (visuals[i] == null || visuals[i].Ground != ground)
+                {
+                    visuals[i]?.Destroy();
+                    string name = ground ? "Esbirro de tierra" : "Esbirro del cuerpo";
+                    visuals[i] = new MinionVisual(transform, name, ground, tuning, alertMat, i);
+                }
                 visuals[i].Show(s, now, tuning);
             }
         }
