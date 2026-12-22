@@ -325,20 +325,6 @@ namespace ANDES.Player
             impactPush.Start(speed, tuning.impactPushSeconds);
         }
 
-        internal void SetReactionLock(bool locked)
-        {
-            if (!IsOwner || input == null) return;
-            if (!locked)
-            {
-                input.UnlockActions();
-                return;
-            }
-            input.LockActions();
-            jumpPressedAt = float.NegativeInfinity;
-            grip.Cancel();
-            sprint.Cancel();
-        }
-
         /// <summary>Coloca al personaje de pie y cayendo, sin agarre. Sin pasar por el CharacterController, que si no
         /// deshace el cambio.</summary>
         public void Teleport(Vector3 position)
@@ -670,6 +656,21 @@ namespace ANDES.Player
         internal void Slip(Vector3 speed)
         {
             if (IsOwner && StandingSurface != null) slip.Start(speed, climbTuning.balanceSlideSeconds);
+        }
+
+        // Reacción en curso (tropiezo o derribo): bloquea las acciones del dueño y olvida las que tenía pulsadas.
+        internal void SetReactionLock(bool locked)
+        {
+            if (!IsOwner || input == null) return;
+            if (!locked)
+            {
+                input.UnlockActions();
+                return;
+            }
+            input.LockActions();
+            jumpPressedAt = float.NegativeInfinity;
+            grip.Cancel();
+            sprint.Cancel();
         }
 
         // Caminar (o correr, con su velocidad), y Descansar con wish = cero: frena hasta pararse y se pega al suelo.
