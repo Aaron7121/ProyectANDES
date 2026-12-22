@@ -27,23 +27,23 @@ MonoBehaviour:
   fallForward:
     speed: 1.5
     startPercent: 20
-    endPercent: 100
-    lockControls: 0
+    endPercent: 60
+    lockControls: 1
   riseProne:
-    speed: 1
+    speed: 1.5
     startPercent: 0
-    endPercent: 100
-    lockControls: 0
+    endPercent: 60
+    lockControls: 1
   fallBackward:
     speed: 1.5
-    startPercent: 19
-    endPercent: 100
-    lockControls: 0
+    startPercent: 20
+    endPercent: 60
+    lockControls: 1
   riseSupine:
     speed: 1
     startPercent: 0
-    endPercent: 100
-    lockControls: 0
+    endPercent: 60
+    lockControls: 1
   climbClipWallDistance: 0.3
   climbOffsetSeconds: 0.15
   mantleMinRise: 0.5

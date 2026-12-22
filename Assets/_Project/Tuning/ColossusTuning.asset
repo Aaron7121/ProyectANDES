@@ -153,13 +153,13 @@ MonoBehaviour:
       shockwaveShader: {fileID: 4800000, guid: 2ac307375b7a4a5db3585cfc00e92227, type: 3}
       trailWidth: 1.8
       waveColor: {r: 2.5, g: 1.05, b: 0.22, a: 1}
-      lift: 0.55
+      lift: 0.86
       liftSeconds: 0.16
       imprintSeconds: 5
       soil: {r: 0.37, g: 0.29, b: 0.21, a: 1}
       dust: {r: 0.68, g: 0.56, b: 0.43, a: 0.56}
-      dustCount: 48
-      stoneCount: 22
+      dustCount: 118
+      stoneCount: 96
       dustSeconds: 1.8
       dustSpeed: 3.2
       stoneSpeed: 5.5

@@ -51,13 +51,13 @@ MonoBehaviour:
   cameraReturnSpeed: 90
   cameraObstacles:
     serializedVersion: 2
-    m_Bits: 4294967291
+    m_Bits: 51
   cameraOcclusionDelay: 0.18
   cameraRadius: 0.2
   cameraPullIn: 0.12
   cameraRecovery: 0.45
-  impactRange: 55
-  gripFeedback: 0.45
-  impactCameraMeters: 0.16
-  impactSeconds: 0.38
+  impactRange: 75
+  gripFeedback: 0.554
+  impactCameraMeters: 0.75
+  impactSeconds: 0.24
   impactMotors: {x: 0.9, y: 0.35}
