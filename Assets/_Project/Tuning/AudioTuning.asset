@@ -1,0 +1,30 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 04706273cd5d4379854639c2deab3698, type: 3}
+  m_Name: AudioTuning
+  m_EditorClassIdentifier: ANDES.Core::ANDES.Core.AudioTuning
+  tutorialMusic: {fileID: 8300000, guid: 8891f8da71744abe94549d81f9487313, type: 3}
+  forestMusic: {fileID: 8300000, guid: 15862442542b4d92bc71690f9ec5b8cf, type: 3}
+  bossMusic: {fileID: 8300000, guid: addb65c1f9014c0588023819acdbe748, type: 3}
+  musicVolume: 0.55
+  musicCrossfadeSeconds: 1.2
+  musicOutput: {fileID: 0}
+  pickaxe1: {fileID: 8300000, guid: d7364060d14f4734b44ccf7c0505b0db, type: 3}
+  pickaxe2: {fileID: 8300000, guid: 0592815b943e419abd77cdbe6f24f80b, type: 3}
+  ropeLoop: {fileID: 8300000, guid: 5730a5323e684a82bfe69f3afa040d90, type: 3}
+  touchFloor: {fileID: 8300000, guid: 145c87556247436981ffc7867245a2ca, type: 3}
+  sfxVolume: 0.8
+  pickaxeInterval: 0.55
+  pickaxeMinSpeed: 0.05
+  landingMinFallSpeed: 2
+  ropeVolume: 0.6
+  sfxOutput: {fileID: 0}
