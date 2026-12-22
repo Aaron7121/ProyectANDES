@@ -173,6 +173,132 @@ MeshCollider:
   m_Convex: 0
   m_CookingOptions: 30
   m_Mesh: {fileID: 1675870361937370070, guid: ed2c253399c781c43bed8ac0d5bfe7fe, type: 3}
+--- !u!1 &20808419
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 20808420}
+  - component: {fileID: 20808424}
+  - component: {fileID: 20808423}
+  - component: {fileID: 20808422}
+  - component: {fileID: 20808421}
+  m_Layer: 0
+  m_Name: Tramo vertical (6)
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &20808420
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 20808419}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0.0039647436, y: 0.039822593, z: 0.7057197, w: 0.70736}
+  m_LocalPosition: {x: -14.05, y: 10.42, z: 1.1}
+  m_LocalScale: {x: 4, y: 14.564899, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 301218808}
+  m_LocalEulerAnglesHint: {x: -2.9, y: 3.555, z: 89.777}
+--- !u!114 &20808421
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 20808419}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: fa3c751c3407414cb9b36bf73a7636cb, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: ANDES.Climb::ANDES.Climb.Climbable
+  ShowTopMostFoldoutHeaderGroup: 1
+--- !u!23 &20808422
+MeshRenderer:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 20808419}
+  m_Enabled: 1
+  m_CastShadows: 1
+  m_ReceiveShadows: 1
+  m_DynamicOccludee: 1
+  m_StaticShadowCaster: 0
+  m_MotionVectors: 1
+  m_LightProbeUsage: 1
+  m_ReflectionProbeUsage: 1
+  m_RayTracingMode: 2
+  m_RayTraceProcedural: 0
+  m_RayTracingAccelStructBuildFlagsOverride: 0
+  m_RayTracingAccelStructBuildFlags: 1
+  m_SmallMeshCulling: 1
+  m_ForceMeshLod: -1
+  m_MeshLodSelectionBias: 0
+  m_RenderingLayerMask: 1
+  m_RendererPriority: 0
+  m_Materials:
+  - {fileID: 2100000, guid: 31321ba15b8f8eb4c954353edc038b1d, type: 2}
+  m_StaticBatchInfo:
+    firstSubMesh: 0
+    subMeshCount: 0
+  m_StaticBatchRoot: {fileID: 0}
+  m_ProbeAnchor: {fileID: 0}
+  m_LightProbeVolumeOverride: {fileID: 0}
+  m_ScaleInLightmap: 1
+  m_ReceiveGI: 1
+  m_PreserveUVs: 1
+  m_IgnoreNormalsForChartDetection: 0
+  m_ImportantGI: 0
+  m_StitchLightmapSeams: 1
+  m_SelectedEditorRenderState: 3
+  m_MinimumChartSize: 4
+  m_AutoUVMaxDistance: 0.5
+  m_AutoUVMaxAngle: 89
+  m_LightmapParameters: {fileID: 0}
+  m_GlobalIlluminationMeshLod: 0
+  m_SortingLayerID: 0
+  m_SortingLayer: 0
+  m_SortingOrder: 0
+  m_MaskInteraction: 0
+  m_AdditionalVertexStreams: {fileID: 0}
+--- !u!65 &20808423
+BoxCollider:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 20808419}
+  m_Material: {fileID: 0}
+  m_IncludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_ExcludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_LayerOverridePriority: 0
+  m_IsTrigger: 0
+  m_ProvidesContacts: 0
+  m_Enabled: 1
+  serializedVersion: 3
+  m_Size: {x: 1, y: 1, z: 1}
+  m_Center: {x: 0, y: 0, z: 0}
+--- !u!33 &20808424
+MeshFilter:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 20808419}
+  m_Mesh: {fileID: 10202, guid: 0000000000000000e000000000000000, type: 0}
 --- !u!1 &29021041 stripped
 GameObject:
   m_CorrespondingSourceObject: {fileID: 7040437487524564749, guid: ed2c253399c781c43bed8ac0d5bfe7fe, type: 3}
@@ -1203,6 +1329,7 @@ GameObject:
   - component: {fileID: 364893621}
   - component: {fileID: 364893620}
   - component: {fileID: 364893619}
+  - component: {fileID: 364893623}
   m_Layer: 0
   m_Name: Tramo vertical (3)
   m_TagString: Untagged
@@ -1316,6 +1443,22 @@ MeshFilter:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 364893617}
   m_Mesh: {fileID: 10202, guid: 0000000000000000e000000000000000, type: 0}
+--- !u!114 &364893623
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 364893617}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: c55965875ef88fd4bb08098fd2dfe218, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::ANDES.Sandbox.MovingPlatformSpike
+  localAxis: {x: 0, y: 1, z: 0}
+  rotationSpeed: 30
+  rotating: 1
+  syncPhysics: 1
 --- !u!1 &396578482 stripped
 GameObject:
   m_CorrespondingSourceObject: {fileID: 3054308409713432682, guid: ed2c253399c781c43bed8ac0d5bfe7fe, type: 3}
@@ -2622,7 +2765,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 43916959788534086, guid: 26ae49de7c2ecf34db608602acaa5203, type: 3}
       propertyPath: m_IsActive
-      value: 0
+      value: 1
       objectReference: {fileID: 0}
     - target: {fileID: 2733422895086108495, guid: 26ae49de7c2ecf34db608602acaa5203, type: 3}
       propertyPath: m_LocalPosition.x
@@ -2694,6 +2837,12 @@ PrefabInstance:
       addedObject: {fileID: 364893618}
     - targetCorrespondingSourceObject: {fileID: 2733422895086108495, guid: 26ae49de7c2ecf34db608602acaa5203, type: 3}
       insertIndex: 5
+      addedObject: {fileID: 1335127393}
+    - targetCorrespondingSourceObject: {fileID: 2733422895086108495, guid: 26ae49de7c2ecf34db608602acaa5203, type: 3}
+      insertIndex: 6
+      addedObject: {fileID: 20808420}
+    - targetCorrespondingSourceObject: {fileID: 2733422895086108495, guid: 26ae49de7c2ecf34db608602acaa5203, type: 3}
+      insertIndex: 7
       addedObject: {fileID: 1135352116}
     m_AddedComponents: []
   m_SourcePrefab: {fileID: 100100000, guid: 26ae49de7c2ecf34db608602acaa5203, type: 3}
@@ -2872,6 +3021,7 @@ GameObject:
   - component: {fileID: 1135352119}
   - component: {fileID: 1135352118}
   - component: {fileID: 1135352117}
+  - component: {fileID: 1135352121}
   m_Layer: 0
   m_Name: Tramo vertical (4)
   m_TagString: Untagged
@@ -2887,13 +3037,13 @@ Transform:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1135352115}
   serializedVersion: 2
-  m_LocalRotation: {x: 0.25460193, y: 0, z: 0, w: 0.967046}
-  m_LocalPosition: {x: 21.71, y: 6.49, z: -0.64}
+  m_LocalRotation: {x: 0.7416894, y: 9.313228e-10, z: 9.313228e-10, w: 0.6707435}
+  m_LocalPosition: {x: 21.7, y: 6.24, z: -0.68}
   m_LocalScale: {x: 4, y: 14.564899, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
   m_Father: {fileID: 301218808}
-  m_LocalEulerAnglesHint: {x: 29.5, y: 0, z: 0}
+  m_LocalEulerAnglesHint: {x: 95.75101, y: 0, z: 0}
 --- !u!114 &1135352117
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -2985,6 +3135,23 @@ MeshFilter:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1135352115}
   m_Mesh: {fileID: 10202, guid: 0000000000000000e000000000000000, type: 0}
+--- !u!114 &1135352121
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1135352115}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a61e6cacee964d1da6f8ca1965f7d6b8, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::ANDES.Sandbox.PlatformRockingSpike
+  moveAxis: {x: 1, y: 0, z: 0}
+  distance: 2
+  localAxis: {x: 0, y: 0, z: 1}
+  angle: 15
+  cycleSeconds: 2
 --- !u!1 &1137453603 stripped
 GameObject:
   m_CorrespondingSourceObject: {fileID: -4613855821120651746, guid: ed2c253399c781c43bed8ac0d5bfe7fe, type: 3}
@@ -3432,6 +3599,132 @@ MeshCollider:
   m_Convex: 0
   m_CookingOptions: 30
   m_Mesh: {fileID: 6126467467663352022, guid: ed2c253399c781c43bed8ac0d5bfe7fe, type: 3}
+--- !u!1 &1335127392
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1335127393}
+  - component: {fileID: 1335127397}
+  - component: {fileID: 1335127396}
+  - component: {fileID: 1335127395}
+  - component: {fileID: 1335127394}
+  m_Layer: 0
+  m_Name: Tramo vertical (5)
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &1335127393
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1335127392}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: -5.34, y: 6.49, z: 0.02}
+  m_LocalScale: {x: 4, y: 14.564899, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 301218808}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &1335127394
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1335127392}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: fa3c751c3407414cb9b36bf73a7636cb, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: ANDES.Climb::ANDES.Climb.Climbable
+  ShowTopMostFoldoutHeaderGroup: 1
+--- !u!23 &1335127395
+MeshRenderer:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1335127392}
+  m_Enabled: 1
+  m_CastShadows: 1
+  m_ReceiveShadows: 1
+  m_DynamicOccludee: 1
+  m_StaticShadowCaster: 0
+  m_MotionVectors: 1
+  m_LightProbeUsage: 1
+  m_ReflectionProbeUsage: 1
+  m_RayTracingMode: 2
+  m_RayTraceProcedural: 0
+  m_RayTracingAccelStructBuildFlagsOverride: 0
+  m_RayTracingAccelStructBuildFlags: 1
+  m_SmallMeshCulling: 1
+  m_ForceMeshLod: -1
+  m_MeshLodSelectionBias: 0
+  m_RenderingLayerMask: 1
+  m_RendererPriority: 0
+  m_Materials:
+  - {fileID: 2100000, guid: 31321ba15b8f8eb4c954353edc038b1d, type: 2}
+  m_StaticBatchInfo:
+    firstSubMesh: 0
+    subMeshCount: 0
+  m_StaticBatchRoot: {fileID: 0}
+  m_ProbeAnchor: {fileID: 0}
+  m_LightProbeVolumeOverride: {fileID: 0}
+  m_ScaleInLightmap: 1
+  m_ReceiveGI: 1
+  m_PreserveUVs: 1
+  m_IgnoreNormalsForChartDetection: 0
+  m_ImportantGI: 0
+  m_StitchLightmapSeams: 1
+  m_SelectedEditorRenderState: 3
+  m_MinimumChartSize: 4
+  m_AutoUVMaxDistance: 0.5
+  m_AutoUVMaxAngle: 89
+  m_LightmapParameters: {fileID: 0}
+  m_GlobalIlluminationMeshLod: 0
+  m_SortingLayerID: 0
+  m_SortingLayer: 0
+  m_SortingOrder: 0
+  m_MaskInteraction: 0
+  m_AdditionalVertexStreams: {fileID: 0}
+--- !u!65 &1335127396
+BoxCollider:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1335127392}
+  m_Material: {fileID: 0}
+  m_IncludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_ExcludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_LayerOverridePriority: 0
+  m_IsTrigger: 0
+  m_ProvidesContacts: 0
+  m_Enabled: 1
+  serializedVersion: 3
+  m_Size: {x: 1, y: 1, z: 1}
+  m_Center: {x: 0, y: 0, z: 0}
+--- !u!33 &1335127397
+MeshFilter:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1335127392}
+  m_Mesh: {fileID: 10202, guid: 0000000000000000e000000000000000, type: 0}
 --- !u!1 &1341250859 stripped
 GameObject:
   m_CorrespondingSourceObject: {fileID: -2295717640997184747, guid: ed2c253399c781c43bed8ac0d5bfe7fe, type: 3}
@@ -5290,6 +5583,7 @@ GameObject:
   - component: {fileID: 1737113948}
   - component: {fileID: 1737113947}
   - component: {fileID: 1737113946}
+  - component: {fileID: 1737113950}
   m_Layer: 0
   m_Name: Tramo vertical (2)
   m_TagString: Untagged
@@ -5403,6 +5697,22 @@ MeshFilter:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1737113944}
   m_Mesh: {fileID: 10202, guid: 0000000000000000e000000000000000, type: 0}
+--- !u!114 &1737113950
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1737113944}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: c55965875ef88fd4bb08098fd2dfe218, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::ANDES.Sandbox.MovingPlatformSpike
+  localAxis: {x: 0, y: 1, z: 0}
+  rotationSpeed: 30
+  rotating: 1
+  syncPhysics: 1
 --- !u!1 &1761158174 stripped
 GameObject:
   m_CorrespondingSourceObject: {fileID: -8720948155790097490, guid: ed2c253399c781c43bed8ac0d5bfe7fe, type: 3}
