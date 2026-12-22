@@ -48,6 +48,7 @@ namespace ANDES.Encounter
             WeakPointBlock.Taken => "otro lo está activando",
             WeakPointBlock.AlreadyActive => "ya está activo",
             WeakPointBlock.NothingNear => "ningún punto débil cerca",
+            WeakPointBlock.Pushed => "un esbirro te empujó",
             _ => block.ToString(),
         };
     }

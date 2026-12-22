@@ -101,6 +101,9 @@ namespace ANDES.Tests
             SetField(body, "tuning", colossusTuning);
             SetField(weakPoints, "tuning", encounterTuning);
             SetField(weakPoints, "writeCsv", false); // la prueba no apunta encuentros en BenchRuns
+            // Estas pruebas miden solo al coloso y sus puntos: los esbirros tienen su propia lógica y pruebas.
+            var minions = colossusObject.GetComponent<MinionDirector>();
+            if (minions != null) minions.enabled = false;
 
             colossusObject.transform.SetParent(null);
             Object.Destroy(holder);

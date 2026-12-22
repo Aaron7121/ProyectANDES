@@ -34,5 +34,11 @@ namespace ANDES.Core
         public ulong ClientId;
         public float Damage;
         public Vector3 Push;
+
+        /// <summary>Desengancha al escalador aunque esté agarrado (empujón de los esbirros del cuerpo; GDD 4.4).</summary>
+        public bool Detach;
+
+        /// <summary>Segundos en los que no puede volver a agarrarse tras el empujón (si <see cref="Detach"/>).</summary>
+        public float RegrabBlock;
     }
 }

@@ -323,6 +323,47 @@ namespace ANDES.Player
             impactPush.Start(speed, tuning.impactPushSeconds);
         }
 
+        // Empujón de un esbirro del cuerpo (GDD 4.4): suelta el agarre aunque esté escalando, lanza al escalador con el
+        // impulso (horizontal y hacia arriba) y bloquea el reagarre unos segundos. No hace daño: si la caída es alta, la
+        // mide ClimberLife y la paga con LifeTuning. Si ya estaba desenganchado (aviso de red tarde), solo lo empuja.
+        internal void ApplyDetachPush(Vector3 speed, float regrabBlockSeconds)
+        {
+            if (!IsOwner || tuning == null || State == ClimberState.Hang) return;
+            float now = Time.time;
+
+            if (ClimberTransitions.IsAttached(State))
+            {
+                bool wasClimbing = State == ClimberState.Climb;
+                anchor = default;
+                moveTwist = 0f;
+                charge.Cancel();
+                dropRequested = false;
+                chargeReleased = false;
+                grip.Cancel();
+                climbExit = ClimbExit.None;
+                onWalkableGround = false;
+                steepGround = false;
+                groundedAt = float.NegativeInfinity;
+                jumpPressedAt = float.NegativeInfinity;
+                jumpCuttable = false;
+                airSprint = false;
+                airLaunchSpeed = 0f;
+                recoveringOnLanding = false;
+                flightEnded = false;
+                flightLanded = false;
+                if (wasClimbing) gripNeedsRelease = false;
+                body.enabled = true;
+                transform.rotation = Upright(transform.forward);
+                velocity = Vector3.zero;
+                SetState(ClimberState.Fall);
+                InheritBaseVelocity();
+            }
+
+            impactPush.Start(new Vector3(speed.x, 0f, speed.z), tuning.impactPushSeconds);
+            if (speed.y > 0f) velocity.y = Mathf.Max(velocity.y, speed.y);
+            regrabAt = Mathf.Max(regrabAt, now + Mathf.Max(0f, regrabBlockSeconds));
+        }
+
         /// <summary>Coloca al personaje de pie y cayendo, sin agarre. Sin pasar por el CharacterController, que si no
         /// deshace el cambio.</summary>
         public void Teleport(Vector3 position)
