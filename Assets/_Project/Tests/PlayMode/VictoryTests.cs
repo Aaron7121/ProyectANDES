@@ -66,7 +66,8 @@ namespace ANDES.Tests
         }
 
 #if UNITY_EDITOR
-        void SpawnHost(GameObject player = null, bool shake = false, bool enableMinions = false)
+        void SpawnHost(GameObject player = null, bool shake = false, GameObject platform = null,
+                       bool enableMinions = false)
         {
             var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(PrefabPath);
             Assert.IsNotNull(prefab, PrefabPath);
@@ -78,6 +79,7 @@ namespace ANDES.Tests
             manager = managerObject.AddComponent<NetworkManager>();
             manager.NetworkConfig = new NetworkConfig { NetworkTransport = transport };
             manager.AddNetworkPrefab(prefab);
+            if (platform != null) manager.AddNetworkPrefab(platform);
             if (player != null)
             {
                 manager.AddNetworkPrefab(player);

@@ -20,6 +20,8 @@ namespace ANDES.Climb
     public class Climbable : NetworkBehaviour, IClimbSurface
     {
         ColossusBody colossus;
+        MovingBody platform;
+        IBalanceSource balanceSource;
         bool searched;
 
         //Correccion de bug
@@ -28,7 +30,7 @@ namespace ANDES.Climb
         public Transform Frame => transform;
         public bool IsGrippable => isActiveAndEnabled && IsSpawned;
 
-        public SurfaceShake Shake
+        ColossusBody Body
         {
             get
             {
@@ -36,9 +38,30 @@ namespace ANDES.Climb
                 if (!searched)
                 {
                     colossus = GetComponentInParent<ColossusBody>(true);
+                    if (colossus == null)
+                    {
+                        balanceSource = GetComponentInParent<IBalanceSource>(true);
+                        platform = GetComponentInParent<MovingBody>(true);
+                    }
                     searched = true;
                 }
-                return colossus != null ? ToSurface(colossus.CurrentShake.Stage) : SurfaceShake.None;
+                return colossus;
+            }
+        }
+
+        public SurfaceShake Shake => Body != null ? ToSurface(Body.CurrentShake.Stage) : SurfaceShake.None;
+        public double BalanceStart
+        {
+            get
+            {
+                if (Body != null) return Shake == SurfaceShake.Shaking ? Body.CurrentShake.Start : double.NaN;
+                // El banco móvil prueba el equilibrio de pie sin alterar el agarre ni consumir aliento.
+                if (balanceSource is Behaviour { isActiveAndEnabled: true }) return balanceSource.BalanceStart;
+                if (platform == null || !platform.IsMoving || platform.Tuning == null ||
+                    platform.Tuning.balanceTestSeconds <= 0f) return double.NaN;
+                double period = platform.Tuning.balanceTestSeconds;
+                double start = platform.State.ChangeTime;
+                return start + System.Math.Floor((platform.SampleTime - start) / period) * period;
             }
         }
 

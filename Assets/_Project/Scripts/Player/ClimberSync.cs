@@ -130,6 +130,7 @@ namespace ANDES.Player
         public override void OnNetworkDespawn()
         {
             pose.OnValueChanged -= OnPoseChanged;
+            ResetBalance();
             ClimberRegistry.Remove(this);
         }
 
@@ -143,6 +144,7 @@ namespace ANDES.Player
                 Publish();
             }
             else Follow();
+            UpdateBalance();
         }
 
         // -------------------------------------------------------------------------------------------------------------

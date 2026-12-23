@@ -7,8 +7,7 @@ namespace ANDES.Player
     /// caer, aterrizar (normal o duro), colgar, trepar y el final de la subida a una cornisa. La velocidad sale de
     /// cuánto se movió la raíz en el espacio de su base (<see cref="ClimbSpace"/>), así que funciona igual en el dueño y
     /// en las copias, que <see cref="ClimberSync"/> coloca desde lo replicado, y sobre el coloso en movimiento.
-    /// No se replica nada nuevo (ADR-002): solo se lee <see cref="ClimberSync.State"/>,
-    /// <see cref="ClimberSync.BaseFrame"/> y <see cref="ClimberSync.TeleportCount"/>. Solo cosmético y local.
+    /// Los golpes llegan por <see cref="ClimberLife.HitReceived"/>. Cada reacción puede bloquear acciones en el dueño.
     /// <para>Coronar se reconoce sin señal propia: al pasar de Escalar a de pie, la raíz sube de golpe al borde. Los
     /// saltos de pose (más del doble de lo que el dueño puede, el criterio de <see cref="ClimberVisual"/>) no cuentan
     /// como velocidad. Escalando, el modelo se acerca a la pared lo que los clips piden (los clips de Mixamo se agarran
@@ -18,7 +17,7 @@ namespace ANDES.Player
     /// </summary>
     [DefaultExecutionOrder(110)]
     [RequireComponent(typeof(ClimberSync), typeof(ClimberMotor))]
-    public class ClimberAnimator : MonoBehaviour
+    public partial class ClimberAnimator : MonoBehaviour
     {
         static readonly int SpeedId = Animator.StringToHash("Speed");
         static readonly int VerticalSpeedId = Animator.StringToHash("VerticalSpeed");
@@ -100,8 +99,17 @@ namespace ANDES.Player
             }
         }
 
+        void OnEnable()
+        {
+            if (life != null) life.HitReceived += OnHit;
+            sync.KnockedDown += OnKnockdown;
+        }
+
         void OnDisable()
         {
+            if (life != null) life.HitReceived -= OnHit;
+            sync.KnockedDown -= OnKnockdown;
+            StopReaction();
             hasPrevious = false;
             signals = ClimberAnimationSignals.Idle;
             Apply();
@@ -114,7 +122,11 @@ namespace ANDES.Player
 
         void LateUpdate()
         {
-            if (!sync.IsSpawned) return;
+            if (!sync.IsSpawned)
+            {
+                StopReaction();
+                return;
+            }
             EnsureSettings();
 
             float dt = Time.deltaTime;
@@ -142,6 +154,7 @@ namespace ANDES.Player
                                                      ropeClimb: sync.RopeClimb);
             }
             Apply();
+            UpdateReaction(dt);
 
             hasPrevious = true;
             previousOnWorld = onWorld;

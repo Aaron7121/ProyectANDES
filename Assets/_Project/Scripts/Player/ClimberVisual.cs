@@ -264,6 +264,8 @@ namespace ANDES.Player
                                     Quaternion.Inverse(transform.rotation);
             position = pivotWorld + swingWorld * (position - pivotWorld);
             rotation = swingWorld * rotation;
+            // Se inclina alrededor de los pies, sin contaminar el historial ni la cápsula.
+            if (ClimberAnimationRules.IsGrounded(state)) rotation = sync.BalanceLean * rotation;
             visual.SetPositionAndRotation(position, rotation);
 
             UpdateLegs(t, climbing, dt);

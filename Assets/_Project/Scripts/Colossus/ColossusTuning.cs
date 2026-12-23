@@ -78,7 +78,7 @@ namespace ANDES.Colossus
                  "el límite lo deja en unos 0,8 m).")]
         [Min(1.5f)] public float shakeTelegraphSeconds = 3f;
 
-        [Tooltip("Segundos de la Sacudida: quien está de pie sobre el coloso sale lanzado, y quien se aferra no puede " +
+        [Tooltip("Segundos de la Sacudida: quien está de pie sobre el coloso puede resbalar, y quien se aferra no puede " +
                  "trepar ni saltar y gasta aliento (el costo está en ClimbTuning). Propuesto: 3 s.")]
         [Min(0.5f)] public float shakeSeconds = 3f;
 

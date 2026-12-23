@@ -55,17 +55,22 @@ En `Sandbox_Colossus`, inicia como anfitrión y acércate a la cabeza o pulsa F5
 - **Núcleo continuo**. El contacto directo alcanza también a quien salta.
 - **Contorno discontinuo**. Es el límite de la onda. Puedes saltarla y el empuje disminuye hacia el borde.
 - **Anillo móvil**. Se cierra sobre el núcleo hasta el impacto. El aviso dura al menos 1,5 s. El anfitrión descarta el daño si no pudo dar ese margen.
-- **Sobre el coloso**. Las pisadas dejan efectos pero no restan vida ni desprenden al escalador. La Sacudida conserva sus reglas.
+- **Golpe grande**. Dos anillos que se cierran juntos anuncian dos ondas. La segunda sale 2 s después de la primera y se puede saltar incluso en el centro. Solo el impacto inicial de la pata causa daño directo.
+- **Sobre el coloso**. Las pisadas dejan efectos pero no restan vida ni desprenden al escalador. El anfitrión programa Sacudidas solo mientras haya alguien agarrado o de pie encima. Si baja el último durante el aviso, lo cancela. Durante la [Sacudida](Docs/ANDES-Reacciones-y-equilibrio.md), los cambios de velocidad e inclinación del apoyo pueden desequilibrarte. Puedes compensar con el stick o agarrarte. Si cruzas el borde, sales con la inercia que llevabas.
 - **Durante la recuperación**. La dirección del golpe queda fija y el jugador puede aprovechar la pausa para subir.
 
 ### Ajustes y autoría
 
 | Asset en `Assets/_Project/Tuning` | Ajustes |
 | --- | --- |
-| `EncounterTuning` → `hunt` | Visión en Caos, oído, memoria, cambios de objetivo, presión de los escaladores y patrulla |
+| `EncounterTuning` → `hunt` | `persistentPursuit` busca al jugador en tierra más cercano cuando pierde la pista. Requiere detección y línea despejada para dirigir un ataque |
 | `ColossusTuning` → `combat` | Arena circular, separación de obstáculos, giro, mirada, contactos, ataques, daño y efectos |
 | `MovementTuning` | Duración del empuje, distancia e intensidad de cámara y mando |
 | `ControlPreferences` | Intensidad de temblor y vibración por separado. Cero apaga cada efecto |
+
+En `ColossusTuning → combat`, los intervalos mínimos entre inicios de golpes grandes son `massiveInterval` (16 s) y `enragedMassiveInterval` (12 s). El anfitrión usa la semilla y el número de tramo para decidir si repite la onda, con probabilidad `doubleWaveChance` (0,5) y separación `waveGap` (2 s). Si la segunda onda se solaparía con una Sacudida, se queda en una. La segunda produce un temblor de intensidad relativa `echoFeedback`, sin otra huella.
+
+El retumbo de cámara usa `MovementTuning → impactCameraMeters`, `impactSeconds` e `impactRange`. El polvo, las piedras y la elevación de la huella se ajustan en `ColossusTuning → combat → feedback`. Cada perfil escala la respuesta con `strength` sin cambiar el daño.
 
 Las posiciones XZ de contacto se miden en el espacio de la raíz a tamaño 1. Los clips opcionales `alertClip`, `leftTurnClip` y `rightTurnClip` se asignan en `combat`. Cada giro necesita también sus propios marcadores de apoyo en `leftTurnFeet` o `rightTurnFeet`. Los radios de daño se expresan en metros de juego. Cada apoyo de `feet` lleva el nombre del hueso para comprobar la calibración y una fase normalizada de `Caminar`. Al reexportar, comprueba los marcadores con `GolemContactTests`. El avance depende de la distancia recorrida. La caminata de prueba `Walk` conserva el circuito y solo genera efectos.
 

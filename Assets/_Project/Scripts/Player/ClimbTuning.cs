@@ -133,13 +133,42 @@ namespace ANDES.Player
                  "que gastara mucho menos (playtest de B1, issue #82). Sin aliento, se suelta.")]
         [Min(0f)] public float shakeGripCostPerSecond = 12f;
 
-        [Tooltip("Quien está de pie sobre el coloso en plena Sacudida sale lanzado hacia el costado por el que está: " +
-                 "velocidad horizontal en m/s. Con la de subida y la gravedad de MovementTuning, desde el lomo (unos " +
-                 "12 m) cae a unos 8 m, fuera del coloso (propuesto). Sin entrada no frena en el aire.")]
-        [Min(0f)] public float shakeLaunchAwaySpeed = 6f;
+        [Header("Equilibrio de pie durante la Sacudida")]
+        [Tooltip("Intervalo mínimo entre muestras del apoyo (s). Evita amplificar ruido a FPS altos.")]
+        [Min(0.001f)] public float balanceSampleSeconds = 0.032f;
 
-        [Tooltip("Velocidad hacia arriba con que sale lanzado, en m/s (propuesto).")]
-        [Min(0f)] public float shakeLaunchUpSpeed = 4f;
+        [Tooltip("Un hueco mayor en el reloj reinicia el historial (s).")]
+        [Min(0.001f)] public float balanceResetSeconds = 0.18f;
+
+        [Tooltip("Tiempo para acumular y disipar el desequilibrio (s).")]
+        [Min(0.001f)] public float balanceResponseSeconds = 0.16f;
+
+        [Tooltip("Peso del cambio de gravedad tangencial al inclinarse el apoyo (s).")]
+        [Min(0f)] public float balanceTiltSeconds = 0.35f;
+
+        [Tooltip("Tope de aceleración aparente antes del filtro (m/s²).")]
+        [Min(0f)] public float balanceMaxAcceleration = 32f;
+
+        [Tooltip("Aceleración filtrada para dar un paso y resbalar (m/s²).")]
+        [Min(0f)] public float balanceSlipThreshold = 4.5f;
+
+        [Tooltip("Aceleración filtrada para caer y levantarse sobre la superficie (m/s²).")]
+        [Min(0.001f)] public float balanceFallThreshold = 11f;
+
+        [Tooltip("Componente frontal mínima de la dirección. Los vaivenes casi laterales solo desplazan.")]
+        [Range(0f, 1f)] public float balanceForwardDot = 0.32f;
+
+        [Tooltip("Duración del resbalón. Su velocidad se reduce a cero (s).")]
+        [Min(0.001f)] public float balanceSlideSeconds = 0.48f;
+
+        [Tooltip("Velocidad inicial de un resbalón medio (m/s).")]
+        [Min(0f)] public float balanceStepSpeed = 1.6f;
+
+        [Tooltip("Velocidad máxima del resbalón al perder el equilibrio (m/s).")]
+        [Min(0f)] public float balanceFallSpeed = 3.6f;
+
+        [Tooltip("Inclinación máxima del modelo de pie (grados).")]
+        [Min(0f)] public float balanceLeanDegrees = 13f;
 
         [Header("Colgado de la cuerda de un ancla (S4 · B5, issue #88; GDD 4.2 y 4.6)")]
         [Tooltip("Aliento por segundo que recupera colgado de la cuerda sin subir (GDD 4.6: 30). Subir por la cuerda " +

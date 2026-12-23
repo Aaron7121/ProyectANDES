@@ -1,0 +1,31 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 00c8b0671dac487e979345276ebf553e, type: 3}
+  m_Name: MotionBalanceTest
+  m_EditorClassIdentifier: ANDES.Colossus::ANDES.Colossus.MotionTuning
+  moving: 1
+  balanceTestSeconds: 6
+  axis: {x: 1, y: 0, z: 0}
+  amplitude: 1.3
+  period: 1.5
+  yawAmplitude: 0
+  yawPeriod: 12
+  pitchAmplitude: 0
+  pitchPeriod: 10
+  rollAmplitude: 10
+  rollPeriod: 1.5
+  maxLinearSpeed: 7
+  maxLinearAcceleration: 26
+  maxAngularSpeed: 50
+  maxAngularAcceleration: 200
+  maxTilt: 60
+  blendSeconds: 2

@@ -45,8 +45,18 @@ MonoBehaviour:
   backJumpChargedAwaySpeed: 10
   backJumpUpSpeed: 4
   shakeGripCostPerSecond: 12
-  shakeLaunchAwaySpeed: 6
-  shakeLaunchUpSpeed: 4
+  balanceSampleSeconds: 0.032
+  balanceResetSeconds: 0.18
+  balanceResponseSeconds: 0.16
+  balanceTiltSeconds: 0.35
+  balanceMaxAcceleration: 32
+  balanceSlipThreshold: 4.5
+  balanceFallThreshold: 11
+  balanceForwardDot: 0.32
+  balanceSlideSeconds: 0.48
+  balanceStepSpeed: 1.6
+  balanceFallSpeed: 3.6
+  balanceLeanDegrees: 13
   ropeHangRecoveryPerSecond: 30
   ropeSwingDamping: 0.6
   ropeTopLength: 1.2

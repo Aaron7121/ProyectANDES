@@ -17,6 +17,33 @@ MonoBehaviour:
   climbClipSpeed: 0.52
   maxPlayRate: 3
   fallingPoseDrop: 1.5
+  reactionBlendSeconds: 0.12
+  getUpBlendSeconds: 0.35
+  stagger:
+    speed: 1.2
+    startPercent: 20
+    endPercent: 90
+    lockControls: 1
+  fallForward:
+    speed: 1.5
+    startPercent: 20
+    endPercent: 60
+    lockControls: 1
+  riseProne:
+    speed: 1.5
+    startPercent: 0
+    endPercent: 60
+    lockControls: 1
+  fallBackward:
+    speed: 1.5
+    startPercent: 20
+    endPercent: 60
+    lockControls: 1
+  riseSupine:
+    speed: 1
+    startPercent: 0
+    endPercent: 60
+    lockControls: 1
   climbClipWallDistance: 0.3
   climbOffsetSeconds: 0.15
   mantleMinRise: 0.5

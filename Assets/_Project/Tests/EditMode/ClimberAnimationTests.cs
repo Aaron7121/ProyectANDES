@@ -73,6 +73,42 @@ namespace ANDES.Tests
 
         // Estados
 
+        [Test]
+        public void ElInspectorExponeCincoReaccionesConTramosValidos()
+        {
+            var tuning = UnityEditor.AssetDatabase.LoadAssetAtPath<AnimationTuning>(
+                "Assets/_Project/Tuning/AnimationTuning.asset");
+            var editor = UnityEditor.Editor.CreateEditor(tuning);
+            try
+            {
+                Assert.AreEqual("AnimationTuningEditor", editor.GetType().Name);
+                var properties = editor.serializedObject.GetIterator();
+                int count = 0;
+                bool enter = true;
+                while (properties.NextVisible(enter))
+                {
+                    enter = false;
+                    if (properties.type != nameof(ReactionPlayback)) continue;
+                    var clip = (ReactionPlayback)properties.boxedValue;
+                    Assert.That(clip.startPercent, Is.InRange(0, 99));
+                    Assert.That(clip.endPercent, Is.InRange(clip.startPercent + 1, 100));
+                    Assert.Greater(clip.speed, 0f);
+                    count++;
+                }
+                Assert.AreEqual(5, count);
+            }
+            finally { Object.DestroyImmediate(editor); }
+        }
+
+        [TestCase(0, 50, 1f, 1f)]
+        [TestCase(25, 75, 2f, 0.5f)]
+        [TestCase(40, 100, 0.5f, 2.4f)]
+        public void DuracionDelTramoDependeDeInicioFinYVelocidad(int start, int end, float speed, float expected)
+        {
+            var clip = new ReactionPlayback(end) { startPercent = start, speed = speed };
+            Assert.AreEqual(expected, clip.Duration(2f), 0.0001f);
+        }
+
         [TestCase(ClimberState.Walk, true, false)]
         [TestCase(ClimberState.Rest, true, false)]
         [TestCase(ClimberState.Climb, false, true)]

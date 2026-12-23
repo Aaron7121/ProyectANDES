@@ -8,6 +8,8 @@ namespace ANDES.Player
         Vector3 velocity;
         float remaining;
 
+        public Vector3 Velocity => velocity;
+
         public void Start(Vector3 speed, float seconds)
         {
             speed.y = 0f;

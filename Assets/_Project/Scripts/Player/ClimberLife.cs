@@ -43,6 +43,9 @@ namespace ANDES.Player
         /// <summary>La vida máxima y el daño por caída (lo lee también la animación del aterrizaje duro).</summary>
         public LifeTuning Tuning => tuning;
 
+        /// <summary>Golpe no mortal confirmado por el anfitrión. Solo presentación en cada copia.</summary>
+        public event System.Action HitReceived;
+
         void Awake()
         {
             motor = GetComponent<ClimberMotor>();
@@ -120,6 +123,7 @@ namespace ANDES.Player
         void OnClimberHit(ClimberHit hit)
         {
             if (!IsServer || !IsSpawned || hit.ClientId != OwnerClientId || life == null) return;
+            ShowHit(hit);
             if (hit.Damage > 0f && !Hurt(hit.Damage)) return;
             if ((hit.Push != Vector3.zero || hit.Detach) && sync != null)
                 PushRpc(hit.Push, hit.Detach, hit.RegrabBlock, sync.TeleportCount);
@@ -143,6 +147,20 @@ namespace ANDES.Player
             if (logDamage) Debug.Log($"[{nameof(ClimberLife)} {OwnerClientId}] Caída de {height:0.0} m.", this);
             EventBus.Publish(new ClimberFellHurt { ClientId = OwnerClientId }); // la pantalla de fin cuenta las caídas (S4 · B4)
             Hurt(damage);
+        }
+
+        // El tropiezo se ve en todas las copias; el empujón va aparte, solo al dueño. Vale con daño o sin él (un esbirro de
+        // tierra también hace tropezar). El golpe mortal no se muestra: reaparece.
+        void ShowHit(ClimberHit hit)
+        {
+            if (sync == null || life.Current <= hit.Damage) return;
+            if (hit.Damage > 0f || hit.Push != Vector3.zero) HitRpc(sync.TeleportCount);
+        }
+
+        [Rpc(SendTo.Everyone, InvokePermission = RpcInvokePermission.Server)]
+        void HitRpc(byte teleportCount)
+        {
+            if (sync != null && teleportCount == sync.TeleportCount) HitReceived?.Invoke();
         }
 
         // Tras un golpe mortal, la vida se rellena inmediatamente. No empujar al reaparecido.

@@ -29,8 +29,14 @@ namespace ANDES.Player
         /// <summary>True solo en la copia del jugador local, con las acciones activas.</summary>
         public bool IsActive => playerMap is { enabled: true };
 
+        /// <summary>Durante la reacción se conserva la cámara y el reinicio de la partida.</summary>
+        public bool ActionsLocked { get; private set; }
+        bool CanAct => IsActive && !ActionsLocked;
+        internal void LockActions() => ActionsLocked = true;
+        internal void UnlockActions() => ActionsLocked = false;
+
         /// <summary>Dirección de marcha del stick o WASD, con magnitud de 0 a 1.</summary>
-        public Vector2 Move => IsActive ? Vector2.ClampMagnitude(move.ReadValue<Vector2>(), 1f) : Vector2.zero;
+        public Vector2 Move => CanAct ? Vector2.ClampMagnitude(move.ReadValue<Vector2>(), 1f) : Vector2.zero;
 
         /// <summary>
         /// Giro de cámara. Con ratón son píxeles de este frame; con mando es la inclinación del stick (-1 a 1).
@@ -42,10 +48,10 @@ namespace ANDES.Player
         public bool LookIsPointer => IsActive && look.activeControl?.device is Pointer;
 
         /// <summary>True en el frame en que se pulsa saltar.</summary>
-        public bool JumpPressedThisFrame => IsActive && jump.WasPressedThisFrame();
+        public bool JumpPressedThisFrame => CanAct && jump.WasPressedThisFrame();
 
         /// <summary>True mientras se mantiene saltar (estado crudo, sin el modo alternar de la carga).</summary>
-        public bool JumpHeld => IsActive && jump.IsPressed();
+        public bool JumpHeld => CanAct && jump.IsPressed();
 
         /// <summary>
         /// Salto variable encendido en <see cref="ControlPreferences"/> (ADR-024). Apagado, soltar saltar no recorta el
@@ -66,19 +72,19 @@ namespace ANDES.Player
         public PressMode GripMode => preferences != null ? preferences.gripMode : PressMode.Hold;
 
         /// <summary>True mientras se mantiene el botón de agarre (estado crudo, sin el modo alternar).</summary>
-        public bool GrabHeld => IsActive && grab.IsPressed();
+        public bool GrabHeld => CanAct && grab.IsPressed();
 
         /// <summary>True en el frame en que se pulsa el agarre.</summary>
-        public bool GrabPressedThisFrame => IsActive && grab.WasPressedThisFrame();
+        public bool GrabPressedThisFrame => CanAct && grab.WasPressedThisFrame();
 
         /// <summary>Modo de correr elegido en <see cref="ControlPreferences"/> (B10, issue #45). Se relee cada frame.</summary>
         public PressMode SprintMode => preferences != null ? preferences.sprintMode : PressMode.Hold;
 
         /// <summary>True mientras se mantiene el botón de correr (estado crudo, sin el modo alternar).</summary>
-        public bool SprintHeld => IsActive && sprint.IsPressed();
+        public bool SprintHeld => CanAct && sprint.IsPressed();
 
         /// <summary>True en el frame en que se pulsa correr.</summary>
-        public bool SprintPressedThisFrame => IsActive && sprint.WasPressedThisFrame();
+        public bool SprintPressedThisFrame => CanAct && sprint.WasPressedThisFrame();
 
         /// <summary>
         /// Modo de activar un punto débil elegido en <see cref="ControlPreferences"/> (B1, issue #82). Se relee cada frame.
@@ -86,16 +92,16 @@ namespace ANDES.Player
         public PressMode ActivateMode => preferences != null ? preferences.activateMode : PressMode.Hold;
 
         /// <summary>True mientras se mantiene el botón de activar (estado crudo, sin el modo alternar).</summary>
-        public bool ActivateHeld => IsActive && activate.IsPressed();
+        public bool ActivateHeld => CanAct && activate.IsPressed();
 
         /// <summary>True en el frame en que se pulsa activar.</summary>
-        public bool ActivatePressedThisFrame => IsActive && activate.WasPressedThisFrame();
+        public bool ActivatePressedThisFrame => CanAct && activate.WasPressedThisFrame();
 
         /// <summary>
         /// True en el frame en que se pulsa la acción del ancla (S4 · B5, issue #88): agarrado, clava un ancla o se ata a
         /// la cercana; atado, se suelta. Una pulsación, nunca repetida (GDD 8).
         /// </summary>
-        public bool AnchorPressedThisFrame => IsActive && anchorAction != null && anchorAction.WasPressedThisFrame();
+        public bool AnchorPressedThisFrame => CanAct && anchorAction != null && anchorAction.WasPressedThisFrame();
 
         /// <summary>True en el frame en que se pulsa reiniciar (S4 · B4, issue #85: en la pantalla de fin, el anfitrión).</summary>
         public bool RestartPressedThisFrame => IsActive && restart != null && restart.WasPressedThisFrame();
@@ -129,6 +135,7 @@ namespace ANDES.Player
 
         public override void OnNetworkDespawn()
         {
+            UnlockActions();
             playerMap?.Disable();
             playerMap = null;
             ReleaseGamepad();

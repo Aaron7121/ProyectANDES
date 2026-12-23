@@ -2,6 +2,12 @@ using UnityEngine;
 
 namespace ANDES.Player
 {
+    /// <summary>Permite que un movimiento de prueba active el equilibrio sin imitar un ataque del coloso.</summary>
+    public interface IBalanceSource
+    {
+        double BalanceStart { get; }
+    }
+
     /// <summary>
     /// Superficie a la que el escalador puede agarrarse (S1 · B4, issue #30; ADR-006, decisión 2). La implementa
     /// <c>Climbable</c> del módulo Climb. Player no puede referenciar Climb (Climb depende de Player en la tabla del
@@ -20,6 +26,9 @@ namespace ANDES.Player
         /// sacude; la pared y la plataforma, nunca. Con ella el dueño aplica la regla a su escalador.
         /// </summary>
         SurfaceShake Shake { get; }
+
+        /// <summary>Identificador temporal del vaivén activo. NaN fuera de la Sacudida o del banco de equilibrio.</summary>
+        double BalanceStart { get; }
     }
 
     /// <summary>Sacudida de una superficie, vista desde el escalador (S3 · B4, issue #70).</summary>
@@ -32,7 +41,7 @@ namespace ANDES.Player
         Warning,
 
         /// <summary>
-        /// En plena Sacudida: quien está de pie encima sale lanzado; quien se aferra no puede trepar ni saltar y gasta
+        /// En plena Sacudida: quien está de pie puede resbalar; quien se aferra no puede trepar ni saltar y gasta
         /// aliento más rápido (<see cref="ClimbTuning.shakeGripCostPerSecond"/>).
         /// </summary>
         Shaking,
