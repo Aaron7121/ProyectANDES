@@ -147,6 +147,15 @@ namespace ANDES.Player
             return true;
         }
 
+        /// <summary>
+        /// Pierde <paramref name="amount"/> aunque no le alcance o esté agotado: lo que le cuesta a quien sostiene a un
+        /// compañero colgado (el tirón y la tensión, GDD 4.2). Al llegar a cero queda agotado y, agarrado, se suelta.
+        /// </summary>
+        public void Drain(float amount)
+        {
+            if (amount > 0f) Spend(amount);
+        }
+
         /// <summary>True si no está agotado y el aliento actual alcanza para pagar <paramref name="amount"/> de golpe.</summary>
         public bool CanPay(float amount) => !Exhausted && amount <= Current;
 

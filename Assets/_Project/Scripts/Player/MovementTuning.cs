@@ -56,6 +56,25 @@ namespace ANDES.Player
                  "desde el suelo: el salto en la pared tiene su carga (GDD 4.1).")]
         [Min(0f)] public float minJumpHeight = 0.5f;
 
+        [Tooltip("Salto con carrera: m/s que se suman a los de correr al saltar corriendo, hacia donde se corre (pedido por " +
+                 "Joel el 21 dic 2026; valor propuesto). Misma altura y mismo tiempo en el aire, más distancia: con 2 y los " +
+                 "valores de este asset cruza unos 7,2 m en vez de 5,6. Con 0, saltar corriendo solo conserva la velocidad.")]
+        [Min(0f)] public float sprintJumpBoost = 2f;
+
+        /// <summary>Velocidad horizontal del salto con carrera, en m/s.</summary>
+        public float RunJumpSpeed => sprintSpeed + sprintJumpBoost;
+
+        /// <summary>
+        /// Impulso extra al saltar corriendo con esta velocidad horizontal: hacia donde va y en proporción a lo que le falta
+        /// para correr del todo. Parado, o cuesta arriba, da menos.
+        /// </summary>
+        public Vector3 RunJumpBoost(Vector3 horizontal)
+        {
+            float speed = horizontal.magnitude;
+            if (speed < 1e-3f || sprintSpeed <= 0f) return Vector3.zero;
+            return horizontal * (sprintJumpBoost * Mathf.Min(1f, speed / sprintSpeed) / speed);
+        }
+
         [Tooltip("Gravedad, en m/s² (positiva).")]
         [Min(0.01f)] public float gravity = 20f;
 

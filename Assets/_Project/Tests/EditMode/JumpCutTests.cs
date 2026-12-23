@@ -1,5 +1,6 @@
 using ANDES.Player;
 using NUnit.Framework;
+using UnityEngine;
 
 namespace ANDES.Tests
 {
@@ -68,6 +69,52 @@ namespace ANDES.Tests
                 if (h > top) top = h;
             }
             Assert.AreEqual(Min, top, 0.05f);
+        }
+    }
+
+    /// <summary>Salto con carrera (pedido por Joel el 21 dic 2026): el impulso extra hacia donde se corre.</summary>
+    public class RunJumpTests
+    {
+        MovementTuning tuning;
+
+        [SetUp]
+        public void SetUp()
+        {
+            tuning = ScriptableObject.CreateInstance<MovementTuning>();
+            tuning.sprintSpeed = 7f;
+            tuning.sprintJumpBoost = 2f;
+        }
+
+        [TearDown]
+        public void TearDown() => Object.DestroyImmediate(tuning);
+
+        [Test]
+        public void FullRun_AddsTheWholeBoostAlongTheRun()
+        {
+            Vector3 run = new Vector3(3f, 0f, 4f).normalized * 7f;
+            Vector3 after = run + tuning.RunJumpBoost(run);
+            Assert.AreEqual(tuning.RunJumpSpeed, after.magnitude, 1e-4f);
+            Assert.That(Vector3.Angle(run, after), Is.LessThan(0.01f), "no cambia de dirección");
+        }
+
+        [Test]
+        public void SlowerStart_GetsLessAndStandingGetsNothing()
+        {
+            Assert.AreEqual(1f, tuning.RunJumpBoost(Vector3.right * 3.5f).magnitude, 1e-4f, "a media carrera, la mitad");
+            Assert.AreEqual(2f, tuning.RunJumpBoost(Vector3.right * 12f).magnitude, 1e-4f, "nunca más que el ajuste");
+            Assert.AreEqual(Vector3.zero, tuning.RunJumpBoost(Vector3.zero));
+        }
+
+        [Test]
+        public void SpeedLimits_AllowIt()
+        {
+            var climb = ScriptableObject.CreateInstance<ClimbTuning>();
+            climb.backJumpChargedAwaySpeed = 0f;
+            tuning.maxFallSpeed = 0f;
+            climb.backJumpUpSpeed = 0f;
+            Assert.GreaterOrEqual(SpeedLimits.From(tuning, climb).For(ClimberState.Fall), tuning.RunJumpSpeed,
+                                  "un salto con carrera no cuenta como tirón en el banco");
+            Object.DestroyImmediate(climb);
         }
     }
 }

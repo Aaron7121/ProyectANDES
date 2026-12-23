@@ -187,7 +187,11 @@ namespace ANDES.UI
             PitonTuning tuning = pitons.Tuning;
             string text = $"Anclas: {pitons.Left}/{tuning.maxPerEncounter}";
             int mine = pitons.IndexTetheredTo(sync.OwnerClientId);
-            if (mine < 0)
+            if (pitons.TryGetWeakestPartnerTie(sync.OwnerClientId, out PartnerTie weakest))
+            {
+                text += PartnerText(pitons, tuning, weakest);
+            }
+            else if (mine < 0)
             {
                 text += AnchorHint(pitons, tuning);
                 tetherIcon.gameObject.SetActive(false);
@@ -217,13 +221,62 @@ namespace ANDES.UI
             anchors.text = text;
         }
 
-        // Sin atar: qué hará la acción del ancla. Agarrado y con una cerca, atarse a ella (aunque tenga atados); si no,
-        // clavar una nueva.
+        // En una cordada entre compañeros: cuántos van, la resistencia de su tramo más gastado (solo se gasta con alguien
+        // colgado), quién sostiene a quién y qué hace la acción del ancla. El anillo es la resistencia de ese tramo.
+        string PartnerText(Pitons pitons, PitonTuning tuning, in PartnerTie weakest)
+        {
+            ulong me = sync.OwnerClientId;
+            int size = pitons.RopeSize(me);
+            int mineTies = pitons.PartnerCountOf(me);
+            float remaining = (float)weakest.Remaining(pitons.Now);
+            bool fraying = remaining <= tuning.warningSeconds;
+            string where = mineTies >= 2 ? "en medio" : "en un extremo";
+            string text = $"\nCordada de {size} · vas {where}";
+            text += fraying
+                ? $"\n¡UN TRAMO SE ROMPE! {remaining:0.0} s"
+                : $" · tu tramo resiste {Mathf.CeilToInt(remaining)} s" + (weakest.Loaded ? " (cargado)" : " (sin carga)");
+            bool hanging = motor != null && motor.State == ClimberState.Hang;
+            if (pitons.HangsByCounterweight(me))
+                text += "\nCONTRAPESO: la cornisa os sostiene a los dos mientras aguante el tramo";
+            else if (hanging) text += "\nTe sostiene la cordada: si se sueltan o se rompe el tramo, caes";
+            else if (!pitons.AnyoneBears(me)) text += "\nAhora nadie de la cordada puede sostenerte";
+            if (pitons.IsHoldingPartner(me)) text += "\nSOSTIENES A UN COMPAÑERO: te cuesta aliento, no te sueltes";
+            text += hanging
+                ? "\nColgado: stick para balancearte · mantén Espacio (A) para subir y Mayús (LB) para bajar" +
+                  "\nQ (Y): soltarte con impulso hacia donde apuntes"
+                : mineTies >= 2
+                    ? "\nQ (Y): desatarte (la cordada queda partida en dos)"
+                    : "\nQ (Y): desatarte de la cordada";
+            tetherIcon.gameObject.SetActive(true);
+            tetherRing.fillAmount = weakest.Resistance > 0f ? Mathf.Clamp01(remaining / weakest.Resistance) : 0f;
+            float beat = fraying ? 1f + 0.2f * Mathf.Abs(Mathf.Sin(Time.time * 5f * Mathf.PI)) : 1f;
+            tetherIcon.localScale = Vector3.one * beat;
+            return text;
+        }
+
+        // Sin atar: qué hará la acción del ancla. Con un compañero libre más cerca que cualquier ancla al alcance
+        // (agarrado o de pie), atarse a él; agarrado y con una cerca, atarse a ella (aunque tenga atados); si no, clavar
+        // una nueva.
         string AnchorHint(Pitons pitons, PitonTuning tuning)
         {
-            if (motor == null || motor.State != ClimberState.Climb)
-                return "\nAgárrate y pulsa Q (Y en el mando) para clavar un ancla o atarte a una cercana";
-            int near = pitons.IndexInReach(motor.RopeChest);
+            bool gripping = motor != null && motor.State == ClimberState.Climb;
+            bool standing = motor != null && motor.State is ClimberState.Walk or ClimberState.Rest;
+            int near = gripping ? pitons.IndexInReach(motor.RopeChest) : -1;
+            if (gripping || standing)
+            {
+                ulong partner = pitons.PartnerInReach(motor.RopeChest, sync.OwnerClientId, out float distance);
+                bool pitonCloser = near >= 0 &&
+                                   Vector3.Distance(pitons.WorldPosition(pitons[near]), motor.RopeChest) < distance;
+                if (partner != PitonHost.Nobody && !pitonCloser)
+                {
+                    int size = pitons.RopeSize(partner);
+                    string rope = size > 1 ? $" (a su cordada de {size})" : "";
+                    return $"\nQ (Y): atarte a tu compañero{rope} · {tuning.partnerTieCost:0} de aliento";
+                }
+            }
+            if (!gripping)
+                return "\nAgárrate y pulsa Q (Y en el mando) para clavar un ancla o atarte a una cercana" +
+                       "\nJunto a un compañero con un extremo libre, agarrado o de pie: Q (Y) para atarte a él";
             if (near >= 0)
             {
                 int tied = pitons.TiesOn(pitons[near].Id);

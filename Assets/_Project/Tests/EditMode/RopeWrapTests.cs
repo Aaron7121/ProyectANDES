@@ -153,6 +153,103 @@ namespace ANDES.Tests
             Vector3 offset = new(10f, 0f, 0f);
             Assert.IsFalse(RopeWrap.Sweep(above + offset, inside + offset, Settings, null, out _), "ni un disparador");
         }
+
+        // -------------------------------------------------------------------------------------------------------------
+        // Entre compañeros se mueven los dos extremos (GDD 4.2, 21 dic 2026): cada uno cae por su lado de una cornisa.
+
+        const float Tolerance = 0.6f;
+
+        // Mueve los dos extremos en línea recta, en pasos de frame, poniendo al día la cuerda en cada uno.
+        static void Move(RopeWrap wrap, ref Vector3 a, ref Vector3 b, Vector3 toA, Vector3 toB, int frames = 40)
+        {
+            Vector3 fromA = a, fromB = b;
+            for (int f = 1; f <= frames; f++)
+            {
+                Vector3 nextA = Vector3.Lerp(fromA, toA, f / (float)frames);
+                Vector3 nextB = Vector3.Lerp(fromB, toB, f / (float)frames);
+                wrap.Update(nextA, a, nextB, b, Settings, null, null);
+                a = nextA;
+                b = nextB;
+            }
+        }
+
+        static Vector3 At(float x, float y, float z = 0f) => O + new Vector3(x, y, z);
+
+        [Test]
+        public void BothEnds_FallingOnEachSide_RestOnTheLedge()
+        {
+            Box(O); // arista de arriba a 1 m, de -1 a 1 m de ancho
+            var wrap = new RopeWrap();
+            Vector3 a = At(1.6f, 2.2f), b = At(-1.6f, 2.2f);
+            Move(wrap, ref a, ref b, At(1.6f, -1.2f), At(-1.6f, -0.8f));
+            Assert.AreEqual(2, wrap.Count, "un apoyo en cada arista");
+            Assert.That(Vector3.Distance(wrap.PointAt(0), At(1f, 1f)), Is.LessThan(0.35f), "el primero, por donde cae el ancla");
+            Assert.That(Vector3.Distance(wrap.PointAt(1), At(-1f, 1f)), Is.LessThan(0.35f), "el último, por donde cae él");
+            Assert.IsTrue(wrap.Rests(a, b, Tolerance), "la cornisa sostiene a los dos");
+            Assert.Greater(wrap.PathLength(a, b), 2f + 1.8f + 1.8f, "el largo va por encima de la cornisa, no a través");
+        }
+
+        [Test]
+        public void BothEnds_OneAfterTheOther_RestOnTheLedge()
+        {
+            Box(O);
+            var wrap = new RopeWrap();
+            Vector3 a = At(0.5f, 2.2f), b = At(-0.5f, 2.2f);
+            Move(wrap, ref a, ref b, a, At(-1.6f, 2.2f));
+            Move(wrap, ref a, ref b, a, At(-1.6f, -1f));
+            Assert.IsFalse(wrap.Rests(a, b, Tolerance), "con uno de pie arriba no es contrapeso");
+            Move(wrap, ref a, ref b, At(1.6f, 2.2f), b);
+            Move(wrap, ref a, ref b, At(1.6f, -1f), b);
+            Assert.AreEqual(2, wrap.Count);
+            Assert.IsTrue(wrap.Rests(a, b, Tolerance));
+        }
+
+        [Test]
+        public void ThinPlatform_StaysHookedThoughTheySeeEachOtherBelow()
+        {
+            GameObject platform = Box(O);
+            platform.transform.localScale = new Vector3(2f, 0.2f, 2f); // arriba a 0,1 m
+            Physics.SyncTransforms();
+            var wrap = new RopeWrap();
+            Vector3 a = At(1.5f, 1.3f), b = At(-1.5f, 1.3f);
+            Move(wrap, ref a, ref b, At(1.5f, -2.5f), At(-1.5f, -2.5f));
+            Assert.IsFalse(Physics.Linecast(a, b), "por debajo se ven");
+            Assert.AreEqual(2, wrap.Count, "pero la cuerda pasa por encima de la plataforma");
+            Assert.IsTrue(wrap.Rests(a, b, Tolerance));
+
+            Move(wrap, ref a, ref b, a, At(-1.5f, 1.3f));
+            Move(wrap, ref a, ref b, a, At(0f, 1.3f)); // vuelve a estar de pie encima
+            Assert.AreEqual(1, wrap.Count, "su lado se suelta; el del que cuelga sigue en la arista");
+            Assert.IsFalse(wrap.Rests(a, b, Tolerance));
+        }
+
+        [Test]
+        public void VerticalPole_DoesNotHoldThem()
+        {
+            GameObject pole = Box(O);
+            pole.transform.localScale = new Vector3(0.6f, 20f, 0.6f);
+            Physics.SyncTransforms();
+            var wrap = new RopeWrap();
+            Vector3 a = At(1.5f, 0f, 0.6f), b = At(-1.5f, 0f, 0.6f);
+            Move(wrap, ref a, ref b, At(1.5f, 0f, -0.6f), At(-1.5f, 0f, -0.6f));
+            Assert.Greater(wrap.Count, 0, "la cuerda rodea el poste");
+            Move(wrap, ref a, ref b, a + Vector3.down, b + Vector3.down);
+            Assert.IsFalse(wrap.Rests(a, b, Tolerance), "por un poste la cuerda resbala");
+        }
+
+        [Test]
+        public void CopyReversed_IsTheSameRopeFromTheOtherEnd()
+        {
+            Box(O);
+            var wrap = new RopeWrap();
+            Vector3 a = At(1.6f, 2.2f), b = At(-1.6f, 2.2f);
+            Move(wrap, ref a, ref b, At(1.6f, -1.2f), At(-1.6f, -0.8f));
+            var other = new RopeWrap();
+            other.CopyFrom(wrap, reversed: true);
+            Assert.AreEqual(wrap.PathLength(a, b), other.PathLength(b, a), 1e-4f);
+            Assert.That(Vector3.Distance(wrap.PointAt(0), other.PointAt(1)), Is.LessThan(1e-4f));
+            Assert.IsTrue(other.Rests(b, a, Tolerance));
+        }
     }
 
     /// <summary>

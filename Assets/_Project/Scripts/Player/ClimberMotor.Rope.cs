@@ -6,7 +6,7 @@ namespace ANDES.Player
     /// <summary>
     /// La cuerda de un ancla en el motor del dueño (S4 · B5, issue #88; GDD 4.2 y 4.6; ADR-002 y ADR-023). El ancla la
     /// lleva el anfitrión y la dibuja el módulo Rope; aquí solo está lo que le hace al movimiento, porque el dueño mueve a
-    /// su escalador: Rope le dice dónde está el ancla y cuánto mide la cuerda (<see cref="SetTether"/>) y el motor la cumple.
+    /// su escalador: Rope le dice dónde está el ancla y cuánto mide la cuerda (<see cref="SetTether(IClimbSurface, Vector3, float)"/>) y el motor la cumple.
     /// <list type="bullet">
     /// <item>La cuerda rodea lo que se interpone (el coloso, una pared): <see cref="RopeWrap"/> guarda los apoyos y el largo
     /// se mide por ellos. Atado, trepa y camina libre dentro del largo; un paso que lo alejaría más no se da.</item>
@@ -26,6 +26,16 @@ namespace ANDES.Player
     /// suelo que se puede pisar queda de pie.</item>
     /// <item>Con la acción del ancla se suelta (<see cref="ReleaseRope"/>) con la velocidad del vaivén más un impulso hacia
     /// donde apunta el stick. Sin cuerda (el ancla se agotó) cae con la que lleva y la herida normal de la altura.</item>
+    /// <item>Cuerda entre compañeros (GDD 4.2, pedido por Joel el 21 dic 2026): el ancla es el pecho del compañero y se
+    /// mueve con él (<see cref="SetTether(Transform, Vector3, float)"/>). Lo sostiene mientras el compañero está agarrado
+    /// o de pie (<see cref="RopeBears"/>, que pone Rope). Si deja de sostener, la cuerda queda floja y no se desata: caen
+    /// juntos, y si uno se agarra o pisa suelo, para al otro. Los dos cumplen la misma cuerda, cada uno en su máquina. En
+    /// una cordada en línea (A–B–C–D), quien va en medio cuelga de un vecino (su ancla, que elige Rope) y el otro solo lo
+    /// limita (<see cref="SetLeash"/>).</item>
+    /// <item>Contrapeso (pedido por Joel el 21 dic 2026): si los dos caen a lados distintos de una cornisa, la cuerda queda
+    /// apoyada en la arista (<see cref="RopeOverEdge"/>) y cada uno sostiene al otro con su peso
+    /// (<see cref="RopeCounterweight"/>). Cada uno sube y baja por su lado sin mover al otro, mientras quede cuerda. En el
+    /// aire sin apoyo, la cuerda tensa reparte el tirón entre los dos en vez de soltarse.</item>
     /// </list>
     /// </summary>
     public partial class ClimberMotor
@@ -35,23 +45,92 @@ namespace ANDES.Player
         bool tethered;
         bool tetherOnWorld;          // el ancla está en mundo, sin superficie en red
         IClimbSurface tetherSurface; // la parte en que está clavada el ancla
-        Vector3 tetherLocal;         // el ancla, en el espacio de esa parte (o en mundo)
+        Vector3 tetherLocal;         // el ancla, en el espacio de esa parte (o en mundo, o del compañero)
+        bool toPartner;              // atado a un compañero, no a un ancla clavada
+        Transform tetherBody;        // el cuerpo del compañero, que hace de ancla y se mueve
+        bool leashed;                // en medio de una cordada: el otro vecino lo limita sin sostenerlo
+        Transform leashBody;
+        Vector3 leashLocal;
+        float leashLength;
         float tetherLength;
         float hangLength;            // largo total de la cuerda colgado: baja al subir por ella
         RopeCatch ropeCatch;         // la cuerda se recoge sola: dónde lo para si cae
         readonly RopeWrap wrap = new();
         Vector3 ropeEndLast;         // el pecho la última vez que se pusieron al día los apoyos
+        Vector3 ropeAnchorLast;      // y el ancla, que entre compañeros también se mueve
+        float ropePath;              // largo por los apoyos la última vez, y cuánto cambió desde la anterior
+        float ropePathChange;
+        float hangFixed;             // colgado: cuerda del ancla al último apoyo al terminar el frame anterior
         int ropeClimb;
 
-        /// <summary>El dueño está atado a un ancla.</summary>
+        /// <summary>El dueño está atado a un ancla o a un compañero.</summary>
         public bool IsTethered => tethered && RopeHolds();
 
+        /// <summary>
+        /// Atado a un compañero (GDD 4.2, cuerda entre compañeros): el ancla es su cuerpo y se mueve con él. Si el
+        /// compañero no puede sostenerlo (<see cref="RopeBears"/> falso), la cuerda queda floja pero no se desata: si
+        /// vuelve a sostener, lo para.
+        /// </summary>
+        public bool TetheredToPartner => IsTethered && toPartner;
+
         /// <summary>La parte en que está clavada el ancla, si está atado y se puede usar; si no, null.</summary>
-        public IClimbSurface TetherSurface => IsTethered && !tetherOnWorld ? tetherSurface : null;
+        public IClimbSurface TetherSurface => IsTethered && !tetherOnWorld && !toPartner ? tetherSurface : null;
 
         /// <summary>El ancla en mundo, con la pose de este frame. Solo tiene sentido si <see cref="IsTethered"/>.</summary>
         public Vector3 TetherPoint =>
-            !tetherOnWorld && tetherSurface.IsUsable() ? tetherSurface.Frame.TransformPoint(tetherLocal) : tetherLocal;
+            toPartner ? (tetherBody != null ? tetherBody.position + tetherBody.rotation * tetherLocal : tetherLocal)
+            : !tetherOnWorld && tetherSurface.IsUsable() ? tetherSurface.Frame.TransformPoint(tetherLocal)
+            : tetherLocal;
+
+        /// <summary>
+        /// Solo el dueño: aliento por segundo que recupera colgado sin subir, en lugar de
+        /// <see cref="ClimbTuning.ropeHangRecoveryPerSecond"/>. Lo pone Rope para la cuerda entre compañeros; null, el
+        /// del ajuste.
+        /// </summary>
+        public float? HangRecoveryOverride { get; set; }
+
+        /// <summary>
+        /// Solo el dueño, atado a un compañero: si la cuerda tendría que tirar de él de golpe más de estos metros (se
+        /// separaron cayendo con la cuerda floja), se suelta en vez de arrastrarlo (<see cref="RopeLost"/>). Lo pone Rope.
+        /// </summary>
+        public float PartnerSnapLimit { get; set; } = float.PositiveInfinity;
+
+        /// <summary>
+        /// En medio de una cordada (GDD 4.2, en línea: A–B–C–D): el otro vecino, el que no es su ancla, también lo limita.
+        /// Trepando no se aleja de él más que el tramo y de pie la cuerda tira; colgado o cayendo, solo cuenta el ancla.
+        /// </summary>
+        public bool HasLeash => leashed && leashBody != null && IsTethered;
+
+        /// <summary>
+        /// El tramo hasta el otro vecino tendría que tirar de golpe más de <see cref="PartnerSnapLimit"/>: se soltó por su
+        /// cuenta (ya no lo limita). Rope se lo dice al anfitrión.
+        /// </summary>
+        public event Action LeashLost;
+
+        /// <summary>
+        /// Solo el dueño, ya atado a su ancla: el otro vecino de la cordada, en <paramref name="localPoint"/> del espacio
+        /// de <paramref name="partner"/> (sin escala: su pecho), con un tramo de <paramref name="length"/> metros.
+        /// </summary>
+        public void SetLeash(Transform partner, Vector3 localPoint, float length)
+        {
+            leashed = partner != null;
+            leashBody = partner;
+            leashLocal = localPoint;
+            leashLength = Mathf.Max(0.5f, length);
+        }
+
+        /// <summary>Solo el dueño: ya no tiene otro vecino que lo limite.</summary>
+        public void ClearLeash()
+        {
+            leashed = false;
+            leashBody = null;
+        }
+
+        Vector3 LeashPoint => leashBody.position + leashBody.rotation * leashLocal;
+
+        // Metros que el pecho en <paramref name="chest"/> pasa del tramo hasta el otro vecino (negativo: dentro).
+        float LeashExcess(Vector3 chest) =>
+            HasLeash ? Vector3.Distance(chest, LeashPoint) - leashLength : float.NegativeInfinity;
 
         /// <summary>Largo de la cuerda a la que está atado.</summary>
         public float TetherLength => tetherLength;
@@ -81,6 +160,20 @@ namespace ANDES.Player
         public bool RopeBears { get; set; } = true;
 
         /// <summary>
+        /// Solo el dueño, atado a un compañero: la cuerda descansa en una arista por encima de los dos (o casi: a menos de
+        /// <see cref="ClimbTuning.ropeCornerLength"/>), así que el peso de cada uno sostiene al otro. Sale solo de los apoyos
+        /// de la cuerda.
+        /// </summary>
+        public bool RopeOverEdge =>
+            TetheredToPartner && wrap.Rests(TetherPoint, RopeChest, climbTuning.ropeCornerLength);
+
+        /// <summary>
+        /// Solo el dueño: lo sostiene el peso del compañero al otro lado de una arista, no un compañero agarrado. La cuerda de
+        /// su lado no cambia cuando el otro sube o baja por el suyo, mientras no se acabe el largo total. Lo pone Rope.
+        /// </summary>
+        public bool RopeCounterweight { get; set; }
+
+        /// <summary>
         /// La cuerda no lo sostuvo (cordada sin nadie agarrado): sigue cayendo, con la herida normal de la altura, y queda
         /// desatado. Rope se lo dice al anfitrión.
         /// </summary>
@@ -92,22 +185,57 @@ namespace ANDES.Player
         /// </summary>
         public void SetTether(IClimbSurface surface, Vector3 localPoint, float length)
         {
-            tethered = true;
+            toPartner = false;
+            tetherBody = null;
             tetherOnWorld = surface == null;
             tetherSurface = surface;
+            StartTether(localPoint, length);
+        }
+
+        /// <summary>
+        /// Solo el dueño: lo ata a un compañero (GDD 4.2, cuerda entre compañeros) con una cuerda de
+        /// <paramref name="length"/> metros. El ancla es <paramref name="localPoint"/> en el espacio de
+        /// <paramref name="partner"/> (sin escala: su pecho), tal como se ve el compañero en esta máquina.
+        /// <paramref name="over"/>: los apoyos por los que ya pasa ese tramo, si los hay, del compañero a él (o al revés, con
+        /// <paramref name="reversed"/>).
+        /// </summary>
+        public void SetTether(Transform partner, Vector3 localPoint, float length, RopeWrap over = null,
+                              bool reversed = false)
+        {
+            toPartner = true;
+            tetherBody = partner;
+            tetherOnWorld = false;
+            tetherSurface = null;
+            StartTether(localPoint, length);
+            if (over == null) return;
+            wrap.CopyFrom(over, reversed);
+            ropePath = wrap.PathLength(TetherPoint, RopeChest);
+        }
+
+        void StartTether(Vector3 localPoint, float length)
+        {
+            tethered = true;
             tetherLocal = localPoint;
             tetherLength = Mathf.Max(0.5f, length);
             hangLength = Mathf.Min(hangLength > 0f ? hangLength : tetherLength, tetherLength);
             wrap.Clear();
             ropeEndLast = RopeChest;
+            ropeAnchorLast = TetherPoint;
+            ropePath = Vector3.Distance(ropeAnchorLast, ropeEndLast);
+            ropePathChange = 0f;
             ropeCatch.Reset(ropeEndLast.y);
             RopeBears = true;
+            RopeCounterweight = false;
+            // Colgado de otra cuerda (en cordada cambia de ancla): cae desde aquí y la nueva lo para poco más abajo, en
+            // vez de saltar de golpe al largo de la nueva.
+            if (State == ClimberState.Hang) LeaveRope(boost: false, Time.time, keepTether: true);
         }
 
         /// <summary>Solo el dueño: lo desata. Si colgaba, cae en el frame siguiente con la velocidad que lleva.</summary>
         public void ClearTether()
         {
             tethered = false;
+            ClearLeash();
             wrap.Clear();
         }
 
@@ -125,14 +253,17 @@ namespace ANDES.Player
         void ForgetTether()
         {
             tethered = false;
+            toPartner = false;
+            tetherBody = null;
+            ClearLeash();
             tetherSurface = null;
             hangLength = 0f;
             ropeClimb = 0;
             wrap.Clear();
         }
 
-        // La parte del ancla sigue ahí. Si la despawnean, la cuerda ya no sujeta.
-        bool RopeHolds() => tetherOnWorld || tetherSurface.IsUsable();
+        // La parte del ancla (o el compañero) sigue ahí. Si la despawnean, la cuerda ya no sujeta.
+        bool RopeHolds() => toPartner ? tetherBody != null : tetherOnWorld || tetherSurface.IsUsable();
 
         // Colgado, lo que lo lleva: la parte del último apoyo, o la del ancla si la cuerda va recta.
         IClimbSurface HangSurface => wrap.Count > 0 ? wrap.LastSurface : TetherSurface;
@@ -146,8 +277,16 @@ namespace ANDES.Player
                 return;
             }
             Vector3 end = RopeChest;
-            wrap.Update(TetherPoint, end, ropeEndLast, climbTuning.RopeWrap, transform);
+            Vector3 anchorPoint = TetherPoint;
+            if (toPartner) // se mueven los dos extremos: la cuerda dobla también la arista por la que cae el compañero
+                wrap.Update(anchorPoint, ropeAnchorLast, end, ropeEndLast, climbTuning.RopeWrap, transform, tetherBody);
+            else
+                wrap.Update(anchorPoint, end, ropeEndLast, climbTuning.RopeWrap, transform);
             ropeEndLast = end;
+            ropeAnchorLast = anchorPoint;
+            float path = wrap.PathLength(anchorPoint, end);
+            ropePathChange = path - ropePath;
+            ropePath = path;
         }
 
         // Cuerda que queda del último apoyo al pecho, con un mínimo para que siempre haya hacia dónde tirar.
@@ -161,13 +300,17 @@ namespace ANDES.Player
                 wrap.Clear();
                 return;
             }
+            KeepOnLeash();
             if (State != ClimberState.Climb) UpdateWrap(); // trepando, ya lo hizo TickClimbOnRope
 
             // Apoyado, la cuerda se recoge sola; cayendo, se bloquea al bajar la holgura y lo para ahí (no al final).
             Vector3 anchorPoint = TetherPoint;
             Vector3 chest = RopeChest;
             bool falling = State == ClimberState.Fall;
-            ropeCatch.Track(falling, chest.y, wrap.PathLength(anchorPoint, chest), climbTuning.ropeCatchSlack);
+            // Atado a un compañero que no sostiene (caen los dos), nadie asegura y la cuerda no se bloquea: da todo su
+            // largo, y si el compañero vuelve a sostener, se bloquea la holgura más abajo.
+            if (toPartner && !RopeBears) ropeCatch.Reset(chest.y);
+            else ropeCatch.Track(falling, chest.y, wrap.PathLength(anchorPoint, chest), climbTuning.ropeCatchSlack);
             float total = falling ? ropeCatch.Length(tetherLength) : tetherLength;
 
             Vector3 pivot = wrap.Last(anchorPoint);
@@ -175,12 +318,20 @@ namespace ANDES.Player
             Vector3 offset = chest - pivot;
             float distance = offset.magnitude;
             if (distance <= free || distance < 1e-4f) return;
+            if (toPartner && distance - free > PartnerSnapLimit)
+            {
+                DropRope(now); // demasiado lejos de su compañero: la cuerda se suelta, no lo teletransporta
+                return;
+            }
             Vector3 outward = offset / distance;
             switch (State)
             {
                 case ClimberState.Fall:
                     if (RopeBears) EnterHang(outward, distance - free, total);
-                    else DropRope(now); // cordada sin contrapeso: la cuerda no lo para
+                    else if (!toPartner) DropRope(now); // cordada sin contrapeso: la cuerda no lo para
+                    // Atado a un compañero que tampoco sostiene: caen juntos, y tensa la cuerda los junta. Si él se agarra
+                    // o pisa suelo, o la cuerda queda sobre una arista, lo para en un frame siguiente.
+                    else ShareRope(outward, distance - free);
                     break;
 
                 case ClimberState.Walk:
@@ -191,11 +342,24 @@ namespace ANDES.Player
                     break;
 
                 case ClimberState.WallJump:
-                    // La cuerda corta el salto: cae y, en el frame siguiente, se queda colgado.
+                    // La cuerda corta el salto: cae y, en el frame siguiente, se queda colgado. Con un compañero que no
+                    // sostiene, la cuerda va floja y no lo corta.
+                    if (toPartner && !RopeBears) break;
                     flightEnded = true;
                     flightLanded = false;
                     break;
             }
+        }
+
+        // Los dos en el aire, sin nadie que sostenga y con la cuerda tensa: se reparten el tirón. Cada uno hace en su máquina
+        // la mitad, en posición y en la velocidad con que se separan (dos pesos iguales), así la cuerda no se suelta.
+        void ShareRope(Vector3 outward, float excess)
+        {
+            if (onWalkableGround && body.isGrounded) return; // acaba de aterrizar: en el frame siguiente está de pie
+            MoveOnRope(-outward * (0.5f * excess));
+            float dt = Time.deltaTime;
+            if (dt <= 0f || ropePathChange <= 0f) return;
+            velocity -= outward * (0.5f * Mathf.Min(ropePathChange / dt, tuning.maxFallSpeed));
         }
 
         // Trepar atado: el paso que alargaría la cuerda (por sus apoyos) más que su largo no se da.
@@ -214,12 +378,17 @@ namespace ANDES.Player
                 ? before.WorldPosition + before.WorldRotation * Vector3.up * climbTuning.gripHeight
                 : RopeChest;
             float pathBefore = wrap.PathLength(TetherPoint, chestBefore);
+            float leashBefore = LeashExcess(chestBefore);
             TickClimb(dt);
             UpdateWrap();
             if (!before.IsValid) return;
 
+            // Dentro, o ya estaba lejos y se acerca: de su ancla por los apoyos y, en medio de una cordada, del otro vecino.
             float after = wrap.PathLength(TetherPoint, RopeChest);
-            if (after <= tetherLength || after <= pathBefore) return; // dentro, o ya estaba lejos y se acerca
+            float leashAfter = LeashExcess(RopeChest);
+            bool ropeOk = after <= tetherLength || after <= pathBefore;
+            bool leashOk = leashAfter <= 0f || leashAfter <= leashBefore;
+            if (ropeOk && leashOk) return;
 
             anchor = before;
             climbExit = exitBefore;
@@ -232,6 +401,7 @@ namespace ANDES.Player
         void EnterHang(Vector3 outward, float excess, float length)
         {
             hangLength = Mathf.Min(length, tetherLength);
+            hangFixed = wrap.FixedLength(TetherPoint);
             ropeClimb = 0;
             MoveOnRope(-outward * excess); // al largo de la cuerda
             RemoveOutward(outward);
@@ -242,12 +412,16 @@ namespace ANDES.Player
             RopeCaught?.Invoke();
         }
 
-        // Deja la cuerda: con la velocidad que lleva y, si lo pidió, el impulso hacia donde apunta el stick.
-        void LeaveRope(bool boost, float now)
+        // Deja la cuerda: con la velocidad que lleva y, si lo pidió, el impulso hacia donde apunta el stick. Con
+        // keepTether sigue atado (la cuerda floja de un compañero que no sostiene): solo deja de colgar.
+        void LeaveRope(bool boost, float now, bool keepTether = false)
         {
             bool hanging = State == ClimberState.Hang;
-            tethered = false;
-            wrap.Clear();
+            if (!keepTether)
+            {
+                tethered = false;
+                wrap.Clear();
+            }
             ropeClimb = 0;
             if (!hanging) return;
 
@@ -273,6 +447,14 @@ namespace ANDES.Player
             RopeLost?.Invoke();
         }
 
+        // Su compañero dejó de sostenerlo: cae con la velocidad que lleva y sigue atado. La cuerda se bloquea de nuevo
+        // desde aquí, así que si el compañero vuelve a sostener lo para poco más abajo.
+        void SlackRope(float now)
+        {
+            LeaveRope(boost: false, now, keepTether: true);
+            ropeCatch.Reset(RopeChest.y);
+        }
+
         // Colgado: péndulo bajo el último apoyo, con las colisiones del CharacterController.
         void TickHang(float dt, float now)
         {
@@ -283,7 +465,10 @@ namespace ANDES.Player
             }
             if (!RopeBears)
             {
-                DropRope(now); // en cordada, el último que lo sostenía se soltó
+                // Atado a un compañero que deja de sostener: cae con la cuerda floja, sin desatarse. En cordada, el último
+                // que lo sostenía se soltó: cae y queda desatado.
+                if (toPartner) SlackRope(now);
+                else DropRope(now);
                 return;
             }
             jumpPressedAt = float.NegativeInfinity; // colgado, el salto es para subir por la cuerda
@@ -306,6 +491,9 @@ namespace ANDES.Player
                                 above.normal.y < -0.5f;
             float top = corner ? t.ropeCornerLength : underCeiling ? t.ropeCeilingLength : t.ropeTopLength;
             float lowest = Mathf.Min(fixedLength + top, tetherLength);
+            // De contrapeso, lo que el compañero sube o baja por su lado es cuerda suya: el largo de este lado no cambia,
+            // hasta que entre los dos gastan toda la cuerda.
+            if (RopeCounterweight) hangLength += fixedLength - hangFixed;
             hangLength = Mathf.Clamp(hangLength, lowest, tetherLength);
 
             // Subir (mantener el salto) o bajar (mantener correr). En el ancla, arriba del todo, ya no sube.
@@ -322,7 +510,7 @@ namespace ANDES.Player
             else
             {
                 if (down) hangLength = Mathf.Min(tetherLength, hangLength + t.climbSpeed * dt);
-                breath.RecoverAt(t.ropeHangRecoveryPerSecond, dt);
+                breath.RecoverAt(HangRecoveryOverride ?? t.ropeHangRecoveryPerSecond, dt);
             }
             float free = Mathf.Max(0.1f, hangLength - fixedLength);
 
@@ -382,6 +570,7 @@ namespace ANDES.Player
             }
 
             UpdateWrap();
+            hangFixed = wrap.FixedLength(TetherPoint);
 
             // Con los pies en suelo que se puede pisar está de pie, y la cuerda da todo su largo otra vez. Apoyado en algo
             // empinado (el costado del coloso) sigue colgado y balanceándose: se desliza hasta que la cuerda se tensa.
@@ -390,6 +579,26 @@ namespace ANDES.Player
                 ropeClimb = 0;
                 ChangeState(ClimberState.Walk, false, false, false, now);
             }
+        }
+
+        // En medio de una cordada, de pie: el tramo hasta el otro vecino tira como la cuerda del ancla. Si tendría que
+        // tirar de golpe más de PartnerSnapLimit, se suelta en vez de arrastrarlo.
+        void KeepOnLeash()
+        {
+            if (!HasLeash || State is not (ClimberState.Walk or ClimberState.Rest)) return;
+            Vector3 offset = RopeChest - LeashPoint;
+            float distance = offset.magnitude;
+            float excess = distance - leashLength;
+            if (excess <= 0f || distance < 1e-4f) return;
+            if (excess > PartnerSnapLimit)
+            {
+                ClearLeash();
+                LeashLost?.Invoke();
+                return;
+            }
+            Vector3 outward = offset / distance;
+            MoveOnRope(-outward * excess);
+            RemoveOutward(outward);
         }
 
         CollisionFlags MoveOnRope(Vector3 delta)

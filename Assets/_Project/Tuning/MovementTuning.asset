@@ -24,6 +24,7 @@ MonoBehaviour:
   impactPushSeconds: 0.42
   jumpHeight: 1.4
   minJumpHeight: 0.5
+  sprintJumpBoost: 2
   gravity: 16.5
   maxFallSpeed: 16.6
   airAcceleration: 12

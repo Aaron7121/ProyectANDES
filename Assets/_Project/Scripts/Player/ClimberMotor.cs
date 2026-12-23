@@ -67,6 +67,7 @@ namespace ANDES.Player
         readonly PressIntent sprint = new();
         bool sprinting;
         bool airSprint;
+        bool runJump; // el salto salió corriendo: en el aire llega a la velocidad del salto con carrera
 
         // Agarre: la intención (mantener o alternar) y, en Escalar, dónde.
         readonly PressIntent grip = new();
@@ -519,6 +520,7 @@ namespace ANDES.Player
         {
             ClimberState previous = State;
             airLaunchSpeed = 0f; // el impulso del salto hacia atrás solo dura su caída
+            runJump = false;     // el del salto con carrera, igual
             airCarry = Vector3.zero; // la velocidad heredada de una base, igual
             bool wasAttached = ClimberTransitions.IsAttached(previous);
             bool attached = ClimberTransitions.IsAttached(next);
@@ -626,6 +628,11 @@ namespace ANDES.Player
             groundedAt = float.NegativeInfinity;
             jumpCuttable = true;
             jumpBaseRise = 0f; // InheritBaseVelocity la pone si sale de algo que sube
+            if (!airSprint) return;
+            // Salto con carrera (pedido por Joel el 21 dic 2026): sale con un impulso extra hacia donde corre, en proporción
+            // a lo rápido que iba, así que la misma altura llega más lejos.
+            runJump = true;
+            velocity += tuning.RunJumpBoost(new Vector3(velocity.x, 0f, velocity.z));
         }
 
         void SetState(ClimberState next)
@@ -683,7 +690,7 @@ namespace ANDES.Player
                 UpdateSupport(now);
                 return;
             }
-            float speed = airSprint ? tuning.sprintSpeed : tuning.walkSpeed;
+            float speed = !airSprint ? tuning.walkSpeed : runJump ? tuning.RunJumpSpeed : tuning.sprintSpeed;
             // Tras un salto hacia atrás conserva el impulso: sin entrada no frena, y dirigiendo no se le recorta.
             bool coasting = airLaunchSpeed > 0f && wish.sqrMagnitude < 1e-4f;
             Vector3 horizontal = coasting
