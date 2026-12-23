@@ -27,10 +27,11 @@ namespace ANDES.Colossus
             {
                 shockwave = new Material(p.shockwaveShader);
                 shockwave.SetFloat("_Width", p.trailWidth);
+                shockwave.SetFloat("_Height", p.slashHeight);
                 shockwave.SetColor("_Tint", p.waveColor);
-                Front = ShockwaveStrip();
+                Front = ShockwaveMesh();
             }
-            else Front = Ring("Frente de onda", p.warning, 0.045f, false);
+            else Front = Ring("Frente de onda", p.waveColor, 0.045f, false);
             Earth = Fracture(p.soil);
             stone = Fragment();
             Thud = ImpactSound();
@@ -136,15 +137,20 @@ namespace ANDES.Colossus
             return mesh.Build(name);
         }
 
-        // Dos bordes en lugar de un disco completo. El shader mantiene el ancho en metros.
-        static Mesh ShockwaveStrip()
+        // Disco y cuatro planos verticales en una sola llamada. El canal rojo identifica los filos.
+        static Mesh ShockwaveMesh()
         {
             var mesh = new Faces();
             const int segments = 192;
             for (int i = 0; i < segments; i++)
             {
                 Vector3 a = Radial((float)i / segments), b = Radial((i + 1f) / segments);
-                mesh.Quad(a, b, b * .5f, a * .5f, Color.white);
+                mesh.Triangle(Vector3.zero, a, b, Color.black);
+            }
+            for (int i = 0; i < 4; i++)
+            {
+                Vector3 tip = Radial((i + 0.5f) / 4f);
+                mesh.Quad(tip * 0.5f, tip, tip + Vector3.up, tip * 0.5f + Vector3.up, Color.red);
             }
             return mesh.Build("Frente de onda");
         }

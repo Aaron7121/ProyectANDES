@@ -1415,6 +1415,7 @@ GameObject:
   - component: {fileID: 478659755}
   - component: {fileID: 478659754}
   - component: {fileID: 478659753}
+  - component: {fileID: 478659758}
   m_Layer: 0
   m_Name: NetworkManager
   m_TagString: Untagged
@@ -1438,6 +1439,22 @@ MonoBehaviour:
   rttLogInterval: 5
   lanPort: 7777
   relayMaxConnections: 3
+--- !u!114 &478659758
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 478659752}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: c844f80cf5ba4eedb63096f09d77d85a, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: ANDES.Encounter::ANDES.Encounter.MusicDirector
+  ShowTopMostFoldoutHeaderGroup: 1
+  tuning: {fileID: 11400000, guid: 86dc55db7e8a402c80547fa9db1e1404, type: 2}
+  forestCenter: {x: 0, y: 50, z: 300}
+  forestSize: {x: 400, y: 160, z: 600}
 --- !u!114 &478659754
 MonoBehaviour:
   m_ObjectHideFlags: 0

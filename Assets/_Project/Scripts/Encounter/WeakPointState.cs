@@ -121,5 +121,8 @@ namespace ANDES.Encounter
 
         /// <summary>No hay ningún punto revelado cerca.</summary>
         NothingNear,
+
+        /// <summary>Un esbirro del cuerpo lo ha empujado y ha soltado el agarre.</summary>
+        Pushed,
     }
 }

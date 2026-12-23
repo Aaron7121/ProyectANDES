@@ -256,6 +256,27 @@ namespace ANDES.Encounter
             if (IsServer) host?.Release(climber);
         }
 
+        /// <summary>
+        /// Solo el anfitrión: un esbirro del cuerpo empuja al escalador y le corta la carga que tuviera (GDD 4.4). La
+        /// carga no vuelve a empezar sola: la petición del cliente se retira.
+        /// </summary>
+        public void ServerInterruptCharge(ulong climber)
+        {
+            if (!IsServer || host == null) return;
+            double now = body.SampleTime;
+            for (int i = 0; i < host.Count && i < states.Count; i++)
+            {
+                WeakPointState previous = host[i];
+                if (previous.Stage != WeakPointStage.Charging || previous.Climber != climber) continue;
+                host.Interrupt(climber);
+                WeakPointState next = host[i];
+                if (logEvents) Log(i, previous, next, true, WeakPointBlock.Pushed, now);
+                states[i] = next;
+                return;
+            }
+            host.Release(climber);
+        }
+
         WeakPointBlock CheckClimber(ulong climber, int index) =>
             Evaluate(ClimberRegistry.Find(climber), index);
 
