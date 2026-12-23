@@ -125,13 +125,16 @@ namespace ANDES.Player
             if (!IsServer || !IsSpawned || hit.ClientId != OwnerClientId || life == null) return;
             ShowHit(hit);
             if (hit.Damage > 0f && !Hurt(hit.Damage)) return;
-            if (hit.Push != Vector3.zero && sync != null) PushRpc(hit.Push, sync.TeleportCount);
+            if ((hit.Push != Vector3.zero || hit.Detach) && sync != null)
+                PushRpc(hit.Push, hit.Detach, hit.RegrabBlock, sync.TeleportCount);
         }
 
         [Rpc(SendTo.Owner, InvokePermission = RpcInvokePermission.Server)]
-        void PushRpc(Vector3 push, byte teleportCount)
+        void PushRpc(Vector3 push, bool detach, float regrabBlock, byte teleportCount)
         {
-            if (teleportCount == motor.TeleportCount) motor.ApplyImpact(push);
+            if (teleportCount != motor.TeleportCount) return;
+            if (detach) motor.ApplyDetachPush(push, regrabBlock);
+            else motor.ApplyImpact(push);
         }
 
         [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Owner)]

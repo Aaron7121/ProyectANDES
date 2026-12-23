@@ -31,6 +31,7 @@ namespace ANDES.Tests
         NetworkManager manager;
         ColossusTuning colossusTuning;
         EncounterTuning encounterTuning;
+        MinionTuning minionTuning;
         readonly List<FakeClimber> climbers = new();
 
         // Escalador agarrado al hueso, en una posición local dentro de la esfera de activación.
@@ -65,7 +66,8 @@ namespace ANDES.Tests
         }
 
 #if UNITY_EDITOR
-        void SpawnHost(GameObject player = null, bool shake = false, GameObject platform = null)
+        void SpawnHost(GameObject player = null, bool shake = false, GameObject platform = null,
+                       bool enableMinions = false)
         {
             var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(PrefabPath);
             Assert.IsNotNull(prefab, PrefabPath);
@@ -102,6 +104,15 @@ namespace ANDES.Tests
             SetField(body, "tuning", colossusTuning);
             SetField(weakPoints, "tuning", encounterTuning);
             SetField(weakPoints, "writeCsv", false); // la prueba no apunta encuentros en BenchRuns
+            // Los casos de esbirros pueden variar cantidades y tiempos sin escribir en el asset del diseñador.
+            var minions = colossusObject.GetComponent<MinionDirector>();
+            if (enableMinions)
+            {
+                minionTuning = Object.Instantiate(minions.Tuning);
+                minionTuning.sandboxSpawns = false;
+                SetField(minions, "tuning", minionTuning);
+            }
+            if (minions != null) minions.enabled = enableMinions;
 
             colossusObject.transform.SetParent(null);
             Object.Destroy(holder);
@@ -159,6 +170,7 @@ namespace ANDES.Tests
             if (managerObject != null) Object.Destroy(managerObject);
             if (colossusTuning != null) Object.Destroy(colossusTuning);
             if (encounterTuning != null) Object.Destroy(encounterTuning);
+            if (minionTuning != null) Object.Destroy(minionTuning);
             yield return null;
         }
 

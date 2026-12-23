@@ -20,7 +20,8 @@ namespace ANDES.Colossus
         [Header("Frente de onda del golpe frontal")]
         public Shader shockwaveShader;
         [Min(0.1f)] public float trailWidth = 1.8f;
-        [ColorUsage(false, true)] public Color waveColor = new(2.5f, 1.05f, 0.22f);
+        [Min(0f)] public float slashHeight = 1.45f;
+        [ColorUsage(false, true)] public Color waveColor = new(0.08f, 0.72f, 3.8f);
 
         [Header("Suelo y partículas al máximo de fuerza")]
         [Min(0f)] public float lift = 0.55f;

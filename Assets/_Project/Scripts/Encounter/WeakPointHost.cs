@@ -135,6 +135,23 @@ namespace ANDES.Encounter
                     requests.RemoveAt(i);
         }
 
+        /// <summary>
+        /// Corta ya la carga que el escalador tuviera en curso y retira su petición (empujón de un esbirro del cuerpo,
+        /// GDD 4.4). Devuelve true si había un punto cargándose. El punto vuelve a reposo sin contar como ventana fallida.
+        /// </summary>
+        public bool Interrupt(ulong climber)
+        {
+            Release(climber);
+            bool interrupted = false;
+            for (int i = 0; i < points.Length; i++)
+            {
+                if (points[i].Stage != WeakPointStage.Charging || points[i].Climber != climber) continue;
+                points[i] = default;
+                interrupted = true;
+            }
+            return interrupted;
+        }
+
         /// <summary>Qué punto pide el escalador, si pide alguno.</summary>
         public bool IsRequesting(ulong climber, out int point)
         {

@@ -152,19 +152,20 @@ MonoBehaviour:
       countdown: {r: 1, g: 1, b: 1, a: 1}
       shockwaveShader: {fileID: 4800000, guid: 2ac307375b7a4a5db3585cfc00e92227, type: 3}
       trailWidth: 1.8
-      waveColor: {r: 2.5, g: 1.05, b: 0.22, a: 1}
-      lift: 0.86
-      liftSeconds: 0.16
+      slashHeight: 2.39
+      waveColor: {r: 0, g: 4.674281, b: 4.881853, a: 1}
+      lift: 1.23
+      liftSeconds: 0.8
       imprintSeconds: 5
       soil: {r: 0.37, g: 0.29, b: 0.21, a: 1}
       dust: {r: 0.68, g: 0.56, b: 0.43, a: 0.56}
-      dustCount: 118
-      stoneCount: 96
+      dustCount: 69
+      stoneCount: 60
       dustSeconds: 1.8
       dustSpeed: 3.2
       stoneSpeed: 5.5
       dustSize: 2.4
-      stoneSize: 0.35
+      stoneSize: 0.51
       volume: 0.83
       audibleDistance: 100
       prewarm: 4
