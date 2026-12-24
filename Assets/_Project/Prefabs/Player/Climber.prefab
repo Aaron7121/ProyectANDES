@@ -271,7 +271,6 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: a9eebea810934b498e99b3cf00854c94, type: 3}
   m_Name: 
   m_EditorClassIdentifier: ANDES.Player::ANDES.Player.ClimberAudio
-  ShowTopMostFoldoutHeaderGroup: 1
   tuning: {fileID: 11400000, guid: 86dc55db7e8a402c80547fa9db1e1404, type: 2}
 --- !u!1 &3165421211059732048
 GameObject:
