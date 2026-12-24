@@ -116,5 +116,73 @@ namespace ANDES.Tests
                 Assert.GreaterOrEqual(layers[i].parallax, layers[i - 1].parallax);
             }
         }
+
+        [TestCase(180f, 12f)]
+        [TestCase(90f, 45f)]
+        [TestCase(0f, 5f)]
+        public void Sol_QuedaDondeDicenAzimutYElevacion(float azimuth, float elevation)
+        {
+            HorizonTuning t = NewTuning();
+            t.sunAzimuth = azimuth;
+            t.sunElevation = elevation;
+            Vector3 toSun = t.SunRotation * Vector3.back; // la luz avanza hacia delante; el sol queda detrás
+            Assert.AreEqual(Mathf.Sin(elevation * Mathf.Deg2Rad), toSun.y, 1e-3f);
+            Assert.AreEqual(Mathf.Sin(azimuth * Mathf.Deg2Rad) * Mathf.Cos(elevation * Mathf.Deg2Rad), toSun.x, 1e-3f);
+            Assert.AreEqual(Mathf.Cos(azimuth * Mathf.Deg2Rad) * Mathf.Cos(elevation * Mathf.Deg2Rad), toSun.z, 1e-3f);
+            Object.DestroyImmediate(t);
+        }
+
+        [Test]
+        public void Atmosfera_DevuelveElSolYRespetaLoMovidoAMano()
+        {
+            HorizonTuning t = NewTuning();
+            t.applySun = true;
+            var go = new GameObject("SolDePrueba");
+            Light light = go.AddComponent<Light>();
+            light.type = LightType.Directional;
+            light.intensity = 0.7f;
+            Quaternion before = Quaternion.Euler(60f, 10f, 0f);
+            go.transform.rotation = before;
+            var atmosphere = new HorizonAtmosphere();
+            try
+            {
+                atmosphere.Apply(t, go.transform, light, null);
+                Assert.AreEqual(t.sunIntensity, light.intensity, 1e-3f);
+                atmosphere.Restore();
+                Assert.AreEqual(0.7f, light.intensity, 1e-3f);
+                Assert.Less(Quaternion.Angle(before, go.transform.rotation), 0.1f);
+
+                Quaternion byHand = Quaternion.Euler(25f, 80f, 0f);
+                atmosphere.Apply(t, go.transform, light, null);
+                go.transform.rotation = byHand;
+                atmosphere.Restore();
+                Assert.Less(Quaternion.Angle(byHand, go.transform.rotation), 0.1f, "el giro hecho a mano se conserva");
+            }
+            finally
+            {
+                atmosphere.Restore();
+                Object.DestroyImmediate(go);
+                Object.DestroyImmediate(t);
+            }
+        }
+
+        [Test]
+        public void Atmosfera_ConTodoApagado_NoTocaNada()
+        {
+            HorizonTuning t = NewTuning();
+            var go = new GameObject("SolDePrueba");
+            Light light = go.AddComponent<Light>();
+            light.type = LightType.Directional;
+            light.intensity = 0.7f;
+            Color ambient = RenderSettings.ambientSkyColor;
+            var atmosphere = new HorizonAtmosphere();
+            atmosphere.Apply(t, go.transform, light, null);
+            Assert.AreEqual(0.7f, light.intensity, 1e-3f);
+            Assert.AreEqual(ambient, RenderSettings.ambientSkyColor);
+            Assert.AreEqual(0, go.transform.childCount);
+            atmosphere.Restore();
+            Object.DestroyImmediate(go);
+            Object.DestroyImmediate(t);
+        }
     }
 }

@@ -47,6 +47,8 @@ MonoBehaviour:
   tuning: {fileID: 11400000, guid: d7b7f4fb90364f06a5b2fbb3015751de, type: 2}
   layerShader: {fileID: 4800000, guid: 998c52cc02044093b0982d635914b650, type: 3}
   skyShader: {fileID: 4800000, guid: 648aefc991aa4c6694479a0430c23297, type: 3}
+  mistShader: {fileID: 4800000, guid: 3cd5eedc90dd38f498c8c7c687e6c6b1, type: 3}
+  sun: {fileID: 0}
   view: {fileID: 0}
   applySky: 1
   extraLayers: []

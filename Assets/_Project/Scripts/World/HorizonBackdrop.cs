@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
 
 namespace ANDES.World
 {
@@ -12,7 +13,10 @@ namespace ANDES.World
     /// la perspectiva ya da paralaje, pero la cordillera tendría que estar a varios kilómetros, más allá del plano lejano
     /// de la cámara; con el paralaje parece lejísimos estando a cientos de metros (una capa a D que sigue la fracción f se
     /// ve a D / (1 − f)). Además pone el cielo en degradado (shader ANDES/SkyGradient) y la niebla del color del horizonte,
-    /// solo en Play, y los devuelve como estaban al apagarse, para no tocar la configuración guardada de la escena.
+    /// y los devuelve como estaban al apagarse, para no tocar la configuración guardada de la escena.
+    /// <para>Sol, luz ambiente, niebla dinámica y postproceso los lleva <see cref="HorizonAtmosphere"/>. Cada bloque se
+    /// enciende por separado en el asset y lo apagado no se toca. Con <see cref="HorizonTuning.previewInEditor"/> se ve
+    /// todo sin Play y cada cambio del asset se aplica al momento.</para>
     /// <para>Todo es local y determinista: no viaja nada por la red (ADR-002). Cada máquina mueve las capas con su propia
     /// cámara. En el Editor se ve sin Play para colocar la escena, pero las capas no se mueven.</para>
     /// <para>Se pueden añadir capas hechas a mano (por ejemplo, modelos importados) en <see cref="extraLayers"/>, con su
@@ -41,10 +45,16 @@ namespace ANDES.World
         [SerializeField, Tooltip("Shader ANDES/SkyGradient (Art/Shaders): el cielo.")]
         Shader skyShader;
 
+        [SerializeField, Tooltip("Shader ANDES/HorizonMist (Art/Shaders): la niebla dinámica.")]
+        Shader mistShader;
+
+        [SerializeField, Tooltip("Luz que hace de sol. Vacío: la de Lighting o la direccional más intensa.")]
+        Light sun;
+
         [SerializeField, Tooltip("Cámara que manda el paralaje. Vacío: Camera.main.")]
         Camera view;
 
-        [SerializeField, Tooltip("Pone el cielo en degradado al entrar en Play.")]
+        [SerializeField, Tooltip("Permite el cielo en degradado, si el asset lo pide.")]
         bool applySky = true;
 
         [SerializeField, Tooltip("Capas hechas a mano, con su propio paralaje.")]
@@ -61,7 +71,9 @@ namespace ANDES.World
         Color previousFogColor;
         FogMode previousFogMode;
         float previousFogStart, previousFogEnd;
-        bool appliedRender;
+        bool appliedSky, appliedFog;
+        readonly HorizonAtmosphere atmosphere = new HorizonAtmosphere();
+        UniversalAdditionalCameraData postCamera;
 
         static readonly int TopId = Shader.PropertyToID("_TopColor");
         static readonly int MiddleId = Shader.PropertyToID("_MiddleColor");
@@ -89,10 +101,23 @@ namespace ANDES.World
         /// <summary>Capas generadas, de la más cercana a la más lejana (pruebas y depuración).</summary>
         public IReadOnlyList<Transform> Layers => generated;
 
+        /// <summary>¿Hay un horizonte encendido que ya coloca el sol? Entonces nadie más debe moverlo.</summary>
+        public static bool AnyControlsSun()
+        {
+            foreach (HorizonBackdrop b in FindObjectsByType<HorizonBackdrop>(FindObjectsSortMode.None))
+                if (b.isActiveAndEnabled && b.Tuning.applySun) return true;
+            return false;
+        }
+
         void OnEnable()
         {
-            Rebuild();
-            if (Application.isPlaying) ApplyRenderSettings();
+#if UNITY_EDITOR
+            HorizonTuning.Edited += OnTuningEdited;
+            UnityEditor.SceneManagement.EditorSceneManager.sceneSaving += OnSceneSaving;
+            UnityEditor.SceneManagement.EditorSceneManager.sceneSaved += OnSceneSaved;
+            UnityEditor.EditorApplication.playModeStateChanged += OnPlayModeChanged;
+#endif
+            Refresh();
             extraOrigins.Clear();
             foreach (ExtraLayer extra in extraLayers)
                 extraOrigins.Add(extra.target != null ? extra.target.position : Vector3.zero);
@@ -100,7 +125,14 @@ namespace ANDES.World
 
         void OnDisable()
         {
-            RestoreRenderSettings();
+#if UNITY_EDITOR
+            HorizonTuning.Edited -= OnTuningEdited;
+            UnityEditor.EditorApplication.update -= RefreshNow;
+            UnityEditor.SceneManagement.EditorSceneManager.sceneSaving -= OnSceneSaving;
+            UnityEditor.SceneManagement.EditorSceneManager.sceneSaved -= OnSceneSaved;
+            UnityEditor.EditorApplication.playModeStateChanged -= OnPlayModeChanged;
+#endif
+            RestoreLook();
             ClearGenerated();
         }
 
@@ -111,15 +143,95 @@ namespace ANDES.World
             DestroySafe(ownTuning);
         }
 
+        /// <summary>Regenera las capas y vuelve a aplicar cielo, sol, niebla y postproceso.</summary>
+        public void Refresh()
+        {
+            Rebuild();
+            if (CanApplyLook()) ApplyLook();
+            else RestoreLook();
+        }
+
+        bool CanApplyLook()
+        {
+            if (Application.isPlaying) return true;
+            if (!Tuning.previewInEditor) return false;
 #if UNITY_EDITOR
-        // En el Editor, cambiar el asset o el componente regenera las capas al momento.
-        void OnValidate()
+            // En la edición de prefabs no: cambiaría la luz de la escena que está detrás.
+            return UnityEditor.SceneManagement.PrefabStageUtility.GetPrefabStage(gameObject) == null;
+#else
+            return false;
+#endif
+        }
+
+        void ApplyLook()
+        {
+            ApplyRenderSettings();
+            atmosphere.Apply(Tuning, transform, sun, mistShader);
+        }
+
+        void RestoreLook()
+        {
+            atmosphere.Restore();
+            RestoreRenderSettings();
+        }
+
+#if UNITY_EDITOR
+        // En el Editor, cambiar el asset o el componente se ve al momento.
+        void OnValidate() => RefreshSoon();
+
+        void OnTuningEdited(HorizonTuning edited)
+        {
+            if (edited == tuning) RefreshSoon();
+        }
+
+        void RefreshSoon()
         {
             if (!isActiveAndEnabled) return;
-            UnityEditor.EditorApplication.delayCall += () =>
-            {
-                if (this != null && isActiveAndEnabled) Rebuild();
-            };
+            UnityEditor.EditorApplication.update -= RefreshNow; // muchos cambios seguidos, una sola vez
+            UnityEditor.EditorApplication.update += RefreshNow;
+        }
+
+        void RefreshNow()
+        {
+            UnityEditor.EditorApplication.update -= RefreshNow;
+            if (this == null || !isActiveAndEnabled) return;
+            Refresh();
+            UnityEditor.EditorApplication.QueuePlayerLoopUpdate(); // redibuja la vista de juego sin tener que tocarla
+            UnityEditor.SceneView.RepaintAll();
+        }
+
+        // La vista previa nunca se guarda: se quita justo antes de guardar o de entrar en Play, y vuelve después.
+        void OnSceneSaving(UnityEngine.SceneManagement.Scene scene, string path)
+        {
+            if (!Application.isPlaying && scene == gameObject.scene) RestoreLook();
+        }
+
+        void OnSceneSaved(UnityEngine.SceneManagement.Scene scene)
+        {
+            if (!Application.isPlaying && scene == gameObject.scene && CanApplyLook()) ApplyLook();
+        }
+
+        void OnPlayModeChanged(UnityEditor.PlayModeStateChange change)
+        {
+            if (change == UnityEditor.PlayModeStateChange.ExitingEditMode) RestoreLook();
+            else if (change == UnityEditor.PlayModeStateChange.EnteredEditMode && CanApplyLook()) ApplyLook();
+        }
+
+        /// <summary>Lleva al asset el sol colocado a mano en la escena (giro, color, intensidad y sombra).</summary>
+        [ContextMenu("Copiar el sol de la escena al asset")]
+        void CopySunToTuning()
+        {
+            Light source = atmosphere.Sun != null ? atmosphere.Sun : HorizonAtmosphere.FindSun(sun);
+            if (source == null || tuning == null) return;
+            UnityEditor.Undo.RecordObject(tuning, "Copiar el sol");
+            Vector3 toSun = -source.transform.forward;
+            tuning.sunElevation = Mathf.Clamp(Mathf.Asin(Mathf.Clamp(toSun.y, -1f, 1f)) * Mathf.Rad2Deg, 1f, 90f);
+            tuning.sunAzimuth = Mathf.Repeat(Mathf.Atan2(toSun.x, toSun.z) * Mathf.Rad2Deg, 360f);
+            tuning.sunColor = source.color;
+            tuning.sunIntensity = source.intensity;
+            tuning.sunShadowStrength = source.shadowStrength;
+            UnityEditor.EditorUtility.SetDirty(tuning);
+            RefreshSoon();
         }
 #endif
 
@@ -128,6 +240,7 @@ namespace ANDES.World
             if (!Application.isPlaying) return; // en el Editor las capas no se mueven
             Camera cam = view != null ? view : Camera.main;
             if (cam == null) return;
+            if (Tuning.applyPost) EnablePost(cam);
 
             // Paralaje: cada capa se desplaza la fracción «parallax» de lo que la cámara se ha alejado del centro.
             Vector3 offset = cam.transform.position - transform.position;
@@ -140,12 +253,22 @@ namespace ANDES.World
                     extraLayers[i].target.position = extraOrigins[i] + offset * extraLayers[i].parallax;
         }
 
+        // La cámara del jugador aparece después que la escena: se le enciende el postproceso cuando toma el mando.
+        void EnablePost(Camera cam)
+        {
+            if (postCamera != null && postCamera.gameObject == cam.gameObject) return;
+            postCamera = cam.GetUniversalAdditionalCameraData();
+            postCamera.renderPostProcessing = true;
+        }
+
         /// <summary>Vuelve a generar las capas con los ajustes actuales.</summary>
         [ContextMenu("Regenerar horizonte")]
         public void Rebuild()
         {
             ClearGenerated();
             HorizonTuning t = Tuning;
+            if (skyMaterial != null) UpdateSky(skyMaterial, t);
+            if (!t.showMountains) return;
             if (layerShader != null && layerMaterial == null)
                 layerMaterial = new Material(layerShader) { name = "Horizonte (generado)", hideFlags = HideFlags.DontSave };
             Color haze = t.FogColor;
@@ -171,7 +294,6 @@ namespace ANDES.World
                 renderer.reflectionProbeUsage = ReflectionProbeUsage.Off;
                 generated.Add(go.transform);
             }
-            if (skyMaterial != null) UpdateSky(skyMaterial, t);
         }
 
         void ClearGenerated()
@@ -190,6 +312,7 @@ namespace ANDES.World
             {
                 Transform child = transform.GetChild(i);
                 if ((child.gameObject.hideFlags & HideFlags.DontSave) == 0) continue;
+                if (atmosphere.Owns(child.gameObject)) continue; // la niebla y el postproceso los lleva él
                 var filter = child.GetComponent<MeshFilter>();
                 if (filter != null) DestroySafe(filter.sharedMesh);
                 DestroySafe(child.gameObject);
@@ -198,37 +321,55 @@ namespace ANDES.World
 
         void ApplyRenderSettings()
         {
-            if (appliedRender) return;
             HorizonTuning t = Tuning;
-            previousSky = RenderSettings.skybox;
-            previousFog = RenderSettings.fog;
-            previousFogColor = RenderSettings.fogColor;
-            previousFogMode = RenderSettings.fogMode;
-            previousFogStart = RenderSettings.fogStartDistance;
-            previousFogEnd = RenderSettings.fogEndDistance;
-            appliedRender = true;
-
-            if (applySky && skyShader != null)
+            if (applySky && skyShader != null && t.sky == HorizonSky.Degradado)
             {
-                skyMaterial ??= new Material(skyShader) { name = "Cielo (generado)", hideFlags = HideFlags.DontSave };
+                if (!appliedSky) previousSky = RenderSettings.skybox;
+                appliedSky = true;
+                if (skyMaterial == null)
+                    skyMaterial = new Material(skyShader) { name = "Cielo (generado)", hideFlags = HideFlags.DontSave };
                 UpdateSky(skyMaterial, t);
                 RenderSettings.skybox = skyMaterial;
             }
-            if (t.applyFog)
+            else RestoreSky();
+
+            if (t.applyMist || t.applyFog)
             {
-                RenderSettings.fog = true;
+                if (!appliedFog)
+                {
+                    previousFog = RenderSettings.fog;
+                    previousFogColor = RenderSettings.fogColor;
+                    previousFogMode = RenderSettings.fogMode;
+                    previousFogStart = RenderSettings.fogStartDistance;
+                    previousFogEnd = RenderSettings.fogEndDistance;
+                }
+                appliedFog = true;
+                RenderSettings.fog = !t.applyMist; // las dos a la vez se sumarían
                 RenderSettings.fogMode = FogMode.Linear;
                 RenderSettings.fogColor = t.FogColor;
                 RenderSettings.fogStartDistance = t.fogRange.x;
                 RenderSettings.fogEndDistance = Mathf.Max(t.fogRange.x + 1f, t.fogRange.y);
             }
+            else RestoreFog();
         }
 
         void RestoreRenderSettings()
         {
-            if (!appliedRender) return;
-            appliedRender = false;
+            RestoreSky();
+            RestoreFog();
+        }
+
+        void RestoreSky()
+        {
+            if (!appliedSky) return;
+            appliedSky = false;
             RenderSettings.skybox = previousSky;
+        }
+
+        void RestoreFog()
+        {
+            if (!appliedFog) return;
+            appliedFog = false;
             RenderSettings.fog = previousFog;
             RenderSettings.fogColor = previousFogColor;
             RenderSettings.fogMode = previousFogMode;

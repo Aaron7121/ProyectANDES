@@ -80,7 +80,7 @@ namespace ANDES.World
             if (applied) return;
             applied = true;
             VolcanoTuning t = Tuning;
-            if (applyLight) ApplyLight(t);
+            if (applyLight && !HorizonBackdrop.AnyControlsSun()) ApplyLight(t); // un solo dueño del sol
             if (applyPost)
             {
                 ApplyCameraPost();

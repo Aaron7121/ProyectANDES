@@ -46,6 +46,13 @@ namespace ANDES.World
         public float ApparentDistance => distance / Mathf.Max(0.01f, 1f - parallax);
     }
 
+    /// <summary>De dónde sale el cielo.</summary>
+    public enum HorizonSky
+    {
+        [InspectorName("El de la escena")] Escena,
+        [InspectorName("Degradado generado")] Degradado,
+    }
+
     /// <summary>
     /// Ajustes del horizonte y del cielo (ADR-028): capas de montañas low poly con paralaje, cielo en degradado con
     /// nubes y niebla del color del horizonte, para que el mundo se sienta más grande (pilar «Sensación», GDD 2). Es
@@ -56,6 +63,110 @@ namespace ANDES.World
     [CreateAssetMenu(fileName = "HorizonTuning", menuName = "ANDES/Mundo/Horizon Tuning")]
     public class HorizonTuning : ScriptableObject
     {
+#if UNITY_EDITOR
+        /// <summary>Un ajuste cambió en el Inspector: quien lo use se actualiza al momento.</summary>
+        public static event Action<HorizonTuning> Edited;
+
+        void OnValidate() => Edited?.Invoke(this);
+#endif
+
+        [Header("Qué controla (lo apagado no se toca)")]
+        [Tooltip("Ver cielo, sol, niebla y postproceso sin dar Play. Al guardar, la escena conserva sus valores propios.")]
+        public bool previewInEditor;
+
+        [Tooltip("El de la escena: usa el skybox de Lighting tal cual. Degradado: lo reemplaza por el generado.")]
+        public HorizonSky sky = HorizonSky.Degradado;
+
+        [Tooltip("Generar las capas de montañas. Apágalo si el escenario ya trae su propio terreno lejano.")]
+        public bool showMountains = true;
+
+        [Tooltip("Colocar y colorear el sol. Apagado: manda la luz direccional de la escena.")]
+        public bool applySun;
+
+        [Tooltip("Luz de las sombras en tres colores. Apagado: la de Lighting.")]
+        public bool applyAmbient;
+
+        [Tooltip("Niebla dinámica (shader ANDES/HorizonMist): sigue al sol, se asienta en los valles y se mueve.")]
+        public bool applyMist;
+
+        [Tooltip("Exposición, color, resplandor y viñeta.")]
+        public bool applyPost;
+
+        [Header("Sol")]
+        [Tooltip("Hacia dónde está el sol: 0 = +Z, 90 = +X, 180 = −Z (el volcán del Nivel 1).")]
+        [Range(0f, 360f)] public float sunAzimuth = 150f;
+
+        [Tooltip("Grados sobre el horizonte. Más bajo, sombras más largas.")]
+        [Range(1f, 90f)] public float sunElevation = 12f;
+
+        public Color sunColor = new(1f, 0.68f, 0.4f);
+        [Range(0f, 10f)] public float sunIntensity = 4f;
+        [Range(0f, 1f)] public float sunShadowStrength = 0.9f;
+
+        [Tooltip("Hasta dónde se ven sombras (m). 0 = lo que diga el asset de URP. Más lejos, sombras menos nítidas.")]
+        [Range(0f, 500f)] public float shadowDistance;
+
+        [Header("Luz ambiente")]
+        [ColorUsage(false, true)] public Color ambientSky = new(0.42f, 0.4f, 0.46f);
+        [ColorUsage(false, true)] public Color ambientEquator = new(0.42f, 0.31f, 0.25f);
+        [ColorUsage(false, true)] public Color ambientGround = new(0.16f, 0.12f, 0.11f);
+
+        [Header("Niebla dinámica: color")]
+        [Tooltip("Al mirar hacia el sol.")]
+        public Color mistSunColor = new(1f, 0.78f, 0.48f);
+
+        [Tooltip("Al mirar al lado contrario.")]
+        public Color mistFarColor = new(0.72f, 0.56f, 0.48f);
+
+        [Tooltip("La que se asienta en los valles.")]
+        public Color mistLowColor = new(0.78f, 0.36f, 0.22f);
+
+        [Tooltip("Qué tan concentrado está el dorado alrededor del sol.")]
+        [Range(1f, 16f)] public float mistSunFocus = 4f;
+
+        [Header("Niebla dinámica: cantidad")]
+        [Tooltip("Bruma por kilómetro: lo lejano se funde con el aire.")]
+        [Range(0f, 3f)] public float mistHaze = 0.3f;
+
+        [Tooltip("Niebla baja por kilómetro, en el fondo del valle.")]
+        [Range(0f, 10f)] public float mistLowDensity = 1f;
+
+        [Tooltip("Altura del fondo del valle (m, en el mundo).")]
+        public float mistBaseHeight;
+
+        [Tooltip("Grosor de la niebla baja (m): a esa altura queda un tercio.")]
+        [Range(5f, 500f)] public float mistThickness = 60f;
+
+        [Tooltip("Metros despejados alrededor de la cámara, para jugar sin estorbo.")]
+        [Range(0f, 300f)] public float mistStart = 30f;
+
+        [Range(0f, 1f)] public float mistMaxOpacity = 0.9f;
+
+        [Tooltip("Cuánto cubre el cielo cerca del horizonte.")]
+        [Range(0f, 1f)] public float mistOverSky = 0.5f;
+
+        [Header("Niebla dinámica: movimiento")]
+        [Tooltip("0 = pareja; 1 = jirones con huecos.")]
+        [Range(0f, 1f)] public float mistWisps = 0.6f;
+
+        [Tooltip("Tamaño de los jirones (m).")]
+        [Range(20f, 1000f)] public float mistWispSize = 180f;
+
+        [Tooltip("Viento (m/s).")]
+        public Vector3 mistWind = new(4f, 0f, 3f);
+
+        [Header("Postproceso")]
+        [Range(-3f, 3f)] public float exposure;
+        [Range(-100f, 100f)] public float contrast = 12f;
+        [Range(-100f, 100f)] public float saturation;
+        [Range(-100f, 100f)] public float temperature = 8f;
+        public Color colorFilter = Color.white;
+        [Range(0f, 3f)] public float bloomIntensity = 0.5f;
+        [Range(0f, 3f)] public float bloomThreshold = 1f;
+        [Range(0f, 1f)] public float bloomScatter = 0.75f;
+        public Color bloomTint = new(1f, 0.85f, 0.65f);
+        [Range(0f, 1f)] public float vignette = 0.25f;
+
         [Header("Capas de montañas, de la más cercana a la más lejana")]
         public HorizonLayer[] layers = DefaultLayers();
 
@@ -89,7 +200,8 @@ namespace ANDES.World
         [Tooltip("Cuánto cielo cubren las nubes alargadas.")]
         [Range(0f, 1f)] public float cloudCoverage = 0.45f;
 
-        [Header("Niebla de la escena (perspectiva atmosférica de lo cercano)")]
+        [Header("Niebla sencilla de Unity (lineal, un solo color)")]
+        [Tooltip("Con la niebla dinámica encendida no se usa.")]
         public bool applyFog = true;
 
         [Tooltip("Lineal: de dónde empieza a dónde lo tapa del todo (m).")]
@@ -97,6 +209,9 @@ namespace ANDES.World
 
         [Tooltip("Mezcla del color de la niebla entre el horizonte (0) y el color medio del cielo (1).")]
         [Range(0f, 1f)] public float fogTowardMiddle = 0.25f;
+
+        /// <summary>Giro de la luz direccional que pone el sol en su sitio.</summary>
+        public Quaternion SunRotation => Quaternion.Euler(sunElevation, sunAzimuth + 180f, 0f);
 
         public Color FogColor => Color.Lerp(skyHorizon, skyMiddle, fogTowardMiddle);
 

@@ -12,11 +12,51 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: da135e635c98420b8821acc9792940dd, type: 3}
   m_Name: HorizonTuning
   m_EditorClassIdentifier: ANDES.World::ANDES.World.HorizonTuning
+  previewInEditor: 1
+  sky: 0
+  showMountains: 0
+  applySun: 1
+  applyAmbient: 1
+  applyMist: 1
+  applyPost: 1
+  sunAzimuth: 71
+  sunElevation: 13.2
+  sunColor: {r: 0.9547169, g: 0.93667364, b: 0.40890706, a: 1}
+  sunIntensity: 3.83
+  sunShadowStrength: 0.83
+  shadowDistance: 138
+  ambientSky: {r: 0.95941085, g: 0.9622642, b: 0.8987184, a: 1}
+  ambientEquator: {r: 0.72, g: 0.59, b: 0.52, a: 1}
+  ambientGround: {r: 0.31, g: 0.25, b: 0.23, a: 1}
+  mistSunColor: {r: 0.6754716, g: 0.6754716, b: 0.6754716, a: 1}
+  mistFarColor: {r: 0.78867924, g: 0.6282648, b: 0.27826983, a: 1}
+  mistLowColor: {r: 1, g: 0.950876, b: 0.5415094, a: 1}
+  mistSunFocus: 6.7
+  mistHaze: 0
+  mistLowDensity: 0
+  mistBaseHeight: 0
+  mistThickness: 134
+  mistStart: 122
+  mistMaxOpacity: 0.556
+  mistOverSky: 0.338
+  mistWisps: 0.377
+  mistWispSize: 362
+  mistWind: {x: 4, y: 0, z: 3}
+  exposure: -0.07
+  contrast: -32
+  saturation: 37
+  temperature: -59
+  colorFilter: {r: 1, g: 1, b: 1, a: 1}
+  bloomIntensity: 1.25
+  bloomThreshold: 1.22
+  bloomScatter: 0.712
+  bloomTint: {r: 1, g: 0.85, b: 0.65, a: 1}
+  vignette: 0.209
   layers:
   - name: Colinas
     distance: 180
-    distanceJitter: 0.12
-    peaks: 60
+    distanceJitter: 0.121
+    peaks: 75
     height: {x: 6, y: 18}
     width: {x: 25, y: 50}
     sides: 5
@@ -58,17 +98,17 @@ MonoBehaviour:
     haze: 0.6
     seed: 37
   baseSink: 9.34
-  litColor: {r: 0.7509433, g: 0.41382113, b: 0.31029543, a: 1}
+  litColor: {r: 0.23018861, g: 0.23018861, b: 0.23018861, a: 1}
   shadowColor: {r: 0.24528301, g: 0.1679957, b: 0.17385083, a: 1}
   sunDirection: {x: -0.4, y: 0.55, z: 0.75}
   faceJitter: 0.153
-  skyTop: {r: 0.028301716, g: 0.5089267, b: 1, a: 1}
-  skyMiddle: {r: 0.56078434, g: 0.5690079, b: 0.85882354, a: 1}
-  skyHorizon: {r: 0.45882356, g: 0.8003966, b: 1, a: 1}
-  skyBottom: {r: 0.6, g: 0.61627245, b: 0.9490196, a: 1}
+  skyTop: {r: 0.57191175, g: 0.61578786, b: 0.6603774, a: 1}
+  skyMiddle: {r: 0.9137255, g: 0.7882353, b: 0.65882355, a: 1}
+  skyHorizon: {r: 0.9647059, g: 0.84313726, b: 0.6039216, a: 1}
+  skyBottom: {r: 0.31478116, g: 0.27610537, b: 0.5924529, a: 1}
   skyMiddleHeight: 0.223
   cloudColor: {r: 1, g: 1, b: 1, a: 0.75}
-  cloudCoverage: 0.779
+  cloudCoverage: 0.74
   applyFog: 1
-  fogRange: {x: 61, y: 650}
-  fogTowardMiddle: 0.223
+  fogRange: {x: 40, y: 450}
+  fogTowardMiddle: 0.534
