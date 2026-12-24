@@ -40,7 +40,9 @@ namespace ANDES.Sandbox
                 return;
             }
 
-            var player = AssetDatabase.LoadAssetAtPath<GameObject>(PlayerPath);
+            // Con el escalador nuevo ya montado se prueba ese; si no, el cuy.
+            var player = AssetDatabase.LoadAssetAtPath<GameObject>(ClimberModelBuilder.VariantPath);
+            if (player == null) player = AssetDatabase.LoadAssetAtPath<GameObject>(PlayerPath);
             var prefabs = AssetDatabase.LoadAssetAtPath<NetworkPrefabsList>(PrefabListPath);
             if (player == null || prefabs == null)
             {
