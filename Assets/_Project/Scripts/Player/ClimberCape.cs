@@ -16,7 +16,7 @@ namespace ANDES.Player
     /// hueso del coloso, ADR-017).</para>
     /// <para>Solo cosmético y local: no se replica nada y no toca el gameplay (ADR-002, como la cuerda). Cada máquina
     /// simula la capa de cada escalador a partir de la pose que ve, en el dueño y en las copias. Corre al final del
-    /// frame, después de <see cref="ClimberVisual"/> (100), <see cref="ClimberAnimator"/> (110) y del Animator y su IK
+    /// frame, después del Animator, <see cref="ClimberAnimator"/> (95) y <see cref="ClimberVisual"/> con su IK (100)
     /// (ADR-009), y limita cuánto se aparta cada hueso por frame de seguir rígido al pecho. Al teletransportarse
     /// (<see cref="ClimberSync.TeleportCount"/>) vuelve a la forma de reposo sin latigazo.</para>
     /// <para>Sin tirones: la capa solo siente como inercia el movimiento suavizado del pecho (el bamboleo de cada paso,

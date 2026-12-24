@@ -12,10 +12,11 @@ namespace ANDES.Player
     /// saltos de pose (más del doble de lo que el dueño puede, el criterio de <see cref="ClimberVisual"/>) no cuentan
     /// como velocidad. Escalando, el modelo se acerca a la pared lo que los clips piden (los clips de Mixamo se agarran
     /// más cerca que el motor).</para>
-    /// <para>Corre en LateUpdate, después de <see cref="ClimberSync"/> (que coloca a los compañeros) y de
-    /// <see cref="ClimberVisual"/>; el Animator usa los valores en el frame siguiente.</para>
+    /// <para>Corre en LateUpdate, después de <see cref="ClimberSync"/> (que coloca a los compañeros) y antes de
+    /// <see cref="ClimberVisual"/>: si acercara el modelo a la pared después del IK, movería las manos ya clavadas. El
+    /// Animator usa los valores en el frame siguiente.</para>
     /// </summary>
-    [DefaultExecutionOrder(110)]
+    [DefaultExecutionOrder(95)]
     [RequireComponent(typeof(ClimberSync), typeof(ClimberMotor))]
     public partial class ClimberAnimator : MonoBehaviour
     {
@@ -57,6 +58,9 @@ namespace ANDES.Player
         Vector3 previousRoot;
         ClimberState previousState;
         byte previousTeleport;
+
+        /// <summary>Se ve una reacción a un golpe (tropiezo, caída o levantarse).</summary>
+        public bool Reacting => reactionLayer >= 0;
 
         /// <summary>Lo último que se le pasó al Animator.</summary>
         public ClimberAnimationSignals Signals => signals;
