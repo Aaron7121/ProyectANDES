@@ -29,6 +29,8 @@ namespace ANDES.Player
         static readonly int HardLandingId = Animator.StringToHash("HardLanding");
         static readonly int MantlingId = Animator.StringToHash("Mantling");
         static readonly int OnRopeId = Animator.StringToHash("OnRope");
+        static readonly int StoppingId = Animator.StringToHash("Stopping");
+        static readonly int MirrorStepId = Animator.StringToHash("MirrorStep");
 
         [SerializeField, Tooltip("Animator del modelo (Visual/CuyClimber). Sin asignar, el primero de los hijos.")]
         Animator animator;
@@ -139,6 +141,7 @@ namespace ANDES.Player
             ClimbSpace.ToLocal(frame, transform.position, transform.rotation, out Vector3 root, out _);
             ClimberState state = sync.State;
             byte teleport = sync.TeleportCount;
+            bool wasGrounded = signals.Grounded;
 
             if (hasPrevious && teleport == previousTeleport && (previousOnWorld || previousFrame != null))
             {
@@ -157,6 +160,7 @@ namespace ANDES.Player
                 signals = ClimberAnimationRules.Step(signals, state, Vector3.zero, dt, settings, measured: false,
                                                      ropeClimb: sync.RopeClimb);
             }
+            if (wasGrounded && !signals.Grounded) ChooseJumpLeg();
             Apply();
             UpdateReaction(dt);
 
@@ -202,23 +206,32 @@ namespace ANDES.Player
             animator.SetBool(HardLandingId, signals.HardLanding);
             animator.SetBool(MantlingId, signals.Mantling);
             if (HasParameter(OnRopeId)) animator.SetBool(OnRopeId, signals.OnRope);
+            if (HasParameter(StoppingId)) animator.SetBool(StoppingId, signals.Stopping);
         }
 
-        // Un controlador sin el parámetro (aún sin el estado de la cuerda) no debe llenar la consola de avisos.
+        // El salto se anima con la pierna izquierda delante. Si al despegar va delante la derecha, se ve en espejo.
+        void ChooseJumpLeg()
+        {
+            if (animator == null || !animator.isActiveAndEnabled || !animator.isHuman || !HasParameter(MirrorStepId)) return;
+            Transform left = animator.GetBoneTransform(HumanBodyBones.LeftFoot);
+            Transform right = animator.GetBoneTransform(HumanBodyBones.RightFoot);
+            if (left == null || right == null) return;
+            animator.SetBool(MirrorStepId, Vector3.Dot(right.position - left.position, model.forward) > 0f);
+        }
+
+        // Un controlador sin alguno de estos parámetros (el del cuy no tiene la frenada) no debe llenar la consola de avisos.
         RuntimeAnimatorController checkedController;
-        bool hasOnRope;
+        readonly System.Collections.Generic.HashSet<int> parameters = new();
 
         bool HasParameter(int id)
         {
             if (animator.runtimeAnimatorController != checkedController)
             {
                 checkedController = animator.runtimeAnimatorController;
-                hasOnRope = false;
-                foreach (AnimatorControllerParameter p in animator.parameters)
-                    if (p.nameHash == OnRopeId)
-                        hasOnRope = true;
+                parameters.Clear();
+                foreach (AnimatorControllerParameter p in animator.parameters) parameters.Add(p.nameHash);
             }
-            return id == OnRopeId && hasOnRope;
+            return parameters.Contains(id);
         }
     }
 }

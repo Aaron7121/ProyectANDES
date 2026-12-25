@@ -55,6 +55,21 @@ namespace ANDES.Player
         /// <summary>Acaba de coronar (dejó de escalar subiendo de golpe): final de la subida a la cornisa.</summary>
         public bool Mantling;
 
+        /// <summary>Segundos que quedan de la señal de frenada.</summary>
+        public float StopTime;
+
+        /// <summary>Segundos seguidos a velocidad de esprintar. Se conserva un instante al frenar.</summary>
+        public float RunSeconds;
+
+        /// <summary>Segundos desde que dejó de ir a esa velocidad.</summary>
+        public float SlowSeconds;
+
+        /// <summary>Segundos seguidos sin avanzar, de pie.</summary>
+        public float StillSeconds;
+
+        /// <summary>Acaba de frenar: venía esprintando y ya no se mueve. Se apaga al volver a moverse.</summary>
+        public bool Stopping;
+
         /// <summary>Metros que se adelanta el modelo hacia la pared (solo escalando).</summary>
         public float ModelForward;
 
@@ -80,6 +95,18 @@ namespace ANDES.Player
         public float ModelOffsetSeconds;
         public float MantleMinRise;
         public float MantleSignalSeconds;
+
+        /// <summary>m/s que tiene que llevar para que pararse cuente como frenada.</summary>
+        public float StopMinSpeed;
+
+        /// <summary>Segundos que tiene que haber ido a esa velocidad.</summary>
+        public float StopMinRunSeconds;
+
+        /// <summary>Segundos quieto antes de dar la frenada por buena.</summary>
+        public float StopConfirmSeconds;
+
+        /// <summary>Lo que dura la señal de frenada. 0: no hay.</summary>
+        public float StopSignalSeconds;
 
         /// <summary>Ritmo del clip de trepar por la cuerda subiendo a la velocidad de trepar, con el tope de ritmo.</summary>
         public float RopeClimbRate;
@@ -109,6 +136,10 @@ namespace ANDES.Player
             ModelOffsetSeconds = animation.climbOffsetSeconds,
             MantleMinRise = animation.mantleMinRise,
             MantleSignalSeconds = animation.mantleSignalSeconds,
+            StopMinSpeed = animation.stopMinSpeed,
+            StopMinRunSeconds = animation.stopMinRunSeconds,
+            StopConfirmSeconds = animation.stopConfirmSeconds,
+            StopSignalSeconds = animation.stopSignalSeconds,
             RopeClimbRate = climb != null
                 ? Mathf.Min(climb.climbSpeed / Mathf.Max(0.01f, animation.ropeClimbClipSpeed), Mathf.Max(1f, animation.maxPlayRate))
                 : 1f,
@@ -120,6 +151,12 @@ namespace ANDES.Player
     /// </summary>
     public static class ClimberAnimationRules
     {
+        /// <summary>m/s por debajo de los cuales la raíz ya no avanza: lo que queda es ruido de medir.</summary>
+        const float StillSpeed = 0.5f;
+
+        /// <summary>Segundos que se recuerda la carrera al frenar: más de lo que tarda en pararse.</summary>
+        const float RunMemorySeconds = 0.4f;
+
         /// <summary>De pie: Caminar y Descansar.</summary>
         public static bool IsGrounded(ClimberState state) => state is ClimberState.Walk or ClimberState.Rest;
 
@@ -179,6 +216,28 @@ namespace ANDES.Player
                 ? settings.MantleSignalSeconds
                 : Mathf.Max(0f, previous.MantleTime - deltaTime);
             next.Mantling = next.MantleTime > 0f;
+
+            // Frenada: esprintó un rato, lo dejó hace un instante y ya lleva quieto lo justo para no ser un cambio de
+            // sentido. Al darla se olvida la carrera: no se repite hasta volver a esprintar.
+            next.StopTime = Mathf.Max(0f, previous.StopTime - deltaTime);
+            if (!grounded) next.StopTime = next.RunSeconds = next.StillSeconds = 0f;
+            else if (measured)
+            {
+                float speed = new Vector2(velocity.x, velocity.z).magnitude;
+                next.SlowSeconds = speed >= settings.StopMinSpeed ? 0f : previous.SlowSeconds + deltaTime;
+                if (next.SlowSeconds <= 0f) next.RunSeconds = previous.RunSeconds + deltaTime;
+                else if (next.SlowSeconds > RunMemorySeconds) next.RunSeconds = 0f;
+
+                next.StillSeconds = speed < StillSpeed ? previous.StillSeconds + deltaTime : 0f;
+                if (next.StillSeconds <= 0f) next.StopTime = 0f;
+                else if (next.StillSeconds >= settings.StopConfirmSeconds && next.RunSeconds > 0f &&
+                         next.RunSeconds >= settings.StopMinRunSeconds)
+                {
+                    next.StopTime = settings.StopSignalSeconds;
+                    next.RunSeconds = 0f;
+                }
+            }
+            next.Stopping = next.StopTime > 0f;
 
             next.Grounded = grounded;
             next.Climbing = climbing;

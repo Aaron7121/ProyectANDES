@@ -56,6 +56,21 @@ namespace ANDES.Player
         [Tooltip("Tope del multiplicador de ritmo (esprintar a 7 m/s da 2; trepar a 1,5 m/s, 2,9).")]
         [Min(1f)] public float maxPlayRate = 3f;
 
+        [Header("Frenada")]
+        [Tooltip("m/s a los que tiene que ir para que pararse cuente como frenada. Entre caminar y esprintar: así solo " +
+                 "frena tras esprintar, y al soltar el stick caminando se queda quieto sin más.")]
+        [Min(0.5f)] public float stopMinSpeed = 5f;
+
+        [Tooltip("Segundos seguidos que tiene que haber ido a esa velocidad. Evita frenadas tras un toque corto.")]
+        [Min(0f)] public float stopMinRunSeconds = 0.5f;
+
+        [Tooltip("Segundos quieto antes de mostrarla. Al cambiar de sentido la velocidad pasa un instante por cero: con " +
+                 "esto no cuenta como frenada.")]
+        [Min(0f)] public float stopConfirmSeconds = 0.07f;
+
+        [Tooltip("Segundos que dura la señal de frenada si no vuelve a moverse. Necesita un controlador con «Stopping».")]
+        [Min(0f)] public float stopSignalSeconds = 0.75f;
+
         [Header("Caída")]
         [Tooltip("Metros de caída libre a partir de los cuales se pasa a la pose de caída (Falling Idle). Un salto " +
                  "normal (jumpHeight 1,2 m) no llega. El aterrizaje duro empieza en LifeTuning.safeFallHeight.")]

@@ -56,7 +56,8 @@ namespace ANDES.Sandbox
                 t.handHeight = 1.27f;
                 t.strideLength = 0.6f;
             });
-            var cape = Tuning<ClimberCapeTuning>("ClimberCapeTuning", t =>
+            // La tela libre: base del poncho con forma, que es el que lleva la variante, y con lo que se compara.
+            Tuning<ClimberCapeTuning>("ClimberCapeTuning", t =>
             {
                 // Radios medidos en el modelo: en reposo ningún hueso del poncho queda dentro. No lleva mochila.
                 t.capsules = new CapeCapsule[]
@@ -72,8 +73,27 @@ namespace ANDES.Sandbox
                 t.boxes = Array.Empty<CapeBox>();
             });
 
-            if (BuildVariant(basePrefab, visual, cape))
-                Debug.Log($"[Animación] Escalador nuevo montado en {VariantPath}. La escena de pruebas nueva lo usará.");
+            if (!BuildVariant(basePrefab, visual, ClimberClipsBuilder.LoadOrCreateShapedCape())) return;
+            ClimberClipsBuilder.Reconnect();
+            Debug.Log($"[Animación] Escalador nuevo montado en {VariantPath}. La escena de pruebas nueva lo usará.");
+        }
+
+        /// <summary>Vuelve a importar el modelo y su Avatar tras reexportarlo, sin tocar la variante ni los ajustes.</summary>
+        public static bool ReimportModel()
+        {
+            if (AssetImporter.GetAtPath(ModelPath) is ModelImporter importer) return ImportHumanoid(importer, BuildMaterial());
+            Debug.LogError($"[Animación] Falta {ModelPath}.");
+            return false;
+        }
+
+        /// <summary>La punta del pie queda por delante del tobillo (+Z). Si no, el personaje andaría de espaldas.</summary>
+        public static bool FacesForward(string path)
+        {
+            Transform[] bones = AssetDatabase.LoadAssetAtPath<GameObject>(path).GetComponentsInChildren<Transform>(true);
+            Transform foot = bones.FirstOrDefault(t => t.name == "Foot.L"), toes = bones.FirstOrDefault(t => t.name == "Toes.L");
+            if (foot != null && toes != null && toes.position.z > foot.position.z) return true;
+            Debug.LogError($"[Animación] {path} mira hacia atrás: reexpórtalo sin girar el esqueleto.");
+            return false;
         }
 
         static Material BuildMaterial()
@@ -111,6 +131,7 @@ namespace ANDES.Sandbox
         static bool ImportHumanoid(ModelImporter importer, Material material)
         {
             importer.globalScale = 1f;   // el .blend ya está en metros: 1,8 m con gorro
+            importer.bakeAxisConversion = false;   // activarlo gira el modelo 180° (el cuy sí lo usa)
             importer.importAnimation = false;
             importer.importCameras = importer.importLights = false;
             importer.AddRemap(new AssetImporter.SourceAssetIdentifier(typeof(Material), "M_Escalador"), material);
@@ -136,7 +157,7 @@ namespace ANDES.Sandbox
             }
 
             var avatar = AssetDatabase.LoadAllAssetsAtPath(ModelPath).OfType<Avatar>().FirstOrDefault();
-            if (avatar != null && avatar.isValid && avatar.isHuman) return true;
+            if (avatar != null && avatar.isValid && avatar.isHuman) return FacesForward(ModelPath);
             Debug.LogError("[Animación] El Avatar de Escalador.fbx no es un Humanoid válido: revisa Rig › Configure.");
             return false;
         }

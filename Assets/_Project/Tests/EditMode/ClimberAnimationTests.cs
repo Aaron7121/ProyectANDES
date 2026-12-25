@@ -39,6 +39,10 @@ namespace ANDES.Tests
             ModelOffsetSeconds = OffsetSeconds,
             MantleMinRise = MantleRise,
             MantleSignalSeconds = MantleSignal,
+            StopMinSpeed = 4f,
+            StopMinRunSeconds = 0.5f,
+            StopConfirmSeconds = 0.07f,
+            StopSignalSeconds = 0.75f,
         };
 
         static ClimberAnimationSignals Step(ClimberAnimationSignals previous, ClimberState state, Vector3 velocity,
@@ -69,6 +73,84 @@ namespace ANDES.Tests
                 signals = Step(signals, ClimberState.Fall, Vector3.down * speed);
             }
             return Step(signals, ClimberState.Walk, Vector3.zero);
+        }
+
+        // Frenada
+
+        const float WalkSpeed = 3.1f, SprintSpeed = 5.25f, Braking = 26f;
+
+        // Lleva esa velocidad un rato, frena como el motor (MovementTuning_Nuevo.groundAcceleration) y se queda quieto.
+        static ClimberAnimationSignals Brake(float speed, float dt, float seconds = 1f)
+        {
+            ClimberAnimationSignals signals = ClimberAnimationSignals.Idle;
+            for (float t = 0f; t < seconds; t += dt) signals = Step(signals, ClimberState.Walk, Vector3.forward * speed, dt);
+            for (speed -= Braking * dt; speed > 0f; speed -= Braking * dt)
+                signals = Step(signals, ClimberState.Walk, Vector3.forward * speed, dt);
+            for (float t = 0f; t < 0.1f; t += dt) signals = Step(signals, ClimberState.Walk, Vector3.zero, dt);
+            return signals;
+        }
+
+        [TestCase(30)]
+        [TestCase(60)]
+        [TestCase(144)]
+        public void PararseEsprintando_MuestraLaFrenada(int fps)
+        {
+            Assert.IsTrue(Brake(SprintSpeed, 1f / fps).Stopping);
+        }
+
+        [TestCase(30)]
+        [TestCase(60)]
+        [TestCase(144)]
+        public void PararseCaminando_NoMuestraLaFrenada(int fps)
+        {
+            Assert.IsFalse(Brake(WalkSpeed, 1f / fps).Stopping);
+        }
+
+        [Test]
+        public void UnToqueDeEsprint_NoMuestraLaFrenada()
+        {
+            Assert.IsFalse(Brake(SprintSpeed, Dt, 0.3f).Stopping);
+        }
+
+        [TestCase(30)]
+        [TestCase(60)]
+        [TestCase(144)]
+        public void CambiarDeSentidoEsprintando_NuncaMuestraLaFrenada(int fps)
+        {
+            float dt = 1f / fps;
+            ClimberAnimationSignals signals = ClimberAnimationSignals.Idle;
+            for (float t = 0f; t < 1f; t += dt) signals = Step(signals, ClimberState.Walk, Vector3.forward * SprintSpeed, dt);
+            for (float speed = SprintSpeed; speed > -SprintSpeed; speed -= Braking * dt)
+            {
+                signals = Step(signals, ClimberState.Walk, Vector3.forward * speed, dt);
+                Assert.IsFalse(signals.Stopping, $"a {speed} m/s");
+            }
+        }
+
+        [Test]
+        public void EsprintarCaminarYPararse_NoMuestraLaFrenada()
+        {
+            ClimberAnimationSignals signals = ClimberAnimationSignals.Idle;
+            for (int i = 0; i < 60; i++) signals = Step(signals, ClimberState.Walk, Vector3.forward * SprintSpeed);
+            for (int i = 0; i < 60; i++) signals = Step(signals, ClimberState.Walk, Vector3.forward * WalkSpeed);
+            Assert.IsFalse(Run(signals, ClimberState.Walk, Vector3.zero, 0.1f).Stopping);
+        }
+
+        [Test]
+        public void Frenada_AcabaSolaYNoSeRepite()
+        {
+            ClimberAnimationSignals signals = Brake(SprintSpeed, Dt);
+            signals = Run(signals, ClimberState.Walk, Vector3.zero, 0.9f);
+            Assert.IsFalse(signals.Stopping);
+            Assert.IsFalse(Run(signals, ClimberState.Walk, Vector3.zero, 0.5f).Stopping);
+        }
+
+        [Test]
+        public void Frenada_SeCortaAlMoverseOAlSaltar()
+        {
+            ClimberAnimationSignals signals = Brake(SprintSpeed, Dt);
+            Assert.IsFalse(Step(signals, ClimberState.Walk, Vector3.forward * 2f).Stopping);
+            Assert.IsFalse(Step(signals, ClimberState.Fall, Vector3.up * 6f).Stopping);
         }
 
         // Estados
