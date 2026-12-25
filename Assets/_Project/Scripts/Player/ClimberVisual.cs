@@ -188,6 +188,10 @@ namespace ANDES.Player
             foreach (AnimatorControllerParameter parameter in animator.parameters)
                 if (parameter.nameHash == FreeHangId && parameter.type == AnimatorControllerParameterType.Float)
                     hasFreeHangParameter = true;
+                else if (parameter.nameHash == ClimbPhaseId)
+                    hasClimbParameters = true; // el controlador del cuy no los tiene
+                else if (parameter.nameHash == SlipId)
+                    hasSlipParameters = true;
         }
 
         void OnDisable()
@@ -284,6 +288,9 @@ namespace ANDES.Player
                 hangPose = ClimberSwingMath.StepHangPose(hangPose, allowed, climbSpeed, t.HangPose, dt);
             }
 
+            UpdateBodyOffset(t, climbing, dt);
+            position += rotation * bodyOffset;
+
             // Pivote: las manos del clip. Con el clip de colgar, el cuerpo se desplaza para dejarlas donde estaban.
             Vector3 pivot = MeasurePivot(t, climbing, dt);
             Vector3 anchor = hasGrip ? (gripLocal - pivot) * (hangPose.Weight * t.freeHangHandAnchor) : Vector3.zero;
@@ -308,6 +315,7 @@ namespace ANDES.Player
             UpdateGround(t, grounded, landed, frame, dt);
             UpdateLegs(t, climbing, dt);
             UpdateWallContacts(t, climbing, frame, measuredSpeed, dt);
+            UpdateSlip(t, climbing, dt);
             ApplyAnimator();
             ApplyLimbs(t, dt);
             rig?.End();
@@ -353,8 +361,12 @@ namespace ANDES.Player
         Vector3 MeasurePivot(ClimberVisualTuning t, bool climbing, float dt)
         {
             if (rig == null) return new Vector3(0f, t.fallbackPivotHeight, 0f);
-            Vector3 hands = 0.5f * (rig.Tip(ClimberLimbRig.LeftHand) +
-                                    rig.Tip(ClimberLimbRig.RightHand));
+            Vector3 left = rig.Tip(ClimberLimbRig.LeftHand), right = rig.Tip(ClimberLimbRig.RightHand);
+            Vector3 hands = 0.5f * (left + right);
+            // Colgado de una mano, el cuerpo se balancea alrededor de ella.
+            bool leftHolds = contacts[ClimberLimbRig.LeftHand].Set, rightHolds = contacts[ClimberLimbRig.RightHand].Set;
+            if (climbing && climberAnimator != null && climberAnimator.Catching && leftHolds != rightHolds)
+                hands = leftHolds ? left : right;
             Vector3 measured = visual.InverseTransformPoint(hands);
             float keep = hasPivot && dt > 0f && t.pivotSmoothingSeconds > 0f ? Mathf.Exp(-dt / t.pivotSmoothingSeconds) : 0f;
             pivotLocal = measured + (pivotLocal - measured) * keep;
@@ -450,6 +462,8 @@ namespace ANDES.Player
             feetOnWall = true;
             climbSpeed = 0f;
             hangPose = default;
+            surgeWeight = 0f;
+            bodyOffset = Vector3.zero;
             ClearContacts();
             ResetGround();
             for (int limb = 0; limb < limbs.Length; limb++) limbs[limb] = default;
@@ -461,6 +475,7 @@ namespace ANDES.Player
         {
             if (hasFreeHangParameter && animator != null && animator.isActiveAndEnabled)
                 animator.SetFloat(FreeHangId, hangPose.Weight);
+            if (animator != null && animator.isActiveAndEnabled) ApplyClimbAnimator();
         }
 
         // -------------------------------------------------------------------------------------------------------------
@@ -559,7 +574,8 @@ namespace ANDES.Player
 
                 bool left = limb is ClimberLimbRig.LeftHand or ClimberLimbRig.LeftFoot;
                 Vector3 outward = left ? -visual.right : visual.right;
-                Vector3 bendHint = hand ? outward - visual.up : visual.forward + outward * 0.2f;
+                Vector3 bendHint = hand ? outward - visual.up
+                    : visual.forward + outward * (mode == LimbMode.Wall ? t.wallKneeOut : 0.2f);
                 rig.Solve(limb, animated + state.Correction, bendHint, t.softReach,
                           Quaternion.Slerp(Quaternion.identity, turn, blend));
             }

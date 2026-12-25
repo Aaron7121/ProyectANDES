@@ -16,6 +16,10 @@ PrefabInstance:
       propertyPath: tuning
       value: 
       objectReference: {fileID: 11400000, guid: 34d2ae3aa31e0814c960fc667e1020fa, type: 2}
+    - target: {fileID: 1844359904132835084, guid: 42db1b72768e010448b524e65d44eee2, type: 3}
+      propertyPath: climbTuning
+      value: 
+      objectReference: {fileID: 11400000, guid: 7cfd9c357c74e934992c1cc5b40821c1, type: 2}
     - target: {fileID: 2023663144180931878, guid: 42db1b72768e010448b524e65d44eee2, type: 3}
       propertyPath: m_Name
       value: ClimberNuevo

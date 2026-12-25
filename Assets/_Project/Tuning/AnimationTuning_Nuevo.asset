@@ -48,8 +48,12 @@ MonoBehaviour:
     startPercent: 0
     endPercent: 60
     lockControls: 1
-  climbClipWallDistance: 0.3
+  climbClipWallDistance: 0.32
   climbOffsetSeconds: 0.15
+  catchHoldSeconds: 0.5
+  oneHandHoldSeconds: 1.1
+  oneHandMinSpeed: 4
+  oneHandEvery: 2
   mantleMinRise: 0.5
   mantleSignalSeconds: 0.2
   ropeClimbClipSpeed: 0.207

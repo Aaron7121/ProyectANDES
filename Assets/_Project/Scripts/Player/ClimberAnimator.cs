@@ -32,6 +32,17 @@ namespace ANDES.Player
         static readonly int StoppingId = Animator.StringToHash("Stopping");
         static readonly int MirrorStepId = Animator.StringToHash("MirrorStep");
 
+        static readonly int WallJumpingId = Animator.StringToHash("WallJumping");
+        static readonly int JumpXId = Animator.StringToHash("JumpX");
+        static readonly int JumpYId = Animator.StringToHash("JumpY");
+        static readonly int BackJumpId = Animator.StringToHash("BackJump");
+        static readonly int GrabId = Animator.StringToHash("Grab");
+        static readonly int GrabHardId = Animator.StringToHash("GrabHard");
+        static readonly int OneHandId = Animator.StringToHash("OneHand");
+        static readonly int MirrorGrabId = Animator.StringToHash("MirrorGrab");
+        static readonly int GrabCatchState = Animator.StringToHash("GrabCatch");
+        static readonly int GrabOneHandState = Animator.StringToHash("GrabOneHand");
+
         [SerializeField, Tooltip("Animator del modelo (Visual/CuyClimber). Sin asignar, el primero de los hijos.")]
         Animator animator;
 
@@ -53,6 +64,14 @@ namespace ANDES.Player
 
         ClimberAnimationSignals signals = ClimberAnimationSignals.Idle;
 
+        // Llegada a la pared desde el aire.
+        const float CatchStartSeconds = 0.1f; // lo que puede tardar el Animator en entrar en el clip
+        const float SideCatchSpeed = 1f;      // m/s de lado a partir de los cuales se balancea hacia donde iba
+        Vector3 airVelocity;                  // la última en el aire, en ejes del cuerpo
+        int fastCatches;
+        bool catching;
+        float catchTime;
+
         // Frame anterior, en el espacio de su base.
         bool hasPrevious;
         bool previousOnWorld;
@@ -63,6 +82,31 @@ namespace ANDES.Player
 
         /// <summary>Se ve una reacción a un golpe (tropiezo, caída o levantarse).</summary>
         public bool Reacting => reactionLayer >= 0;
+
+        /// <summary>
+        /// Se ve el clip de agarrarse desde el aire: manos y pies van donde dice el clip, no a su sitio de trepar.
+        /// </summary>
+        public bool Catching => catching;
+
+        /// <summary>
+        /// Una mano o un pie según el clip, sin contar por dónde va el cuerpo visible: x e y en ejes de la raíz y, en z, los
+        /// metros que le faltan para llegar a la pared.
+        /// </summary>
+        public Vector3 ClipPoint(Vector3 tip)
+        {
+            if (model == null) return Vector3.zero;
+            Vector3 p = Quaternion.Inverse(model.rotation) * (tip - model.position) + modelBase;
+            float wall = (motor.ClimbTuning != null ? motor.ClimbTuning.surfaceOffset : 0.45f) - settings.ClimbModelForward;
+            return new Vector3(p.x, p.y, wall - p.z);
+        }
+
+        /// <summary>El estado que se ve, o al que ya está pasando, es ese (capa base).</summary>
+        internal static bool Shows(Animator animator, int state)
+        {
+            AnimatorStateInfo info = animator.IsInTransition(0) ? animator.GetNextAnimatorStateInfo(0)
+                                                                : animator.GetCurrentAnimatorStateInfo(0);
+            return info.shortNameHash == state;
+        }
 
         /// <summary>Lo último que se le pasó al Animator.</summary>
         public ClimberAnimationSignals Signals => signals;
@@ -118,6 +162,7 @@ namespace ANDES.Player
             StopReaction();
             hasPrevious = false;
             signals = ClimberAnimationSignals.Idle;
+            catching = false;
             Apply();
         }
 
@@ -141,7 +186,7 @@ namespace ANDES.Player
             ClimbSpace.ToLocal(frame, transform.position, transform.rotation, out Vector3 root, out _);
             ClimberState state = sync.State;
             byte teleport = sync.TeleportCount;
-            bool wasGrounded = signals.Grounded;
+            bool wasGrounded = signals.Grounded, wasClimbing = signals.Climbing;
 
             if (hasPrevious && teleport == previousTeleport && (previousOnWorld || previousFrame != null))
             {
@@ -150,8 +195,13 @@ namespace ANDES.Player
                                    out Vector3 previousNow, out _);
                 Vector3 delta = transform.position - previousNow;
                 bool poseJump = hasLimits && delta.magnitude > 2f * limits.For(previousState, state) * dt;
+                if (!poseJump && dt > 0f && ClimberAnimationRules.IsAirborne(state))
+                    airVelocity = transform.InverseTransformDirection(delta) / dt;
                 signals = ClimberAnimationRules.Step(signals, state, delta, dt, settings, measured: !poseJump,
-                                                     ropeClimb: sync.RopeClimb);
+                                                     ropeClimb: sync.RopeClimb,
+                                                     bodyVelocity: dt > 0f
+                                                         ? transform.InverseTransformDirection(delta) / dt
+                                                         : Vector3.zero);
             }
             else
             {
@@ -161,6 +211,8 @@ namespace ANDES.Player
                                                      ropeClimb: sync.RopeClimb);
             }
             if (wasGrounded && !signals.Grounded) ChooseJumpLeg();
+            if (signals.Climbing != wasClimbing) SignalGrab(hard: !wasGrounded);
+            UpdateCatch(dt);
             Apply();
             UpdateReaction(dt);
 
@@ -207,6 +259,43 @@ namespace ANDES.Player
             animator.SetBool(MantlingId, signals.Mantling);
             if (HasParameter(OnRopeId)) animator.SetBool(OnRopeId, signals.OnRope);
             if (HasParameter(StoppingId)) animator.SetBool(StoppingId, signals.Stopping);
+            if (!HasParameter(WallJumpingId)) return; // el controlador del cuy
+            animator.SetBool(WallJumpingId, signals.WallJumping);
+            animator.SetFloat(JumpXId, signals.WallJumpDirection.x);
+            animator.SetFloat(JumpYId, signals.WallJumpDirection.y);
+            animator.SetBool(BackJumpId, signals.BackJumping);
+        }
+
+        // Se agarra ahora mismo. Desde el aire (hard) el cuerpo llega con impulso y se descuelga; desde el suelo, no.
+        void SignalGrab(bool hard)
+        {
+            if (animator == null || !animator.isActiveAndEnabled || !HasParameter(GrabId)) return;
+            animator.SetBool(GrabHardId, hard);
+            if (signals.Climbing) animator.SetTrigger(GrabId);
+            else animator.ResetTrigger(GrabId);
+            if (!signals.Climbing || !hard || !HasParameter(OneHandId)) return;
+
+            // A veces llega justo: engancha una mano, se balancea hacia donde iba y la mano resbala. Cada máquina lo decide
+            // con lo que ve: es solo la pose.
+            AnimationTuning t = tuning != null ? tuning : defaults;
+            bool oneHand = ClimberAnimationRules.OneHandCatch(airVelocity.magnitude, t.oneHandMinSpeed, t.oneHandEvery,
+                                                              ref fastCatches);
+            animator.SetBool(OneHandId, oneHand);
+            // El clip va hacia su derecha y aguanta con la mano derecha. Sin velocidad de lado, se turnan.
+            animator.SetBool(MirrorGrabId, Mathf.Abs(airVelocity.x) > SideCatchSpeed
+                                 ? airVelocity.x < 0f
+                                 : oneHand && fastCatches / t.oneHandEvery % 2 == 0);
+            catching = true;
+            catchTime = 0f;
+            if (sync.IsOwner) motor.HoldClimb(oneHand ? t.oneHandHoldSeconds : t.catchHoldSeconds);
+        }
+
+        void UpdateCatch(float dt)
+        {
+            if (!catching) return;
+            catchTime += dt;
+            catching = signals.Climbing && animator != null && animator.isActiveAndEnabled &&
+                       (catchTime < CatchStartSeconds || Shows(animator, GrabCatchState) || Shows(animator, GrabOneHandState));
         }
 
         // El salto se anima con la pierna izquierda delante. Si al despegar va delante la derecha, se ve en espejo.

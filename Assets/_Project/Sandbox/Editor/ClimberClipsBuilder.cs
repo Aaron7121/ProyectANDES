@@ -8,9 +8,9 @@ using UnityEngine;
 namespace ANDES.Sandbox
 {
     /// <summary>
-    /// Menú ANDES › Animación › Conectar clips de suelo: importa los <c>Escalador@*.fbx</c> hechos en Blender con el Avatar
-    /// del escalador nuevo, crea <c>Escalador.controller</c> a partir del del cuy cambiando solo suelo, salto y aterrizaje,
-    /// y se lo pone a <c>ClimberNuevo.prefab</c>. Escalar, cuerda y golpes siguen con los clips de Mixamo. El cuy no cambia.
+    /// Menú ANDES › Animación › Conectar clips: importa los <c>Escalador@*.fbx</c> hechos en Blender con el Avatar del
+    /// escalador nuevo, crea <c>Escalador.controller</c> a partir del del cuy cambiando suelo, salto, aterrizaje y escalada,
+    /// y se lo pone a <c>ClimberNuevo.prefab</c>. Coronar, cuerda y golpes siguen con los clips de Mixamo. El cuy no cambia.
     /// <para>Se puede repetir al reexportar el modelo o un clip: el controlador y los ajustes ya creados se conservan. Para rehacer el
     /// controlador desde cero, bórralo antes.</para>
     /// </summary>
@@ -24,6 +24,8 @@ namespace ANDES.Sandbox
         const string BaseTuningPath = "Assets/_Project/Tuning/AnimationTuning.asset";
         const string MovementPath = "Assets/_Project/Tuning/MovementTuning_Nuevo.asset";
         const string BaseMovementPath = "Assets/_Project/Tuning/MovementTuning.asset";
+        const string ClimbPath = "Assets/_Project/Tuning/ClimbTuning_Nuevo.asset";
+        const string BaseClimbPath = "Assets/_Project/Tuning/ClimbTuning.asset";
         const string CapePath = "Assets/_Project/Tuning/ClimberCapeTuning_Nuevo.asset";
         const string ShapedCapePath = "Assets/_Project/Tuning/ClimberCapeTuning_NuevoForma.asset";
         const string VisualTuningPath = "Assets/_Project/Tuning/ClimberVisualTuning_Nuevo.asset";
@@ -37,7 +39,11 @@ namespace ANDES.Sandbox
         static readonly string[] Loops = { "Idle", "Walk", "Run", "Sprint", "Apex", "Descend", "Fall" };
         static readonly string[] OneShots = { "Stop", "JumpIdle", "JumpRun", "LandSoft", "LandRun", "LandHard" };
 
-        [MenuItem("ANDES/Animación/Conectar clips de suelo")]
+        static readonly string[] ClimbLoops = { "ClimbUp", "ClimbDown", "ClimbLeft", "ClimbRight", "ClimbIdle", "HangIdle" };
+        static readonly string[] ClimbOneShots =
+            { "GrabCatch", "GrabOneHand", "ClimbSlip", "WallJumpUp", "WallJumpLeft", "WallJumpRight", "WallJumpBack" };
+
+        [MenuItem("ANDES/Animación/Conectar clips")]
         static void Build()
         {
             if (ClimberModelBuilder.ReimportModel()) ImportAndConnect();
@@ -53,9 +59,9 @@ namespace ANDES.Sandbox
             }
 
             var clips = new Dictionary<string, AnimationClip>();
-            foreach (string name in Loops.Concat(OneShots))
+            foreach (string name in Loops.Concat(ClimbLoops).Concat(OneShots).Concat(ClimbOneShots))
             {
-                AnimationClip clip = Import(name, avatar, Loops.Contains(name));
+                AnimationClip clip = Import(name, avatar, Loops.Contains(name) || ClimbLoops.Contains(name));
                 if (clip == null) return;
                 clips[name] = clip;
             }
@@ -67,8 +73,9 @@ namespace ANDES.Sandbox
                 if (controller == null) return;
             }
             Retime(controller);
-            Connect(controller, LoadOrCreateTuning(), LoadOrCreateMovement(), LoadOrCreateShapedCape());
-            Debug.Log($"[Animación] {clips.Count} clips de suelo conectados en {ClimberModelBuilder.VariantPath}.");
+            if (!AddClimbing(controller, clips) || !AddCatches(controller, clips)) return;
+            Connect(controller, LoadOrCreateTuning(), LoadOrCreateMovement(), LoadOrCreateClimb(), LoadOrCreateShapedCape());
+            Debug.Log($"[Animación] {clips.Count} clips conectados en {ClimberModelBuilder.VariantPath}.");
         }
 
         /// <summary>Si los clips ya estaban conectados, se los devuelve a la variante recién montada.</summary>
@@ -227,6 +234,187 @@ namespace ANDES.Sandbox
             AssetDatabase.SaveAssetIfDirty(controller);
         }
 
+        /// <summary>
+        /// Escalar: quieto o colgado, trepar en cuatro direcciones con la fase del paso, agarrarse y saltar. Se añade una vez;
+        /// un controlador que ya lo tiene no se toca.
+        /// </summary>
+        static bool AddClimbing(AnimatorController controller, IReadOnlyDictionary<string, AnimationClip> clips)
+        {
+            AnimatorStateMachine machine = controller.layers[0].stateMachine;
+            AnimatorState[] others = machine.states.Select(s => s.state).ToArray();
+            if (others.Any(s => s.name == "ClimbMove")) return true;
+            AnimatorState Find(string name) => others.FirstOrDefault(s => s.name == name);
+            AnimatorState climb = Find("Climb"), air = Find("Air"), rope = Find("RopeClimb"), locomotion = Find("Locomotion");
+            if (climb == null || air == null || locomotion == null)
+            {
+                Debug.LogError($"[Animación] {ControllerPath} ya no tiene los estados Climb, Air y Locomotion.");
+                return false;
+            }
+            others = others.Where(s => s != climb && s != rope).ToArray();
+
+            void Parameter(string name, AnimatorControllerParameterType type)
+            {
+                if (controller.parameters.All(p => p.name != name)) controller.AddParameter(name, type);
+            }
+            foreach (string name in new[] { "ClimbMoving", "WallJumping", "BackJump", "GrabHard" })
+                Parameter(name, AnimatorControllerParameterType.Bool);
+            foreach (string name in new[] { "ClimbX", "ClimbY", "ClimbPhase", "JumpX", "JumpY" })
+                Parameter(name, AnimatorControllerParameterType.Float);
+            Parameter("Grab", AnimatorControllerParameterType.Trigger);
+
+            // Quieto. Antes iba y venía con el ritmo del clip de trepar.
+            var hold = climb.motion as BlendTree;
+            foreach (BlendTree nested in hold != null ? hold.children.Select(c => c.motion).OfType<BlendTree>().ToArray()
+                                                      : new BlendTree[0])
+                Object.DestroyImmediate(nested, true);
+            SetMotion(climb, Tree(controller, "ClimbOrHang", "FreeHang", (clips["ClimbIdle"], 0f), (clips["HangIdle"], 1f)));
+            climb.speed = 1f;
+            climb.speedParameterActive = false;
+
+            // Trepar: el punto del clip lo da la distancia recorrida, igual que a las manos.
+            AnimatorState move = State(machine, "ClimbMove", new Vector3(860f, 120f), climb,
+                                       Directions(controller, "ClimbMove", "ClimbX", "ClimbY", (clips["ClimbUp"], Vector2.up),
+                                                  (clips["ClimbDown"], Vector2.down), (clips["ClimbLeft"], Vector2.left),
+                                                  (clips["ClimbRight"], Vector2.right)));
+            move.timeParameterActive = true;
+            move.timeParameter = "ClimbPhase";
+            AnimatorState grab = State(machine, "GrabCatch", new Vector3(860f, 40f), climb, clips["GrabCatch"]);
+            // Hacia abajo solo se salta por un suelo o un techo: vale el mismo clip que hacia arriba.
+            AnimatorState leap = State(machine, "WallJump", new Vector3(860f, 200f), climb,
+                                       Directions(controller, "WallJump", "JumpX", "JumpY", (clips["WallJumpUp"], Vector2.up),
+                                                  (clips["WallJumpUp"], Vector2.down), (clips["WallJumpLeft"], Vector2.left),
+                                                  (clips["WallJumpRight"], Vector2.right)));
+            AnimatorState back = State(machine, "WallJumpBack", new Vector3(860f, 280f), climb, clips["WallJumpBack"]);
+            foreach (AnimatorState s in new[] { climb, move, grab, leap, back }) s.iKOnFeet = false;
+
+            // Lo que ya hacía Climb al dejar la pared, también desde los estados nuevos. Los saltos se miran primero.
+            AnimatorStateTransition[] leaving = climb.transitions;
+            foreach (AnimatorStateTransition t in leaving) climb.RemoveTransition(t);
+            foreach (AnimatorState from in new[] { climb, move, grab })
+            {
+                Add(from, leap, 0.04f, If("WallJumping", true));
+                Add(from, back, 0.05f, If("BackJump", true));
+            }
+            Add(climb, move, 0.12f, If("ClimbMoving", true), If("Climbing", true));
+            Add(move, climb, 0.25f, If("ClimbMoving", false), If("Climbing", true));
+            AnimatorStateTransition resume = Add(grab, move, 0.15f, 0.3f);
+            resume.AddCondition(AnimatorConditionMode.If, 0f, "ClimbMoving");
+            Add(grab, climb, 0.15f, 0.9f);
+            foreach (AnimatorState from in new[] { climb, move, grab })
+            {
+                Add(from, Named("Mantle"), 0.1f, If("Mantling", true), If("Grounded", true));
+                Add(from, locomotion, 0.2f, If("Climbing", false), If("Grounded", true), If("Mantling", false));
+                Add(from, air, 0.1f, If("Climbing", false), If("Grounded", false), If("WallJumping", false));
+            }
+            AnimatorState Named(string name) => Find(name) ?? locomotion;
+
+            Add(leap, locomotion, 0.15f, If("WallJumping", false), If("Grounded", true));
+            Add(leap, air, 0.15f, If("WallJumping", false), If("Climbing", false));
+            Add(back, Find("Land") ?? locomotion, 0.06f, If("Grounded", true));
+            Add(back, air, 0.15f, 0.85f);
+            Add(air, back, 0.05f, If("BackJump", true)); // la velocidad puede verse un par de frames tarde
+
+            // Agarrarse: con impulso si viene del aire. El disparador salta una vez, así que no corta lo que ya escala.
+            foreach (AnimatorStateTransition t in machine.anyStateTransitions)
+                if (t.destinationState == climb) machine.RemoveAnyStateTransition(t);
+            Any(machine, grab, 0.06f, Trigger("Grab"), If("GrabHard", true), If("Climbing", true));
+            Any(machine, climb, 0.15f, Trigger("Grab"), If("Climbing", true));
+            foreach (AnimatorState from in others.Concat(new[] { leap, back }))
+                Add(from, climb, 0.15f, If("Climbing", true)); // por si el disparador se pierde
+            if (rope != null) Add(rope, climb, 0.15f, If("Climbing", true));
+
+            EditorUtility.SetDirty(controller);
+            AssetDatabase.SaveAssetIfDirty(controller);
+            return true;
+        }
+
+        /// <summary>
+        /// Llegar con una sola mano y el resbalón del pie. También deja que el rebote de agarrarse se vea entero antes de
+        /// trepar. Se añade una vez, sobre un controlador que ya tiene la escalada.
+        /// </summary>
+        static bool AddCatches(AnimatorController controller, IReadOnlyDictionary<string, AnimationClip> clips)
+        {
+            AnimatorStateMachine machine = controller.layers[0].stateMachine;
+            AnimatorState[] states = machine.states.Select(s => s.state).ToArray();
+            if (states.Any(s => s.name == "GrabOneHand")) return true;
+            AnimatorState At(string name) => states.FirstOrDefault(s => s.name == name);
+            AnimatorState climb = At("Climb"), move = At("ClimbMove"), grab = At("GrabCatch"), leap = At("WallJump"),
+                back = At("WallJumpBack"), air = At("Air"), locomotion = At("Locomotion");
+            AnimatorStateTransition hard = machine.anyStateTransitions.FirstOrDefault(t => t.destinationState == grab);
+            if (climb == null || move == null || grab == null || leap == null || back == null || air == null ||
+                locomotion == null || hard == null)
+            {
+                Debug.LogError($"[Animación] A {ControllerPath} le faltan estados de escalar. Bórralo y repite el menú.");
+                return false;
+            }
+            foreach (string name in new[] { "OneHand", "MirrorGrab", "SlipMirror" })
+                if (controller.parameters.All(p => p.name != name))
+                    controller.AddParameter(name, AnimatorControllerParameterType.Bool);
+            if (controller.parameters.All(p => p.name != "Slip"))
+                controller.AddParameter("Slip", AnimatorControllerParameterType.Trigger);
+
+            AnimatorState one = State(machine, "GrabOneHand", new Vector3(1100f, 40f), climb, clips["GrabOneHand"]);
+            AnimatorState slip = State(machine, "ClimbSlip", new Vector3(1100f, 120f), climb, clips["ClimbSlip"]);
+            foreach ((AnimatorState state, string mirror) in new[] { (one, "MirrorGrab"), (slip, "SlipMirror") })
+            {
+                state.iKOnFeet = false;
+                state.mirrorParameterActive = true;
+                state.mirrorParameter = mirror;
+                Add(state, leap, 0.04f, If("WallJumping", true));
+                Add(state, back, 0.05f, If("BackJump", true));
+                Add(state, At("Mantle") ?? locomotion, 0.1f, If("Mantling", true), If("Grounded", true));
+                Add(state, locomotion, 0.2f, If("Climbing", false), If("Grounded", true), If("Mantling", false));
+                Add(state, air, 0.1f, If("Climbing", false), If("Grounded", false), If("WallJumping", false));
+            }
+            Add(climb, slip, 0.1f, Trigger("Slip"));
+            Add(slip, move, 0.12f, If("ClimbMoving", true), If("Climbing", true));
+            Add(slip, climb, 0.2f, 0.88f);
+            Add(one, move, 0.2f, 0.7f).AddCondition(AnimatorConditionMode.If, 0f, "ClimbMoving");
+            Add(one, climb, 0.2f, 0.88f);
+
+            // Con el stick pulsado se pasaba a trepar a los 0,14 s y el rebote no llegaba a verse.
+            foreach (AnimatorStateTransition t in grab.transitions)
+                if (t.hasExitTime && t.destinationState == move) (t.exitTime, t.duration) = (0.58f, 0.2f);
+
+            hard.AddCondition(AnimatorConditionMode.IfNot, 0f, "OneHand");
+            AnimatorStateTransition late = Any(machine, one, 0.06f, Trigger("Grab"), If("GrabHard", true), If("OneHand", true),
+                                               If("Climbing", true));
+            // Antes que la de agarrarse sin impulso, que también usa el disparador.
+            machine.anyStateTransitions = new[] { late }.Concat(machine.anyStateTransitions.Where(t => t != late)).ToArray();
+
+            EditorUtility.SetDirty(machine);
+            EditorUtility.SetDirty(controller);
+            AssetDatabase.SaveAssetIfDirty(controller);
+            return true;
+        }
+
+        static AnimatorStateTransition Any(AnimatorStateMachine machine, AnimatorState to, float seconds,
+                                           params AnimatorCondition[] conditions)
+        {
+            AnimatorStateTransition t = machine.AddAnyStateTransition(to);
+            t.hasExitTime = false;
+            t.hasFixedDuration = true;
+            t.duration = seconds;
+            t.canTransitionToSelf = false;
+            foreach (AnimatorCondition c in conditions) t.AddCondition(c.mode, c.threshold, c.parameter);
+            return t;
+        }
+
+        static AnimatorCondition Trigger(string parameter) => If(parameter, true);
+
+        static BlendTree Directions(AnimatorController controller, string name, string x, string y,
+                                    params (AnimationClip clip, Vector2 at)[] children)
+        {
+            var tree = new BlendTree
+            {
+                name = name, blendType = BlendTreeType.SimpleDirectional2D, blendParameter = x, blendParameterY = y,
+                hideFlags = HideFlags.HideInHierarchy,
+            };
+            AssetDatabase.AddObjectToAsset(tree, controller);
+            foreach ((AnimationClip clip, Vector2 at) in children) tree.AddChild(clip, at);
+            return tree;
+        }
+
         static AnimatorCondition If(string parameter, bool value) => new()
             { parameter = parameter, mode = value ? AnimatorConditionMode.If : AnimatorConditionMode.IfNot };
 
@@ -286,13 +474,17 @@ namespace ANDES.Sandbox
 
         static AnimationTuning LoadOrCreateTuning()
         {
+            FitClimbing();
+            FitRhythm();
             var tuning = AssetDatabase.LoadAssetAtPath<AnimationTuning>(TuningPath);
             if (tuning != null)
             {
+                if (Mathf.Approximately(tuning.climbClipWallDistance, 0.3f)) tuning.climbClipWallDistance = WallDistance;
                 // Los números del primer montaje pasan a los nuevos; lo que se haya ajustado a mano no se pisa.
                 if (Mathf.Approximately(tuning.runClipSpeed, 7f)) tuning.runClipSpeed = SprintClip;
                 if (Mathf.Approximately(tuning.stopMinSpeed, 1.7f)) tuning.stopMinSpeed = StopMinSpeed;
                 if (Mathf.Approximately(tuning.stopSignalSeconds, 0.4f)) tuning.stopSignalSeconds = 0.75f;
+                FitCatch(tuning);
                 EditorUtility.SetDirty(tuning);
                 AssetDatabase.SaveAssetIfDirty(tuning);
                 return tuning;
@@ -300,6 +492,8 @@ namespace ANDES.Sandbox
             AssetDatabase.CopyAsset(BaseTuningPath, TuningPath);
             tuning = AssetDatabase.LoadAssetAtPath<AnimationTuning>(TuningPath);
             tuning.stopMinSpeed = StopMinSpeed;
+            tuning.climbClipWallDistance = WallDistance;
+            FitCatch(tuning);
             tuning.runClipSpeed = SprintClip;   // hay un clip por velocidad: solo se acelera por encima de esprintar
             EditorUtility.SetDirty(tuning);
             AssetDatabase.SaveAssetIfDirty(tuning);
@@ -314,6 +508,57 @@ namespace ANDES.Sandbox
                 AssetDatabase.SaveAssetIfDirty(visual);
             }
             return tuning;
+        }
+
+        // Metros del modelo a la pared en los clips de escalar.
+        const float WallDistance = 0.32f;
+
+        // Los sitios de manos y pies con que se animó la escalada. Solo la primera vez: después no se pisa lo ajustado.
+        static void FitClimbing()
+        {
+            var visual = AssetDatabase.LoadAssetAtPath<ClimberVisualTuning>(VisualTuningPath);
+            if (visual == null || !Mathf.Approximately(visual.footSurfaceOffset, 0.06f)) return;
+            visual.handSide = 0.235f;
+            visual.handHeight = 1.205f;
+            visual.footHeight = 0.37f;
+            visual.handSurfaceOffset = 0.055f;
+            visual.footSurfaceOffset = 0.205f;   // apoya la punta de la bota, no el tobillo
+            visual.climbSurge = 0.7f;
+            visual.jumpChargeDip = 0.09f;
+            visual.wallKneeOut = 0.9f;
+            EditorUtility.SetDirty(visual);
+            AssetDatabase.SaveAssetIfDirty(visual);
+        }
+
+        // Brazadas con pausas, pie después de la mano y rodillas menos abiertas. Solo la primera vez.
+        static void FitRhythm()
+        {
+            var visual = AssetDatabase.LoadAssetAtPath<ClimberVisualTuning>(VisualTuningPath);
+            if (visual == null || !Mathf.Approximately(visual.handHeight, 1.205f) || visual.climbRest > 0f) return;
+            visual.handHeight = 1.13f;
+            visual.footHeight = 0.32f;
+            visual.footSide = 0.165f;
+            visual.strideLength = 0.75f;
+            visual.swingFraction = 0.32f;
+            visual.climbSurgePeak = 0.3f;
+            visual.climbRest = 0.26f;
+            visual.footDelay = 0.1f;
+            visual.sideStrideScale = 0.72f;
+            visual.holdVariation = 0.03f;
+            visual.slipMinSeconds = 3.5f;
+            visual.slipMaxSeconds = 8f;
+            visual.wallKneeOut = 0.45f;
+            EditorUtility.SetDirty(visual);
+            AssetDatabase.SaveAssetIfDirty(visual);
+        }
+
+        // El rebote al agarrarse desde el aire, y una de cada dos llegadas rápidas con una sola mano.
+        static void FitCatch(AnimationTuning tuning)
+        {
+            if (tuning.catchHoldSeconds > 0f || tuning.oneHandHoldSeconds > 0f || tuning.oneHandEvery > 0) return;
+            tuning.catchHoldSeconds = 0.5f;
+            tuning.oneHandHoldSeconds = 1.1f;
+            tuning.oneHandEvery = 2;
         }
 
         // Entre caminar y esprintar: solo se frena tras esprintar.
@@ -332,6 +577,23 @@ namespace ANDES.Sandbox
             EditorUtility.SetDirty(movement);
             AssetDatabase.SaveAssetIfDirty(movement);
             return movement;
+        }
+
+        // Escalada propia del escalador nuevo: más lenta (Joel, 25 dic 2026). El aliento por segundo baja en proporción, así que
+        // con la barra llena trepa los mismos metros. El del juego no cambia.
+        const float ClimbSpeed = 0.6f;
+
+        static ClimbTuning LoadOrCreateClimb()
+        {
+            var climb = AssetDatabase.LoadAssetAtPath<ClimbTuning>(ClimbPath);
+            if (climb != null) return climb;
+            AssetDatabase.CopyAsset(BaseClimbPath, ClimbPath);
+            climb = AssetDatabase.LoadAssetAtPath<ClimbTuning>(ClimbPath);
+            climb.climbCostPerSecond *= ClimbSpeed / climb.climbSpeed;
+            climb.climbSpeed = ClimbSpeed;
+            EditorUtility.SetDirty(climb);
+            AssetDatabase.SaveAssetIfDirty(climb);
+            return climb;
         }
 
         /// <summary>El poncho del escalador nuevo: una sola tela que descansa en los brazos y conserva su volumen.</summary>
@@ -396,7 +658,7 @@ namespace ANDES.Sandbox
         }
 
         static void Connect(RuntimeAnimatorController controller, AnimationTuning tuning, MovementTuning movement,
-                            ClimberCapeTuning cape)
+                            ClimbTuning climb, ClimberCapeTuning cape)
         {
             GameObject root = PrefabUtility.LoadPrefabContents(ClimberModelBuilder.VariantPath);
             try
@@ -409,6 +671,7 @@ namespace ANDES.Sandbox
                 so.FindProperty("tuning").objectReferenceValue = cape;
                 so.ApplyModifiedPropertiesWithoutUndo();
                 Replace(root, movement);
+                Replace(root, climb);
                 PrefabUtility.SaveAsPrefabAsset(root, ClimberModelBuilder.VariantPath);
             }
             finally
@@ -418,7 +681,7 @@ namespace ANDES.Sandbox
         }
 
         // Todos los componentes que usan el movimiento (motor, cámara, animación…) pasan al mismo asset.
-        static void Replace(GameObject root, MovementTuning movement)
+        static void Replace<T>(GameObject root, T asset) where T : ScriptableObject
         {
             foreach (MonoBehaviour component in root.GetComponentsInChildren<MonoBehaviour>(true))
             {
@@ -428,9 +691,9 @@ namespace ANDES.Sandbox
                 bool changed = false;
                 while (property.NextVisible(true))
                     if (property.propertyType == SerializedPropertyType.ObjectReference &&
-                        property.objectReferenceValue is MovementTuning && property.objectReferenceValue != movement)
+                        property.objectReferenceValue is T && property.objectReferenceValue != asset)
                     {
-                        property.objectReferenceValue = movement;
+                        property.objectReferenceValue = asset;
                         changed = true;
                     }
                 if (changed) so.ApplyModifiedPropertiesWithoutUndo();

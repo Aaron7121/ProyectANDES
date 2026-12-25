@@ -114,6 +114,7 @@ namespace ANDES.Player
 
         // Sacudida del coloso (S3 · B4): la de la base al empezar el frame, y si aguanta agarrado a algo que se sacude.
         SurfaceShake baseShake;
+        float climbHeldUntil;
         bool bracing;
         ImpactPush slip;
         Vector3 edgeVelocity; // movimiento del apoyo en el último paso antes de cruzar el borde
@@ -160,6 +161,16 @@ namespace ANDES.Player
                     ? rates.CostFor(affordable, max) / max
                     : 0f;
             }
+        }
+
+        /// <summary>
+        /// Carga (0 a 1) del salto en la pared que se está preparando y hacia dónde apunta el stick (x = derecha, y =
+        /// arriba, respecto al cuerpo). 0 si no carga. Para la pose; solo en el dueño.
+        /// </summary>
+        public float WallJumpCharge01(out Vector2 direction)
+        {
+            direction = aim;
+            return charge.Charging && climbTuning != null ? climbTuning.WallJumpRates.ChargeAfter(charge.Seconds) : 0f;
         }
 
         /// <summary>
@@ -628,6 +639,7 @@ namespace ANDES.Player
 
                 case ClimberState.Climb:
                     recentGrip = default;
+                    climbHeldUntil = 0f;
                     if (previous == ClimberState.WallJump || recoveringOnLanding)
                         jumpReadyAt = now + tuning.jumpRecovery;
                     recoveringOnLanding = steepGround = onWalkableGround = false;
@@ -697,6 +709,12 @@ namespace ANDES.Player
         internal void Slip(Vector3 speed)
         {
             if (IsOwner && StandingSurface != null) slip.Start(speed, climbTuning.balanceSlideSeconds);
+        }
+
+        // Recién agarrado desde el aire: el stick espera para que se vea el rebote. Saltar y soltarse no esperan.
+        internal void HoldClimb(float seconds)
+        {
+            if (IsOwner) climbHeldUntil = Time.time + seconds;
         }
 
         // Reacción en curso (tropiezo o derribo): bloquea las acciones del dueño y olvida las que tenía pulsadas.
@@ -968,6 +986,7 @@ namespace ANDES.Player
             transform.SetPositionAndRotation(position, rotation);
             velocity = Vector3.zero;
             if (bracing) return; // aferrándose durante la Sacudida (S3 · B4): no trepa
+            if (Time.time < climbHeldUntil) return; // el rebote de agarrarse (HoldClimb)
 
             // Cargando un salto en la pared se sigue trepando con el stick, que además apunta el salto (decidido por
             // Joel el 12 nov 2026; antes se quedaba colgado). Trepar gasta aliento como siempre, así que lo que se puede

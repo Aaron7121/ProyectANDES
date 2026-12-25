@@ -114,6 +114,21 @@ namespace ANDES.Player
         [Tooltip("Segundos en que el modelo se acerca a la pared al agarrarse y vuelve al soltarse.")]
         [Min(0.01f)] public float climbOffsetSeconds = 0.15f;
 
+        [Header("Agarrarse viniendo del aire")]
+        [Tooltip("Segundos que el stick espera al agarrarse desde el aire, para que se vea el rebote. Saltar y soltarse " +
+                 "responden siempre. 0 = trepa al instante.")]
+        [Min(0f)] public float catchHoldSeconds;
+
+        [Tooltip("Lo mismo cuando llega con una sola mano: el balanceo y el resbalón duran más.")]
+        [Min(0f)] public float oneHandHoldSeconds;
+
+        [Tooltip("m/s con los que tiene que llegar para poder agarrarse con una sola mano.")]
+        [Min(0f)] public float oneHandMinSpeed = 4f;
+
+        [Tooltip("De cada cuántas llegadas rápidas, una es con una sola mano. 1 = todas, 2 = se alternan, 0 = nunca.")]
+        [Min(0)] public int oneHandEvery;
+
+        [Header("Coronar")]
         [Tooltip("Metros que tiene que subir la raíz al pasar de Escalar a de pie para mostrar el final de la subida " +
                  "a la cornisa. Ponerse de pie abajo o bajar al suelo no sube.")]
         [Min(0.05f)] public float mantleMinRise = 0.5f;

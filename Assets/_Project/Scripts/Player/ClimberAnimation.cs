@@ -73,6 +73,21 @@ namespace ANDES.Player
         /// <summary>Metros que se adelanta el modelo hacia la pared (solo escalando).</summary>
         public float ModelForward;
 
+        /// <summary>En el vuelo del salto en la pared.</summary>
+        public bool WallJumping;
+
+        /// <summary>Hacia dónde va ese salto: x = derecha, y = arriba del cuerpo.</summary>
+        public Vector2 WallJumpDirection;
+
+        /// <summary>Segundos que quedan para reconocer un salto hacia atrás tras dejar la pared.</summary>
+        public float LeaveWallTime;
+
+        /// <summary>Segundos que quedan de la señal de salto hacia atrás.</summary>
+        public float BackJumpTime;
+
+        /// <summary>Acaba de saltar hacia atrás desde la pared (no de soltarse).</summary>
+        public bool BackJumping;
+
         /// <summary>Quieto y de pie: lo que se muestra antes de la primera medida y tras un teletransporte.</summary>
         public static ClimberAnimationSignals Idle => new() { Grounded = true, PlayRate = 1f };
     }
@@ -108,6 +123,11 @@ namespace ANDES.Player
         /// <summary>Lo que dura la señal de frenada. 0: no hay.</summary>
         public float StopSignalSeconds;
 
+        /// <summary>
+        /// m/s separándose de la pared a partir de los cuales es un salto hacia atrás: entre soltarse y el salto corto.
+        /// </summary>
+        public float BackJumpMinSpeed;
+
         /// <summary>Ritmo del clip de trepar por la cuerda subiendo a la velocidad de trepar, con el tope de ritmo.</summary>
         public float RopeClimbRate;
 
@@ -140,6 +160,9 @@ namespace ANDES.Player
             StopMinRunSeconds = animation.stopMinRunSeconds,
             StopConfirmSeconds = animation.stopConfirmSeconds,
             StopSignalSeconds = animation.stopSignalSeconds,
+            BackJumpMinSpeed = climb != null
+                ? 0.5f * (climb.releasePushSpeed + climb.backJumpAwaySpeed)
+                : float.PositiveInfinity,
             RopeClimbRate = climb != null
                 ? Mathf.Min(climb.climbSpeed / Mathf.Max(0.01f, animation.ropeClimbClipSpeed), Mathf.Max(1f, animation.maxPlayRate))
                 : 1f,
@@ -156,6 +179,22 @@ namespace ANDES.Player
 
         /// <summary>Segundos que se recuerda la carrera al frenar: más de lo que tarda en pararse.</summary>
         const float RunMemorySeconds = 0.4f;
+
+        /// <summary>
+        /// Segundos tras dejar la pared en que se mira si fue un salto hacia atrás, y lo que dura su señal. A los
+        /// compañeros la velocidad les llega suavizada.
+        /// </summary>
+        const float LeaveWallSeconds = 0.15f, BackJumpSignalSeconds = 0.15f;
+
+        /// <summary>
+        /// Si esta llegada desde el aire es con una sola mano: una de cada <paramref name="every"/> de las que vienen a
+        /// <paramref name="minSpeed"/> o más. <paramref name="fastCatches"/> cuenta esas llegadas.
+        /// </summary>
+        public static bool OneHandCatch(float speed, float minSpeed, int every, ref int fastCatches)
+        {
+            if (every <= 0 || speed < minSpeed) return false;
+            return ++fastCatches % every == 0;
+        }
 
         /// <summary>De pie: Caminar y Descansar.</summary>
         public static bool IsGrounded(ClimberState state) => state is ClimberState.Walk or ClimberState.Rest;
@@ -181,10 +220,12 @@ namespace ANDES.Player
         /// no cambia, pero el salto sí cuenta para coronar. Con <paramref name="deltaTime"/> 0 devuelve lo anterior.
         /// <paramref name="ropeClimb"/>: colgado de la cuerda, +1 si sube por ella, −1 si baja y 0 si no (lo replica el
         /// dueño, porque la posición sola no distingue subir del vaivén).
+        /// <paramref name="bodyVelocity"/>: la velocidad en ejes del cuerpo (x = derecha, y = arriba, z = hacia la pared).
         /// </summary>
         public static ClimberAnimationSignals Step(ClimberAnimationSignals previous, ClimberState state, Vector3 delta,
                                                    float deltaTime, in ClimberAnimationSettings settings,
-                                                   bool measured = true, int ropeClimb = 0)
+                                                   bool measured = true, int ropeClimb = 0,
+                                                   Vector3 bodyVelocity = default)
         {
             if (deltaTime <= 0f) return previous;
 
@@ -210,6 +251,27 @@ namespace ANDES.Player
             if (onRope) next.FallSpeed = 0f; // la cuerda cortó la caída: al tocar suelo colgado no es un golpe
             next.Falling = airborne && next.FallSpeed >= settings.FallingSpeed;
             next.HardLanding = next.FallSpeed >= settings.HardLandingSpeed;
+
+            // Salto en la pared: la dirección se queda con la última que se midió con claridad.
+            next.WallJumping = state == ClimberState.WallJump;
+            if (next.WallJumping)
+            {
+                if (!previous.WallJumping) next.WallJumpDirection = Vector2.up;
+                var along = new Vector2(bodyVelocity.x, bodyVelocity.y);
+                if (measured && along.magnitude > StillSpeed) next.WallJumpDirection = along.normalized;
+            }
+
+            // Salto hacia atrás: deja la pared separándose más rápido que al soltarse.
+            next.LeaveWallTime = state != ClimberState.Fall ? 0f
+                : previous.Climbing ? LeaveWallSeconds
+                : Mathf.Max(0f, previous.LeaveWallTime - deltaTime);
+            next.BackJumpTime = state != ClimberState.Fall ? 0f : Mathf.Max(0f, previous.BackJumpTime - deltaTime);
+            if (measured && next.LeaveWallTime > 0f && -bodyVelocity.z >= settings.BackJumpMinSpeed)
+            {
+                next.BackJumpTime = BackJumpSignalSeconds;
+                next.LeaveWallTime = 0f;
+            }
+            next.BackJumping = next.BackJumpTime > 0f;
 
             // Coronar: deja de escalar y queda de pie más arriba, de golpe.
             next.MantleTime = previous.Climbing && grounded && delta.y >= settings.MantleMinRise
@@ -256,7 +318,8 @@ namespace ANDES.Player
                 next.PlayRate = PlayRate(next.Speed, settings.RunClipSpeed, settings.MaxPlayRate);
             }
 
-            float forward = climbing ? settings.ClimbModelForward : 0f;
+            // En el salto en la pared el cuerpo sigue pegado a ella.
+            float forward = climbing || next.WallJumping ? settings.ClimbModelForward : 0f;
             float keepForward = Mathf.Exp(-deltaTime / Mathf.Max(0.001f, settings.ModelOffsetSeconds));
             next.ModelForward = forward + (previous.ModelForward - forward) * keepForward;
             return next;

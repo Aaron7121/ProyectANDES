@@ -58,24 +58,35 @@ MonoBehaviour:
   ceilingDot: -0.3
   probeBack: 0.3
   probeReach: 0.5
-  handSurfaceOffset: 0.04
-  footSurfaceOffset: 0.06
+  handSurfaceOffset: 0.055
+  footSurfaceOffset: 0.205
   maxCorrection: 0.35
   ikBlendSeconds: 0.12
   handWeight: 1
   footWeight: 1
   softReach: 0.95
-  handSide: 0.26
-  handHeight: 1.27
-  footSide: 0.17
-  footHeight: 0.38
-  strideLength: 0.6
-  swingFraction: 0.4
+  handSide: 0.235
+  handHeight: 1.13
+  footSide: 0.165
+  footHeight: 0.32
+  strideLength: 0.75
+  swingFraction: 0.32
   minSwingSeconds: 0.12
   maxSwingSeconds: 0.4
   swingHeight: 0.09
   holdMaxDrift: 0.45
   gaitDirectionSeconds: 0.08
+  climbSurge: 0.796
+  climbSurgePeak: 0.3
+  climbRest: 0.26
+  footDelay: 0.1
+  sideStrideScale: 0.72
+  holdVariation: 0.03
+  slipMinSeconds: 3.5
+  slipMaxSeconds: 8
+  clipReleaseDistance: 0.045
+  jumpChargeDip: 2.17
+  wallKneeOut: 0.45
   groundWeight: 1
   footReachUp: 0.4
   footReachDown: 0.3

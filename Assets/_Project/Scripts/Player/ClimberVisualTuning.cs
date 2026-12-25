@@ -222,6 +222,41 @@ namespace ANDES.Player
         [Tooltip("Segundos de suavizado de la dirección en que se buscan los apoyos.")]
         [Min(0f)] public float gaitDirectionSeconds = 0.08f;
 
+        [Tooltip("Cuánto tira a impulsos al trepar (0 a 1): lento mientras una mano busca, rápido cuando ya agarró. 0 = " +
+                 "avance constante. Solo se ve: la velocidad media y el aliento no cambian.")]
+        [Range(0f, 1f)] public float climbSurge;
+
+        [Tooltip("En qué punto de cada brazada tira más fuerte (0 a 0,5). Con pausas, justo al agarrar: 0,3.")]
+        [Range(0f, 0.5f)] public float climbSurgePeak = LimbGait.SurgePeak;
+
+        [Tooltip("Parte del tiempo que se queda quieto entre brazadas: dos y un respiro. 0 = sin pausas. Solo se ve: la " +
+                 "velocidad media y el aliento no cambian, así que las brazadas van más rápidas cuanto más descansa.")]
+        [Range(0f, 0.5f)] public float climbRest;
+
+        [Tooltip("Cuánto más tarde que la mano contraria sale cada pie, en partes del ciclo. 0 = a la vez.")]
+        [Range(0f, 0.17f)] public float footDelay;
+
+        [Tooltip("Largo de la brazada al ir de lado, respecto a strideLength.")]
+        [Range(0.3f, 1f)] public float sideStrideScale = 1f;
+
+        [Tooltip("Metros que cada apoyo se aparta al azar de su sitio, para que ninguna brazada sea igual.")]
+        [Range(0f, 0.08f)] public float holdVariation;
+
+        [Tooltip("Quieto en la pared: segundos mínimos y máximos entre un resbalón del pie y el siguiente. Máximo 0 = nunca.")]
+        [Min(0f)] public float slipMinSeconds;
+        [Min(0f)] public float slipMaxSeconds;
+
+        [Tooltip("Metros que el clip tiene que separar una mano o un pie de la pared para soltarlo. Solo al agarrarse desde el " +
+                 "aire y al resbalar.")]
+        [Min(0.005f)] public float clipReleaseDistance = 0.045f;
+
+        [Tooltip("Metros que el cuerpo se encoge al cargar del todo un salto en la pared, hacia el lado contrario. Solo lo ve " +
+                 "quien salta: la carga no se envía a los compañeros.")]
+        [Min(0f)] public float jumpChargeDip;
+
+        [Tooltip("Cuánto se abren las rodillas hacia fuera al trepar. 0 = rectas hacia la pared.")]
+        [Range(0f, 2f)] public float wallKneeOut = 0.2f;
+
         [Header("Pies en el suelo")]
         [Tooltip("Peso del IK de los pies de pie (0 a 1). Con 0 se ve el clip tal cual, para comparar.")]
         [Range(0f, 1f)] public float groundWeight = 1f;
@@ -278,6 +313,8 @@ namespace ANDES.Player
             SwingFraction = swingFraction,
             MinSwingSeconds = minSwingSeconds,
             MaxSwingSeconds = Mathf.Max(minSwingSeconds, maxSwingSeconds),
+            FootDelay = footDelay,
+            Rest = climbRest,
         };
 
         /// <summary>Los números del péndulo, para <see cref="ClimberSwingMath.Step"/>.</summary>

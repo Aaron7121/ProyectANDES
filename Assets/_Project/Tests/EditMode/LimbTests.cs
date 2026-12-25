@@ -132,6 +132,71 @@ namespace ANDES.Tests
             Near(new Vector3(0f, 0.3f, -0.09f), LimbGait.Arc(from, to, Vector3.back, 0.09f, 0.5f));
         }
 
+        [Test]
+        public void ElTironAlTreparNoCambiaElAvanceNiRetrocede()
+        {
+            const float stride = 0.6f;
+            const int steps = 400;
+            foreach (float strength in new[] { 0f, 0.7f, 1f })
+            {
+                Assert.AreEqual(LimbGait.Surge(0f, stride, strength), LimbGait.Surge(1f, stride, strength), 1e-5f, "el ciclo cierra");
+                float sum = 0f, fastest = 0f, fastestAt = 0f;
+                for (int i = 0; i < steps; i++)
+                {
+                    float phase = i / (float)steps, next = (i + 1) / (float)steps;
+                    float offset = LimbGait.Surge(phase, stride, strength);
+                    sum += offset;
+                    float advance = stride / steps + LimbGait.Surge(next, stride, strength) - offset;
+                    Assert.GreaterOrEqual(advance, -1e-5f, "el cuerpo nunca baja al subir");
+                    if (phase < 0.5f && advance > fastest) (fastest, fastestAt) = (advance, phase);
+                }
+                Assert.AreEqual(0f, sum / steps, 1e-4f, "la media no cambia");
+                if (strength > 0f) Assert.That(fastestAt, Is.InRange(Gait.SwingFraction, 0.5f), "tira con la mano ya agarrada");
+            }
+        }
+
+        [Test]
+        public void LasPausasAlTreparNoCambianElAvanceYParanTodoElCuerpo()
+        {
+            const float rest = 0.26f;
+            const int steps = 1000;
+            float sum = 0f, still = 0f, previous = LimbGait.Rhythm(0f, rest, out float lag);
+            for (int i = 0; i < steps; i++)
+            {
+                float phase = i / (float)steps, seen = LimbGait.Rhythm(phase, rest, out lag);
+                Assert.GreaterOrEqual(seen, previous - 1e-5f, "nunca va hacia atrás");
+                if (i > 0 && seen - previous < 0.1f / steps) still += 1f / steps;
+                sum += lag;
+                previous = seen;
+            }
+            Assert.AreEqual(0f, sum / steps, 1e-3f, "la media no cambia");
+            Assert.AreEqual(rest, still, 0.01f, "descansa lo pedido");
+            Assert.AreEqual(0.37f, LimbGait.Rhythm(0.37f, 0f, out lag), "sin pausas es la misma fase");
+            Assert.AreEqual(0f, lag);
+        }
+
+        [TestCase(0f)]
+        [TestCase(0.26f)]
+        public void AlArrancarSaleUnaManoEnseguida(float rest)
+        {
+            foreach (float phase in new[] { 0f, 0.2f, 0.45f, 0.7f, 0.95f })
+            {
+                float start = LimbGait.BeforeNextHand(phase, rest);
+                float seen = LimbGait.Rhythm(start, rest, out _);
+                float next = LimbGait.Rhythm(LimbGait.Advance(start, 0.01f, 0.75f), rest, out _);
+                Assert.IsTrue(LimbGait.Crossed(seen, next, 0f) || LimbGait.Crossed(seen, next, 0.5f), $"desde {phase}");
+            }
+        }
+
+        [Test]
+        public void ElPieSaleDespuesDeLaManoContraria()
+        {
+            Assert.AreEqual(0.1f, LimbGait.LiftPhase(ClimberLimbRig.LeftFoot, 0.1f), 1e-5f);
+            Assert.AreEqual(0.6f, LimbGait.LiftPhase(ClimberLimbRig.RightFoot, 0.1f), 1e-5f);
+            Assert.AreEqual(0f, LimbGait.LiftPhase(ClimberLimbRig.RightHand, 0.1f));
+            Assert.AreEqual(0.5f, LimbGait.LiftPhase(ClimberLimbRig.LeftHand, 0.1f));
+        }
+
         [TestCase(30)]
         [TestCase(144)]
         public void ElHundimientoAlAterrizarEsElPrevistoACualquierFps(int fps)
