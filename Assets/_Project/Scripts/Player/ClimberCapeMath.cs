@@ -39,6 +39,21 @@ namespace ANDES.Player
         };
     }
 
+    public enum CapeShapeKind : byte { Sphere, Capsule, Box }
+
+    /// <summary>Un colisionador de la capa, en mundo.</summary>
+    public struct CapeShape
+    {
+        public CapeShapeKind Kind;
+        /// <summary>Esfera: centro en A. Cápsula: de A a B. Caja: centro en A.</summary>
+        public Vector3 A, B;
+        public float Radius;
+        /// <summary>Solo caja.</summary>
+        public Quaternion Rotation;
+        /// <summary>Solo caja.</summary>
+        public Vector3 HalfExtents;
+    }
+
     /// <summary>Posición y giro de un marco (el pecho, real o suavizado).</summary>
     public readonly struct CapeFrame
     {
@@ -107,6 +122,59 @@ namespace ANDES.Player
             return current < Epsilon ? fallback : head + delta * (length / current);
         }
 
+        /// <summary>Pesos (baricéntricas) del punto del triángulo ABC más cercano a <paramref name="p"/>.</summary>
+        public static Vector3 ClosestOnTriangle(Vector3 p, Vector3 a, Vector3 b, Vector3 c)
+        {
+            Vector3 ab = b - a, ac = c - a, ap = p - a;
+            float d1 = Vector3.Dot(ab, ap), d2 = Vector3.Dot(ac, ap);
+            if (d1 <= 0f && d2 <= 0f) return new Vector3(1f, 0f, 0f);
+            Vector3 bp = p - b;
+            float d3 = Vector3.Dot(ab, bp), d4 = Vector3.Dot(ac, bp);
+            if (d3 >= 0f && d4 <= d3) return new Vector3(0f, 1f, 0f);
+            float vc = d1 * d4 - d3 * d2;
+            if (vc <= 0f && d1 >= 0f && d3 <= 0f)
+            {
+                float v = d1 / (d1 - d3);
+                return new Vector3(1f - v, v, 0f);
+            }
+            Vector3 cp = p - c;
+            float d5 = Vector3.Dot(ab, cp), d6 = Vector3.Dot(ac, cp);
+            if (d6 >= 0f && d5 <= d6) return new Vector3(0f, 0f, 1f);
+            float vb = d5 * d2 - d1 * d6;
+            if (vb <= 0f && d2 >= 0f && d6 <= 0f)
+            {
+                float w = d2 / (d2 - d6);
+                return new Vector3(1f - w, 0f, w);
+            }
+            float va = d3 * d6 - d5 * d4;
+            if (va <= 0f && d4 >= d3 && d5 >= d6)
+            {
+                float w = (d4 - d3) / (d4 - d3 + (d5 - d6));
+                return new Vector3(0f, 1f - w, w);
+            }
+            float k = 1f / (va + vb + vc);
+            return new Vector3(1f - vb * k - vc * k, vb * k, vc * k);
+        }
+
+        /// <summary>
+        /// Hacia dónde miran los triángulos de la malla de cadenas: 1 si su normal sale del cuerpo, −1 si entra. Los
+        /// puntos van por cadena, de la raíz al borde, y <paramref name="stride"/> es cuántos tiene cada una.
+        /// </summary>
+        public static float Outward(Vector3[] points, int chains, int stride)
+        {
+            Vector3 center = Vector3.zero;
+            foreach (Vector3 p in points) center += p / points.Length;
+            float sum = 0f;
+            for (int k = 0; k < chains; k++)
+                for (int j = 0; j + 1 < stride; j++)
+                {
+                    Vector3 a = points[k * stride + j], b = points[k * stride + j + 1];
+                    Vector3 c = points[(k + 1) % chains * stride + j];
+                    sum += Vector3.Dot(Vector3.Cross(b - a, c - a), a - center);
+                }
+            return sum < 0f ? -1f : 1f;
+        }
+
         /// <summary>Saca un punto de radio <paramref name="radius"/> de una esfera. True si lo movió.</summary>
         public static bool CollideSphere(ref Vector3 point, float radius, Vector3 center, float sphereRadius)
         {
@@ -135,6 +203,23 @@ namespace ANDES.Player
         /// </summary>
         public static bool CollideCapsule(ref Vector3 point, float radius, Vector3 a, Vector3 b, float capsuleRadius) =>
             CollideSphere(ref point, radius, ClosestOnSegment(point, a, b), capsuleRadius);
+
+        /// <summary>Saca un punto de radio <paramref name="radius"/> de un colisionador.</summary>
+        public static void Collide(ref Vector3 point, float radius, in CapeShape shape)
+        {
+            switch (shape.Kind)
+            {
+                case CapeShapeKind.Sphere:
+                    CollideSphere(ref point, radius, shape.A, shape.Radius);
+                    break;
+                case CapeShapeKind.Capsule:
+                    CollideCapsule(ref point, radius, shape.A, shape.B, shape.Radius);
+                    break;
+                default:
+                    CollideBox(ref point, radius, shape.A, shape.Rotation, shape.HalfExtents);
+                    break;
+            }
+        }
 
         /// <summary>
         /// Saca un punto de una caja orientada (centro, giro y medias medidas). Fuera de la caja, lo aparta hasta su

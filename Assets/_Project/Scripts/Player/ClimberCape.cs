@@ -19,6 +19,8 @@ namespace ANDES.Player
     /// frame, después del Animator, <see cref="ClimberAnimator"/> (95) y <see cref="ClimberVisual"/> con su IK (100)
     /// (ADR-009), y limita cuánto se aparta cada hueso por frame de seguir rígido al pecho. Al teletransportarse
     /// (<see cref="ClimberSync.TeleportCount"/>) vuelve a la forma de reposo sin latigazo.</para>
+    /// <para>Con <see cref="ClimberCapeTuning.wholeCloth"/> no simula cadenas sueltas sino una sola tela que descansa en los
+    /// brazos (<see cref="ClimberCapeCloth"/>): es el poncho del escalador nuevo.</para>
     /// <para>Sin tirones: la capa solo siente como inercia el movimiento suavizado del pecho (el bamboleo de cada paso,
     /// los arranques y los giros en seco se le aplican rígidos), los choques la apartan sin darle velocidad y el tope
     /// por frame se comprime poco a poco en vez de cortar en seco.</para>
@@ -30,18 +32,6 @@ namespace ANDES.Player
     [RequireComponent(typeof(ClimberSync))]
     public class ClimberCape : MonoBehaviour
     {
-        enum ShapeKind : byte { Sphere, Capsule, Box }
-
-        // Un colisionador en mundo, recalculado cada frame.
-        struct Shape
-        {
-            public ShapeKind Kind;
-            public Vector3 A, B;          // esfera: A; cápsula: A-B; caja: centro en A
-            public float Radius;
-            public Quaternion Rotation;   // caja
-            public Vector3 HalfExtents;   // caja
-        }
-
         [SerializeField, Tooltip("Animator Humanoid del modelo (Visual/CuyClimber). Sin asignar, el primero de los hijos.")]
         Animator animator;
 
@@ -65,6 +55,14 @@ namespace ANDES.Player
         Vector3[] restInChest;    // punta en reposo, en el espacio local del pecho
         Vector3[] current, previous, carried;
         Vector3[] roots;          // por cadena
+        // El poncho de una sola tela. Los brazos: hombro, codo y muñeca, izquierdo y derecho.
+        ClimberCapeCloth cloth;
+        Vector3[] restBonePosition;     // localPosition: la tela también coloca los huesos, no solo los gira
+        readonly Transform[] arms = new Transform[6];
+        readonly Vector3[] armPoints = new Vector3[6];
+        Quaternion chestRestInModel;
+        bool clothActive;
+
         float[] ringRest;         // distancia en reposo entre la punta (k, j) y la (k + 1, j)
 
         // Huesos Humanoid del modelo por HumanBodyBones, y su giro en reposo respecto al modelo: los colisionadores del
@@ -73,7 +71,7 @@ namespace ANDES.Player
         Transform[] human;
         Quaternion[] humanRestInModel;
         bool[] humanWarned;
-        Shape[] shapes = System.Array.Empty<Shape>();
+        CapeShape[] shapes = System.Array.Empty<CapeShape>();
         int shapeCount;
 
         // Superficie agarrada o pisada y sus colliders.
@@ -108,6 +106,7 @@ namespace ANDES.Player
             hasState = false;
             if (!ready) return;
             for (int b = 0; b < bones.Length; b++) bones[b].localRotation = restLocalRotation[b];
+            ReleaseCloth();
         }
 
         void OnDestroy()
@@ -122,14 +121,26 @@ namespace ANDES.Player
             float dt = Mathf.Min(Time.deltaTime, t.maxDeltaTime);
             byte teleport = sync.TeleportCount;
 
-            for (int k = 0; k < chains; k++) roots[k] = bones[k * levels].position;
+            bool useCloth = t.wholeCloth && cloth != null;
+            if (useCloth != clothActive)
+            {
+                ReleaseCloth();
+                clothActive = useCloth;
+                hasState = false;
+            }
+            if (!useCloth)
+                for (int k = 0; k < chains; k++) roots[k] = bones[k * levels].position;
             CapeFrame chestNow = CapeFrame.Of(chest);
 
             bool reset = !hasState || teleport != lastTeleport ||
                          (chestNow.Position - lastChest.Position).sqrMagnitude > t.resetDistance * t.resetDistance;
-            if (reset) ResetToRest(chestNow);
-            else if (dt > 0f) Simulate(t, dt, chestNow);
-            Apply();
+            if (useCloth) MoveCloth(t, dt, chestNow, reset);
+            else
+            {
+                if (reset) ResetToRest(chestNow);
+                else if (dt > 0f) Simulate(t, dt, chestNow);
+                Apply();
+            }
 
             hasState = true;
             lastTeleport = teleport;
@@ -220,7 +231,7 @@ namespace ANDES.Player
                     int i = k * levels + j;
                     Vector3 point = current[i];
                     float radius = Joint(t, j).radius;
-                    for (int s = 0; s < shapeCount; s++) Collide(ref point, radius, shapes[s]);
+                    for (int s = 0; s < shapeCount; s++) ClimberCapeMath.Collide(ref point, radius, shapes[s]);
                     // Choque sin rebote: lo que el choque aparta se aplica también a la posición anterior, así que no
                     // le da velocidad. Si no, la tela que descansa sobre un brazo o un muslo que se mueve sale
                     // despedida en cada paso y vuelve: vibra.
@@ -232,20 +243,70 @@ namespace ANDES.Player
             }
         }
 
-        static void Collide(ref Vector3 point, float radius, in Shape shape)
+        // -------------------------------------------------------------------------------------------------------------
+        // Una sola tela
+
+        void MoveCloth(ClimberCapeTuning t, float dt, in CapeFrame chestNow, bool reset)
         {
-            switch (shape.Kind)
+            UpdateShapes(t);
+            for (int i = 0; i < arms.Length; i++) armPoints[i] = arms[i].position;
+            if (reset) cloth.Reset();
+            CapeWind wind = CapeWind.From(t);
+            float speed = ClimberCapeMath.WindSpeed(ServerTime(), Vector3.Dot(chestNow.Position, wind.Direction), wind);
+            cloth.Step(t.cloth, dt, chestNow.Position, chestNow.Rotation * Quaternion.Inverse(chestRestInModel),
+                       wind.Direction * speed, t.movementInertia, t.rotationInertia, t.inertiaSmoothingSeconds, armPoints,
+                       shapes, shapeCount, Joint(t, 0).radius);
+
+            // Coloca cada hueso en su punto y lo gira hacia el siguiente.
+            Vector3[] points = cloth.Shown;
+            int stride = levels + 1;
+            for (int k = 0; k < chains; k++)
             {
-                case ShapeKind.Sphere:
-                    ClimberCapeMath.CollideSphere(ref point, radius, shape.A, shape.Radius);
-                    break;
-                case ShapeKind.Capsule:
-                    ClimberCapeMath.CollideCapsule(ref point, radius, shape.A, shape.B, shape.Radius);
-                    break;
-                default:
-                    ClimberCapeMath.CollideBox(ref point, radius, shape.A, shape.Rotation, shape.HalfExtents);
-                    break;
+                Quaternion parentRotation = chestNow.Rotation;
+                for (int j = 0; j < levels; j++)
+                {
+                    int i = k * levels + j;
+                    Vector3 head = points[k * stride + j], tail = points[k * stride + j + 1];
+                    Quaternion restRotation = parentRotation * restLocalRotation[i];
+                    Quaternion rotation = Rotation(restRotation * tailAxis[i], tail - head) * restRotation;
+                    bones[i].SetPositionAndRotation(head, rotation);
+                    parentRotation = rotation;
+                    current[i] = tail;     // para el gizmo
+                }
             }
+        }
+
+        void ReleaseCloth()
+        {
+            if (!clothActive) return;
+            clothActive = false;
+            for (int b = 0; b < bones.Length; b++) bones[b].localPosition = restBonePosition[b];
+        }
+
+        // Necesita la forma modelada, respecto al pecho y con los ejes del modelo en reposo, y los dos brazos.
+        void BuildCloth(Vector3[] tails)
+        {
+            HumanBodyBones[] ids =
+            {
+                HumanBodyBones.LeftUpperArm, HumanBodyBones.LeftLowerArm, HumanBodyBones.LeftHand,
+                HumanBodyBones.RightUpperArm, HumanBodyBones.RightLowerArm, HumanBodyBones.RightHand,
+            };
+            for (int i = 0; i < ids.Length; i++)
+            {
+                arms[i] = human[(int)ids[i]];
+                if (arms[i] == null) return;
+            }
+            Quaternion toModel = Quaternion.Inverse(model.rotation);
+            chestRestInModel = toModel * chest.rotation;
+            int stride = levels + 1;
+            var rest = new Vector3[chains * stride];
+            for (int k = 0; k < chains; k++)
+                for (int j = 0; j < stride; j++)
+                {
+                    Vector3 point = j == 0 ? bones[k * levels].position : tails[k * levels + j - 1];
+                    rest[k * stride + j] = toModel * (point - chest.position);
+                }
+            cloth = new ClimberCapeCloth(rest, chains, stride);
         }
 
         // La capa en reposo respecto al pecho, sin velocidad (primer frame, teletransporte, salto grande).
@@ -310,25 +371,25 @@ namespace ANDES.Player
             CapeSphere[] spheres = t.spheres ?? System.Array.Empty<CapeSphere>();
             CapeBox[] boxes = t.boxes ?? System.Array.Empty<CapeBox>();
             int needed = capsules.Length + spheres.Length + boxes.Length + baseColliders.Count;
-            if (shapes.Length < needed) shapes = new Shape[needed];
+            if (shapes.Length < needed) shapes = new CapeShape[needed];
             shapeCount = 0;
 
             foreach (CapeCapsule c in capsules)
             {
                 Transform from = Human(c.from), to = Human(c.to);
                 if (from == null || to == null) continue;
-                shapes[shapeCount++] = new Shape
+                shapes[shapeCount++] = new CapeShape
                 {
-                    Kind = ShapeKind.Capsule, A = from.position, B = to.position, Radius = c.radius,
+                    Kind = CapeShapeKind.Capsule, A = from.position, B = to.position, Radius = c.radius,
                 };
             }
             foreach (CapeSphere s in spheres)
             {
                 Transform bone = Human(s.bone);
                 if (bone == null) continue;
-                shapes[shapeCount++] = new Shape
+                shapes[shapeCount++] = new CapeShape
                 {
-                    Kind = ShapeKind.Sphere, A = bone.position + RestModelRotation(s.bone, bone) * s.offset,
+                    Kind = CapeShapeKind.Sphere, A = bone.position + RestModelRotation(s.bone, bone) * s.offset,
                     Radius = s.radius,
                 };
             }
@@ -337,15 +398,15 @@ namespace ANDES.Player
                 Transform bone = Human(b.bone);
                 if (bone == null) continue;
                 Quaternion rotation = RestModelRotation(b.bone, bone);
-                shapes[shapeCount++] = new Shape
+                shapes[shapeCount++] = new CapeShape
                 {
-                    Kind = ShapeKind.Box, A = bone.position + rotation * b.center, Rotation = rotation,
+                    Kind = CapeShapeKind.Box, A = bone.position + rotation * b.center, Rotation = rotation,
                     HalfExtents = new Vector3(Mathf.Abs(b.size.x), Mathf.Abs(b.size.y), Mathf.Abs(b.size.z)) * 0.5f,
                 };
             }
 
             foreach (Collider c in baseColliders)
-                if (c != null && c.enabled && c.gameObject.activeInHierarchy && ToShape(c, out Shape shape))
+                if (c != null && c.enabled && c.gameObject.activeInHierarchy && ToShape(c, out CapeShape shape))
                     shapes[shapeCount++] = shape;
         }
 
@@ -367,7 +428,7 @@ namespace ANDES.Player
             scratch.Clear();
         }
 
-        static bool ToShape(Collider c, out Shape shape)
+        static bool ToShape(Collider c, out CapeShape shape)
         {
             shape = default;
             Transform t = c.transform;
@@ -376,13 +437,13 @@ namespace ANDES.Player
             switch (c)
             {
                 case BoxCollider box:
-                    shape.Kind = ShapeKind.Box;
+                    shape.Kind = CapeShapeKind.Box;
                     shape.A = t.TransformPoint(box.center);
                     shape.Rotation = t.rotation;
                     shape.HalfExtents = Vector3.Scale(box.size * 0.5f, abs);
                     return true;
                 case SphereCollider sphere:
-                    shape.Kind = ShapeKind.Sphere;
+                    shape.Kind = CapeShapeKind.Sphere;
                     shape.A = t.TransformPoint(sphere.center);
                     shape.Radius = sphere.radius * Mathf.Max(abs.x, Mathf.Max(abs.y, abs.z));
                     return true;
@@ -395,7 +456,7 @@ namespace ANDES.Player
                     float along = axis == 0 ? abs.x : axis == 1 ? abs.y : abs.z;
                     float radius = capsule.radius * across;
                     float half = Mathf.Max(0f, capsule.height * 0.5f * along - radius) / Mathf.Max(along, 1e-6f);
-                    shape.Kind = ShapeKind.Capsule;
+                    shape.Kind = CapeShapeKind.Capsule;
                     shape.A = t.TransformPoint(capsule.center - direction * half);
                     shape.B = t.TransformPoint(capsule.center + direction * half);
                     shape.Radius = radius;
@@ -449,6 +510,7 @@ namespace ANDES.Player
             int count = chains * levels;
             bones = new Transform[count];
             restLocalRotation = new Quaternion[count];
+            restBonePosition = new Vector3[count];
             tailAxis = new Vector3[count];
             boneLength = new float[count];
             restInChest = new Vector3[count];
@@ -468,6 +530,7 @@ namespace ANDES.Player
                     Transform bone = chain[j];
                     bones[i] = bone;
                     restLocalRotation[i] = bone.localRotation;
+                    restBonePosition[i] = bone.localPosition;
 
                     // La punta es el hueso siguiente; la del último (sin hijo en el FBX) sigue la dirección y el largo
                     // del anterior.
@@ -495,6 +558,7 @@ namespace ANDES.Player
                 }
 
             BuildHuman();
+            BuildCloth(tails);
             return true;
         }
 
@@ -565,13 +629,13 @@ namespace ANDES.Player
             Gizmos.color = new Color(1f, 0.6f, 0.1f, 0.8f);
             for (int s = 0; s < shapeCount; s++)
             {
-                Shape shape = shapes[s];
+                CapeShape shape = shapes[s];
                 switch (shape.Kind)
                 {
-                    case ShapeKind.Sphere:
+                    case CapeShapeKind.Sphere:
                         Gizmos.DrawWireSphere(shape.A, shape.Radius);
                         break;
-                    case ShapeKind.Capsule:
+                    case CapeShapeKind.Capsule:
                         Gizmos.DrawWireSphere(shape.A, shape.Radius);
                         Gizmos.DrawWireSphere(shape.B, shape.Radius);
                         Gizmos.DrawLine(shape.A, shape.B);
