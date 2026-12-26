@@ -102,7 +102,8 @@ namespace ANDES.Encounter
                 case ColossusShakeStage.Telegraph:
                     return $"\n¡AVISO DE SACUDIDA! Agárrate · {p.TelegraphSeconds - tau:0.0} s";
                 case ColossusShakeStage.Shake:
-                    return $"\n¡SACUDIDA! · {p.TelegraphSeconds + p.ShakeSeconds - tau:0.0} s";
+                    return $"\n{(shake.Lull ? "RESPIRO: ¡trepa!" : "¡SACUDIDA!")} · " +
+                           $"{p.TelegraphSeconds + p.SpanSeconds - tau:0.0} s";
                 case ColossusShakeStage.Recovery:
                     return "\nSacudida: se endereza";
                 default:

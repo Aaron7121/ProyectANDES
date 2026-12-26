@@ -127,6 +127,7 @@ namespace ANDES.UI
             return shake.Stage switch
             {
                 ColossusShakeStage.Telegraph => $"{text}\n¡SACUDIDA en {p.TelegraphSeconds - tau:0.0} s! Agárrate",
+                ColossusShakeStage.Shake when shake.Lull => $"{text}\n¡AHORA! Trepa",
                 ColossusShakeStage.Shake => $"{text}\n¡SACUDIDA! Aférrate",
                 _ => text,
             };

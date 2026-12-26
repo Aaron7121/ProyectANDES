@@ -219,10 +219,11 @@ namespace ANDES.Colossus
             double total = Math.Max(0.01, p.TotalSeconds);
             float w = Mathf.Clamp01((float)(Math.Min(u, total - u) / blend));
             double third = shakeClip.length / 3.0;
-            double tel2 = Math.Max(0.01, p.TelegraphSeconds), dur = Math.Max(0.01, p.ShakeSeconds),
+            double tel2 = Math.Max(0.01, p.TelegraphSeconds), dur = Math.Max(0.01, p.SpanSeconds),
                 rec = Math.Max(0.01, p.RecoverySeconds);
             double ct = u < tel2 ? third * u / tel2
-                : u < tel2 + dur ? third + third * (u - tel2) / dur
+                : u < tel2 + dur ? third + third * ColossusShake.Played(p, u - tel2, out _, out _) /
+                                   Math.Max(0.01, p.ShakeSeconds)
                 : 2.0 * third + third * Math.Min(1.0, (u - tel2 - dur) / rec);
             for (int i = 0; i < clips.Length; i++) weights[i] *= 1f - w;
             Set(Shake, w, ct);

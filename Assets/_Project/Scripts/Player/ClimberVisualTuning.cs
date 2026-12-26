@@ -70,6 +70,30 @@ namespace ANDES.Player
         [Tooltip("Grados máximos de giro en free hang.")]
         [Range(0f, 120f)] public float freeHangMaxTwist = 60f;
 
+        [Header("Aguantar un tirón: el muelle de los brazos")]
+        [Tooltip("Metros máximos que un tirón aleja el cuerpo de las manos. Nunca más de lo que da el brazo. 0 = sin " +
+                 "muelle, pose de aguantar ni manos que se sueltan.")]
+        [Range(0f, 0.6f)] public float armStretch;
+
+        [Tooltip("Cuánto siente ese muelle el tirón (1 = físico). Más alto = sale despedido con menos.")]
+        [Range(0f, 3f)] public float armInertia = 0.8f;
+
+        [Tooltip("Veces por segundo que el muelle iría y vendría. Más alto = vuelve más seco; más bajo = más elástico.")]
+        [Range(0.5f, 6f)] public float armFrequency = 1.8f;
+
+        [Tooltip("Freno del muelle. 0,3 rebota; 1 vuelve sin rebotar.")]
+        [Range(0.05f, 2f)] public float armDamping = 0.45f;
+
+        [Tooltip("Parte del brazo que se estira al aguantar. 1 = codo recto del todo.")]
+        [Range(0.7f, 1f)] public float armReach = 0.96f;
+
+        [Tooltip("Cuánto despega el cuerpo de la pared un tirón de lado, al aguantar. 0 = se balancea pegado a ella; más alto = " +
+                 "vuela hacia fuera.")]
+        [Range(0f, 1.5f)] public float pullLift;
+
+        [Tooltip("Segundos en que pasa a colgar de los brazos cuando llega el tirón.")]
+        [Min(0.01f)] public float holdPoseSeconds = 0.12f;
+
         [Header("Piernas (segundo péndulo, en free hang)")]
         [Tooltip("Metros de la cadera al centro de masas de las piernas.")]
         [Min(0.1f)] public float legLength = 0.5f;
@@ -159,11 +183,46 @@ namespace ANDES.Player
                  "free hang (−0,3 en la clasificación del ADR-009, a validar).")]
         [Range(-1f, 0f)] public float ceilingDot = -0.3f;
 
-        [Header("IK de manos y pies (Animation Rigging)")]
-        [Tooltip("Metros por detrás de la mano o el pie del clip desde donde se busca la pared.")]
+        [Header("Bajo un techo")]
+        [Tooltip("Cuánto cambia la pose al escalar por debajo: cuerpo pegado, brazos estirados y pies puestos. 0 = cuelga en " +
+                 "vertical en cuanto pasa de ceilingDot, como antes; con 1, ceilingDot no se usa.")]
+        [Range(0f, 1f)] public float roofPose;
+
+        [Tooltip("Grados por debajo de la vertical en que empieza y en que ya es del todo la pose de techo. 0 = pared, 90 = " +
+                 "techo plano.")]
+        [Range(0f, 90f)] public float roofFromDegrees = 15f;
+        [Range(0f, 90f)] public float roofToDegrees = 45f;
+
+        [Tooltip("Dónde quedan cómodas las manos y los pies bajo un techo: metros a cada lado y a lo largo del cuerpo.")]
+        [Min(0f)] public float roofHandSide = 0.215f;
+        [Min(0f)] public float roofHandHeight = 1.205f;
+        [Min(0f)] public float roofFootSide = 0.15f;
+        [Min(0f)] public float roofFootHeight = 0.29f;
+
+        [Tooltip("Largo de la brazada bajo un techo, respecto a strideLength.")]
+        [Range(0.3f, 1f)] public float roofStrideScale = 0.7f;
+
+        [Tooltip("Segundos que tarda el cuerpo en darse la vuelta al agarrarse a un techo o soltarse. Más bajo = más brusco.")]
+        [Range(0.1f, 1f)] public float roofTurnSeconds = 0.4f;
+
+        [Tooltip("m/s con que el cuerpo cede cuando los brazos cogen el peso, al agarrarse. 0 = nada.")]
+        [Range(0f, 2f)] public float roofCatchSag = 0.8f;
+
+        [Tooltip("Grados máximos de giro sobre sí mismo en un latigazo, bajo un techo.")]
+        [Range(0f, 90f)] public float roofMaxTwist = 30f;
+
+        [Tooltip("La cabeza y el pompón como dos esferas, para que nunca entren en el techo: metros sobre el hueso de la cabeza " +
+                 "y radio con su margen.")]
+        [Min(0f)] public float headHeight = 0.2f;
+        [Min(0f)] public float headRadius = 0.25f;
+        [Min(0f)] public float hatHeight = 0.46f;
+        [Min(0f)] public float hatRadius = 0.11f;
+
+        [Header("IK de manos y pies")]
+        [Tooltip("Metros por detrás del plano de la pared, a la altura de la mano o el pie, desde donde se busca apoyo.")]
         [Min(0f)] public float probeBack = 0.3f;
 
-        [Tooltip("Metros por delante de la mano o el pie del clip hasta donde se busca la pared.")]
+        [Tooltip("Metros por delante del plano de la pared hasta donde se busca apoyo.")]
         [Min(0f)] public float probeReach = 0.5f;
 
         [Tooltip("Metros entre la pared y el hueso de la mano (grosor de la mano).")]
@@ -172,7 +231,7 @@ namespace ANDES.Player
         [Tooltip("Metros entre la pared y el hueso del pie (grosor del pie).")]
         [Min(0f)] public float footSurfaceOffset = 0.06f;
 
-        [Tooltip("Corrección máxima del IK (m). Si la pared queda más lejos, la extremidad sigue al clip.")]
+        [Tooltip("Corrección máxima (m) al apoyar el cuerpo visible en una pendiente: la cápsula, redondeada, queda algo alta.")]
         [Min(0f)] public float maxCorrection = 0.35f;
 
         [Tooltip("Segundos en que el IK entra al agarrarse y sale al soltarse o al perder la pared.")]
@@ -183,6 +242,143 @@ namespace ANDES.Player
 
         [Tooltip("Peso del IK de los pies en braced (0 a 1). En free hang los pies siguen al clip.")]
         [Range(0f, 1f)] public float footWeight = 1f;
+
+        [Tooltip("Fracción del brazo o la pierna a partir de la cual se estira cada vez menos, para que el codo y la " +
+                 "rodilla no se estiren de golpe.")]
+        [Range(0.5f, 0.999f)] public float softReach = 0.95f;
+
+        [Header("Contactos al trepar")]
+        [Tooltip("Metros a cada lado del cuerpo donde la mano queda cómoda.")]
+        [Min(0f)] public float handSide = 0.26f;
+
+        [Tooltip("Altura cómoda de la mano sobre los pies (m). El paso va por encima y por debajo de ella.")]
+        [Min(0f)] public float handHeight = 1.32f;
+
+        [Tooltip("Metros a cada lado del cuerpo donde el pie queda cómodo.")]
+        [Min(0f)] public float footSide = 0.17f;
+
+        [Tooltip("Altura cómoda del pie sobre la raíz (m).")]
+        [Min(0f)] public float footHeight = 0.38f;
+
+        [Tooltip("Metros que trepa el cuerpo en un ciclo completo de manos y pies. Más corto = más brazadas. El brazo " +
+                 "no da para mucho más con este modelo.")]
+        [Min(0.1f)] public float strideLength = 0.7f;
+
+        [Tooltip("Parte del ciclo que cada extremidad va por el aire. Por debajo de 0,5 siempre queda una mano agarrada.")]
+        [Range(0.1f, 0.49f)] public float swingFraction = 0.4f;
+
+        [Tooltip("Segundos mínimos y máximos de un paso por el aire.")]
+        [Min(0.02f)] public float minSwingSeconds = 0.12f;
+        [Min(0.02f)] public float maxSwingSeconds = 0.4f;
+
+        [Tooltip("Metros que la mano o el pie se separa de la pared a mitad de su paso.")]
+        [Min(0f)] public float swingHeight = 0.09f;
+
+        [Tooltip("Metros que un apoyo puede alejarse de su sitio cómodo antes de soltarse fuera de turno (al doblar una " +
+                 "esquina o si dos partes del coloso se separan).")]
+        [Min(0.1f)] public float holdMaxDrift = 0.45f;
+
+        [Tooltip("Segundos de suavizado de la dirección en que se buscan los apoyos.")]
+        [Min(0f)] public float gaitDirectionSeconds = 0.08f;
+
+        [Tooltip("Cuánto tira a impulsos al trepar (0 a 1): lento mientras una mano busca, rápido cuando ya agarró. 0 = " +
+                 "avance constante. Solo se ve: la velocidad media y el aliento no cambian.")]
+        [Range(0f, 1f)] public float climbSurge;
+
+        [Tooltip("En qué punto de cada brazada tira más fuerte (0 a 0,5). Con pausas, justo al agarrar: 0,3.")]
+        [Range(0f, 0.5f)] public float climbSurgePeak = LimbGait.SurgePeak;
+
+        [Tooltip("Parte del tiempo que se queda quieto entre brazadas: dos y un respiro. 0 = sin pausas. Solo se ve: la " +
+                 "velocidad media y el aliento no cambian, así que las brazadas van más rápidas cuanto más descansa.")]
+        [Range(0f, 0.5f)] public float climbRest;
+
+        [Tooltip("Cuánto más tarde que la mano contraria sale cada pie, en partes del ciclo. 0 = a la vez.")]
+        [Range(0f, 0.17f)] public float footDelay;
+
+        [Tooltip("Largo de la brazada al ir de lado, respecto a strideLength.")]
+        [Range(0.3f, 1f)] public float sideStrideScale = 1f;
+
+        [Tooltip("Metros que cada apoyo se aparta al azar de su sitio, para que ninguna brazada sea igual.")]
+        [Range(0f, 0.08f)] public float holdVariation;
+
+        [Tooltip("Quieto en la pared: segundos mínimos y máximos entre un resbalón del pie y el siguiente. Máximo 0 = nunca.")]
+        [Min(0f)] public float slipMinSeconds;
+        [Min(0f)] public float slipMaxSeconds;
+
+        [Tooltip("Metros que el clip tiene que separar una mano o un pie de la pared para soltarlo. Solo al agarrarse desde el " +
+                 "aire y al resbalar.")]
+        [Min(0.005f)] public float clipReleaseDistance = 0.045f;
+
+        [Tooltip("Metros que el cuerpo se encoge al cargar del todo un salto en la pared, hacia el lado contrario. Solo lo ve " +
+                 "quien salta: la carga no se envía a los compañeros.")]
+        [Min(0f)] public float jumpChargeDip;
+
+        [Tooltip("Tope de jumpChargeDip, en metros: por mucho que se encoja, el cuerpo no se va de donde empezó a cargar. " +
+                 "0 = sin tope. De espaldas a la pared no se suma nada: la pose ya va encogida.")]
+        [Min(0f)] public float jumpChargeMaxDip;
+
+        [Tooltip("Cuánto se abren las rodillas hacia fuera al trepar. 0 = rectas hacia la pared.")]
+        [Range(0f, 2f)] public float wallKneeOut = 0.2f;
+
+        [Header("Pies en el suelo")]
+        [Tooltip("Peso del IK de los pies de pie (0 a 1). Con 0 se ve el clip tal cual, para comparar.")]
+        [Range(0f, 1f)] public float groundWeight = 1f;
+
+        [Tooltip("Metros por encima y por debajo de la raíz donde cada pie busca suelo.")]
+        [Min(0f)] public float footReachUp = 0.4f;
+        [Min(0f)] public float footReachDown = 0.3f;
+
+        [Tooltip("Metros máximos que baja la cadera para que el pie más bajo llegue al suelo.")]
+        [Min(0f)] public float maxPelvisDrop = 0.22f;
+
+        [Tooltip("Segundos de suavizado de la altura de los pies y de la cadera.")]
+        [Min(0f)] public float footSmoothingSeconds = 0.05f;
+        [Min(0f)] public float pelvisSmoothingSeconds = 0.1f;
+
+        [Tooltip("Metros sobre el suelo en que la suela deja de seguir la pendiente.")]
+        [Min(0.01f)] public float footAlignHeight = 0.15f;
+
+        [Tooltip("El pie se clava si el clip lo tiene a menos de estos metros del suelo y a menos de estos m/s.")]
+        [Min(0f)] public float footPlantHeight = 0.05f;
+        [Min(0f)] public float footPlantSpeed = 1f;
+
+        [Tooltip("Metros que el clip puede alejarse del pie clavado antes de soltarlo.")]
+        [Min(0f)] public float footLockRadius = 0.15f;
+
+        [Tooltip("Segundos en que el pie vuelve al clip al soltarse.")]
+        [Min(0f)] public float footUnlockSeconds = 0.07f;
+
+        [Header("Aterrizaje e inclinación")]
+        [Tooltip("Metros que se hunde la cadera por cada m/s de caída. Un salto normal cae a unos 6,8 m/s.")]
+        [Min(0f)] public float landingDipPerSpeed = 0.016f;
+
+        [Tooltip("Metros máximos de hundimiento.")]
+        [Min(0f)] public float maxLandingDip = 0.24f;
+
+        [Tooltip("Rapidez del muelle del aterrizaje (rad/s). Más alto = golpe más seco; el punto más bajo llega a los " +
+                 "1/frecuencia segundos.")]
+        [Min(0.1f)] public float landingFrequency = 14f;
+
+        [Tooltip("Grados de inclinación por cada m/s de cambio de velocidad, y su tope.")]
+        [Min(0f)] public float leanDegreesPerSpeed = 3f;
+        [Range(0f, 30f)] public float maxLeanDegrees = 12f;
+
+        [Tooltip("Segundos en que se olvida un cambio de velocidad y el cuerpo se endereza.")]
+        [Min(0f)] public float leanMemorySeconds = 0.25f;
+
+        [Tooltip("Segundos de suavizado de la inclinación.")]
+        [Min(0f)] public float leanSmoothingSeconds = 0.06f;
+
+        /// <summary>Los números del paso al trepar, para <see cref="LimbGait"/>.</summary>
+        public LimbGaitSettings Gait => new()
+        {
+            StrideLength = strideLength,
+            SwingFraction = swingFraction,
+            MinSwingSeconds = minSwingSeconds,
+            MaxSwingSeconds = Mathf.Max(minSwingSeconds, maxSwingSeconds),
+            FootDelay = footDelay,
+            Rest = climbRest,
+        };
 
         /// <summary>Los números del péndulo, para <see cref="ClimberSwingMath.Step"/>.</summary>
         public ClimberSwingSettings Swing => new()

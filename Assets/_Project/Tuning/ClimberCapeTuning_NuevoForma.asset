@@ -1,0 +1,112 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e6621750a00f4e47b35cd3f5e319accf, type: 3}
+  m_Name: ClimberCapeTuning_NuevoForma
+  m_EditorClassIdentifier: ANDES.Player::ANDES.Player.ClimberCapeTuning
+  bonePrefix: Capa_
+  joints:
+  - stiffness: 500
+    gravity: 4
+    drag: 14
+    radius: 0.03
+  - stiffness: 380
+    gravity: 4
+    drag: 14
+    radius: 0.03
+  - stiffness: 300
+    gravity: 4
+    drag: 14
+    radius: 0.03
+  - stiffness: 300
+    gravity: 4
+    drag: 14
+    radius: 0.03
+  wholeCloth: 1
+  cloth:
+    shape:
+    - 90
+    - 45
+    - 25
+    - 18
+    hold:
+    - 1
+    - 4
+    - 80
+    - 200
+    sway: 0.012
+    swayFrequency: 1.5
+    swayDamping: 0.35
+    maxSway: 0.09
+    flare: 0.8
+    gravity: 6
+    drape: 6
+    damping: 7
+    air: 2.5
+    maxAcceleration: 6
+    maxSpeed: 3
+    stretch: 0.04
+    widthStretch: 0.6
+    folds: 0.15
+    smooth: 0.3
+    armRadius:
+    - 0.05
+    - 0.055
+    - 0.05
+    - 0.045
+    coverHand: 0.4
+    shoulderGive: 0.08
+    settleSeconds: 0.02
+    armLead: 0.02
+    maxPushSpeed: 14
+    stepsPerSecond: 120
+    iterations: 4
+  movementInertia: 0.35
+  rotationInertia: 0.3
+  inertiaSmoothingSeconds: 0.12
+  ringStretch: 0
+  ringCompression: 0.6
+  iterations: 3
+  windDirection: {x: -0.6, y: 5.34, z: -3.66}
+  windSpeed: 0.02
+  gustSpeed: 0.54
+  gustSeconds: 0.79
+  flutterSpeed: 0.31
+  flutterSeconds: 1.07
+  gustTravelSpeed: 6
+  windSeed: 89
+  capsules:
+  - from: 0
+    to: 9
+    radius: 0.13
+  - from: 1
+    to: 3
+    radius: 0.1
+  - from: 2
+    to: 4
+    radius: 0.1
+  - from: 3
+    to: 5
+    radius: 0.08
+  - from: 4
+    to: 6
+    radius: 0.08
+  spheres:
+  - bone: 10
+    offset: {x: 0, y: 0.2, z: 0.02}
+    radius: 0.2
+  boxes: []
+  collideWithBase: 1
+  maxBaseColliders: 2
+  maxRelativeSpeed: 2.5
+  limitKnee: 0.5
+  maxDeltaTime: 0.0222
+  resetDistance: 3

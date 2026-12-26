@@ -1,0 +1,69 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d7d5917642e7f0847957642e34863f7b, type: 3}
+  m_Name: MovementTuning_Nuevo
+  m_EditorClassIdentifier: ANDES.Player::ANDES.Player.MovementTuning
+  walkSpeed: 3.1
+  sprintSpeed: 5.25
+  groundAcceleration: 26
+  turnSpeed: 720
+  groundSnapSpeed: 2
+  walkableSlopeLimit: 50
+  uphillSpeedFraction: 0.55
+  slideStartSpeed: 1.38
+  slideSpeedLimit: 7
+  impactPushSeconds: 0.42
+  jumpHeight: 1.4
+  minJumpHeight: 0.5
+  sprintJumpBoost: 2
+  gravity: 16.5
+  maxFallSpeed: 16.6
+  airAcceleration: 12
+  inheritBaseVelocity: 1
+  coyoteTime: 0.12
+  jumpBufferTime: 0.12
+  jumpRecovery: 0.22
+  cameraDistance: 3.08
+  cameraClimbExtraDistance: 2.8
+  cameraClimbSmoothTime: 0.42
+  cameraTargetHeight: 1.5
+  cameraPositionDamping: {x: 0.3, y: 0.48, z: 0}
+  cameraFollowTime: {x: 0.18, y: 0.22}
+  cameraPoseTime: 0.22
+  cameraMaxLag: 1
+  cameraDepthLag: 0.5
+  cameraLeadTime: 0.3
+  cameraReturnTime: 0.4
+  fieldOfView: 69.7
+  pitchRange: {x: -20, y: 70}
+  mouseSensitivity: 0.12
+  stickSensitivity: 180
+  invertY: 0
+  automaticFraming: 1
+  cameraLead: 1.1
+  cameraLookHold: 0.55
+  cameraHalfLife: 0.2
+  cameraLookSmoothing: 0.04
+  cameraPitch: {x: 17.5, y: 5}
+  cameraReturnSpeed: 90
+  cameraObstacles:
+    serializedVersion: 2
+    m_Bits: 51
+  cameraOcclusionDelay: 0.18
+  cameraRadius: 0.2
+  cameraPullIn: 0.4
+  cameraRecovery: 1
+  impactRange: 75
+  gripFeedback: 0.554
+  impactCameraMeters: 0.75
+  impactSeconds: 0.24
+  impactMotors: {x: 0.9, y: 0.35}

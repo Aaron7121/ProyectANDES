@@ -184,6 +184,9 @@ MonoBehaviour:
   shakeIntervalMax: 23
   shakeTelegraphSeconds: 3
   shakeSeconds: 3
+  shakeLullSeconds: 0.8
+  shakeLullFirst: 0.344
+  shakeLullSecond: 0.644
   shakeRecoverySeconds: 3
   shakeCrouch: 2.19
   shakeTremble: 0.158
