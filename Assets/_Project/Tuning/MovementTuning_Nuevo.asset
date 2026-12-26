@@ -37,6 +37,12 @@ MonoBehaviour:
   cameraClimbSmoothTime: 0.42
   cameraTargetHeight: 1.5
   cameraPositionDamping: {x: 0.3, y: 0.48, z: 0}
+  cameraFollowTime: {x: 0.18, y: 0.22}
+  cameraPoseTime: 0.22
+  cameraMaxLag: 1
+  cameraDepthLag: 0.5
+  cameraLeadTime: 0.3
+  cameraReturnTime: 0.4
   fieldOfView: 69.7
   pitchRange: {x: -20, y: 70}
   mouseSensitivity: 0.12
@@ -54,8 +60,8 @@ MonoBehaviour:
     m_Bits: 51
   cameraOcclusionDelay: 0.18
   cameraRadius: 0.2
-  cameraPullIn: 0.12
-  cameraRecovery: 0.45
+  cameraPullIn: 0.4
+  cameraRecovery: 1
   impactRange: 75
   gripFeedback: 0.554
   impactCameraMeters: 0.75
