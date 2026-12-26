@@ -149,6 +149,7 @@ namespace ANDES.Player
             actual = rig.Tip(limb);
             if (limbs[limb].Mode == LimbMode.Wall)
             {
+                if (settling) return false; // aún está llegando
                 if (!ClimberLimbRig.IsHand(limb) && LegsFree > 0.01f) return false;
                 if (!contacts[limb].Set || contacts[limb].Swinging || !Usable(contacts[limb].Frame)) return false;
                 hold = contacts[limb].Hold;
@@ -171,6 +172,7 @@ namespace ANDES.Player
             if (animator == null && visual != null) animator = visual.GetComponentInChildren<Animator>(true);
             // Aquí el modelo aún tiene la pose del FBX, con las suelas en el suelo: el Animator no ha evaluado.
             rig = ClimberLimbRig.TryBuild(animator, out string problem);
+            MeasureHead();
             if (rig != null) MeasureAnkles();
             else if (animator != null)
                 Debug.LogWarning($"ClimberVisual: sin IK de manos y pies ({problem}). El péndulo sigue.", this);
@@ -192,6 +194,10 @@ namespace ANDES.Player
                     hasClimbParameters = true; // el controlador del cuy no los tiene
                 else if (parameter.nameHash == SlipId)
                     hasSlipParameters = true;
+                else if (parameter.nameHash == BraceId)
+                    hasGripParameters = true;
+                else if (parameter.nameHash == RoofId)
+                    hasRoofParameters = true;
         }
 
         void OnDisable()
@@ -224,6 +230,9 @@ namespace ANDES.Player
             byte teleport = sync.TeleportCount;
             bool teleported = hasPrevious && teleport != previousTeleport;
             float measuredSpeed = 0f;
+            bool grabbed = state == ClimberState.Climb && previousState != ClimberState.Climb;
+            bool letGo = previousState == ClimberState.Climb && state is not (ClimberState.Climb or ClimberState.WallJump);
+            bool roofed = UnderRoof;
 
             if (hasPrevious && !teleported && dt > 0f && hasLimits && (previousOnWorld || previousFrame != null))
             {
@@ -239,14 +248,24 @@ namespace ANDES.Player
                 float limit = 2f * limits.For(previousState, state) * dt;
                 if (step <= limit) measuredSpeed = step / dt;
                 // La velocidad anterior a la captura excluye el salto de pose al fijar el nuevo agarre.
-                if (state == ClimberState.Climb && previousState != ClimberState.Climb)
+                Vector3 arriving = approachVelocity;
+                if (grabbed && !roofed)
                 {
                     Vector3 local = transform.InverseTransformDirection(approachVelocity);
                     swing = ClimberSwingMath.Catch(swing, local, Procedural.pendulumLength, Procedural.catchInertia);
                 }
                 approachVelocity = step <= limit ? (onWorld ? delta : frame.TransformVector(delta)) / dt : Vector3.zero;
-                if (step > limit)
+                if (roofed && (step > limit || grabbed || letGo))
                 {
+                    // Techo: gira sobre el pecho desde lo que se estaba viendo, balanceo incluido.
+                    ClimbSpace.ToWorld(previousOnWorld ? null : previousFrame, drawnPosition, drawnRotation,
+                                       out Vector3 drawnWorld, out Quaternion drawnWorldRotation);
+                    ClimbSpace.ToLocal(frame, drawnWorld, drawnWorldRotation, out Vector3 drawnNow, out Quaternion drawnRotationNow);
+                    StartSettle(drawnNow, drawnRotationNow, root, rootRotation, frame, arriving);
+                }
+                else if (step > limit)
+                {
+                    settling = false;
                     // Salto de pose: lo visible se queda donde estaba y lo alcanza poco a poco.
                     offset = visualNow - root;
                     rotationOffset = Quaternion.Inverse(rootRotation) * visualRotationNow;
@@ -255,17 +274,25 @@ namespace ANDES.Player
                 {
                     // Cambio de base sin salto: el desfase pendiente pasa al espacio nuevo.
                     offset = visualNow - root;
+                    if (settling)
+                    {
+                        settleOffset = visualNow + InFrame(frame, visualRotationNow * Chest) -
+                                       (root + InFrame(frame, rootRotation * Chest));
+                        settleOffsetSpeed = Vector3.zero;
+                    }
                 }
 
                 float keep = Mathf.Exp(-dt / Mathf.Max(0.01f, tuning != null ? tuning.visualSmoothingSeconds : 0.1f));
                 offset *= keep;
                 rotationOffset = Quaternion.Slerp(Quaternion.identity, rotationOffset, keep);
+                StepSettle(Procedural, state == ClimberState.Climb && frame != null, rootRotation, frame, dt);
             }
             else
             {
                 approachVelocity = Vector3.zero;
                 offset = Vector3.zero;
                 rotationOffset = Quaternion.identity;
+                settling = false;
             }
 
             Vector3 visualLocal = root + offset;
@@ -277,44 +304,61 @@ namespace ANDES.Player
             // Capa procedural.
             ClimberVisualTuning t = Procedural;
             bool climbing = state == ClimberState.Climb && frame != null;
+            bool mantleStarts = state == ClimberState.Mantle && !mantling;
+            mantling = state == ClimberState.Mantle;
+            if (mantleStarts)
+                mantleLying = motor.Tuning != null && ClimbFrame.LiesOn(-transform.forward, motor.Tuning.ControllerSlopeLimit);
             if (teleported) ResetProcedural();
 
-            // Clip: moviéndose, el de escalar; quieto un rato, el de colgar.
+            UpdateGrip(t, climbing, frame, dt);
+            UpdateRoof(t, climbing, grabbed, dt);
+
+            // Clip: moviéndose, el de escalar; quieto un rato o aguantando un tirón, el de colgar.
             if (dt > 0f)
             {
                 float keepSpeed = t.hangSpeedSmoothingSeconds > 0f ? Mathf.Exp(-dt / t.hangSpeedSmoothingSeconds) : 0f;
                 climbSpeed = measuredSpeed + (climbSpeed - measuredSpeed) * keepSpeed;
-                float allowed = !climbing ? 0f : t.hangOnlyWithFeetFree ? hang.Blend : 1f;
-                hangPose = ClimberSwingMath.StepHangPose(hangPose, allowed, climbSpeed, t.HangPose, dt);
+                float allowed = !climbing || sync.BackCharging ? 0f : t.hangOnlyWithFeetFree ? hang.Blend : 1f;
+                // Bajar con una mano suelta no es trepar.
+                hangPose = ClimberSwingMath.StepHangPose(hangPose, allowed, LosingHand ? 0f : climbSpeed, HangPoseNow(t), dt);
             }
 
             UpdateBodyOffset(t, climbing, dt);
             position += rotation * bodyOffset;
+            TurnBack(climbing, dt, ref position, ref rotation);
 
             // Pivote: las manos del clip. Con el clip de colgar, el cuerpo se desplaza para dejarlas donde estaban.
             Vector3 pivot = MeasurePivot(t, climbing, dt);
-            Vector3 anchor = hasGrip ? (gripLocal - pivot) * (hangPose.Weight * t.freeHangHandAnchor) : Vector3.zero;
+            Vector3 anchor = hasGrip ? (gripLocal - pivot) * (hangPose.Weight * t.freeHangHandAnchor * (1f - looseWeight) * (1f - backTurn))
+                : mantling ? heldAnchor * Mathf.Exp(-dt / Mathf.Max(0.001f, t.releaseSeconds)) : Vector3.zero;
+            heldAnchor = anchor;
             position += rotation * anchor;
             pivot += anchor;
             Vector3 pivotWorld = position + rotation * pivot;
 
-            StepProcedural(t, climbing, frame, pivotWorld, dt);
+            StepProcedural(t, climbing, frame, pivotWorld, climbing ? RoofSwing(t, position, rotation, pivotWorld) : default, dt);
 
             // El péndulo gira lo visible alrededor de las manos.
             Quaternion swingWorld = transform.rotation * ClimberSwingMath.Rotation(swing) *
                                     Quaternion.Inverse(transform.rotation);
             position = pivotWorld + swingWorld * (position - pivotWorld);
             rotation = swingWorld * rotation;
+            position += transform.rotation * stretch;
             // Se inclina alrededor de los pies, sin contaminar el historial ni la cápsula.
             bool grounded = ClimberAnimationRules.IsGrounded(state);
             rotation = GroundLean(t, grounded, dt) * rotation;
             if (grounded) rotation = sync.BalanceLean * rotation;
             visual.SetPositionAndRotation(position, rotation);
+            KeepHandsReachable(t);
+            KeepHeadOut(t, climbing, frame);
+            ClimbSpace.ToLocal(frame, visual.position, visual.rotation, out drawnPosition, out drawnRotation);
 
             bool landed = grounded && hasPrevious && !teleported && ClimberAnimationRules.IsAirborne(previousState);
             UpdateGround(t, grounded, landed, frame, dt);
             UpdateLegs(t, climbing, dt);
-            UpdateWallContacts(t, climbing, frame, measuredSpeed, dt);
+            if (mantling) UpdateMantleContacts(t, frame != null ? frame : MantleFrame, mantleStarts, dt);
+            else if (climbing && backTurn > 0f) UpdateBackContacts(t, frame);
+            else UpdateWallContacts(t, climbing, frame, measuredSpeed, dt);
             UpdateSlip(t, climbing, dt);
             ApplyAnimator();
             ApplyLimbs(t, dt);
@@ -365,7 +409,7 @@ namespace ANDES.Player
             Vector3 hands = 0.5f * (left + right);
             // Colgado de una mano, el cuerpo se balancea alrededor de ella.
             bool leftHolds = contacts[ClimberLimbRig.LeftHand].Set, rightHolds = contacts[ClimberLimbRig.RightHand].Set;
-            if (climbing && climberAnimator != null && climberAnimator.Catching && leftHolds != rightHolds)
+            if (climbing && climberAnimator != null && (climberAnimator.Catching || LosingHand) && leftHolds != rightHolds)
                 hands = leftHolds ? left : right;
             Vector3 measured = visual.InverseTransformPoint(hands);
             float keep = hasPivot && dt > 0f && t.pivotSmoothingSeconds > 0f ? Mathf.Exp(-dt / t.pivotSmoothingSeconds) : 0f;
@@ -381,7 +425,8 @@ namespace ANDES.Player
             return pivotLocal;
         }
 
-        void StepProcedural(ClimberVisualTuning t, bool climbing, Transform frame, Vector3 gripPoint, float dt)
+        void StepProcedural(ClimberVisualTuning t, bool climbing, Transform frame, Vector3 gripPoint,
+                            in ClimberSwingSettings swingSettings, float dt)
         {
             if (dt <= 0f) return;
             if (!climbing)
@@ -390,6 +435,8 @@ namespace ANDES.Player
                 smoothedAcceleration = Vector3.zero;
                 smoothedAngular = Vector3.zero;
                 swing = ClimberSwingMath.Relax(swing, t.releaseSeconds, dt);
+                stretch *= Mathf.Exp(-dt / Mathf.Max(0.001f, t.releaseSeconds));
+                stretchSpeed = Vector3.zero;
                 hang = ClimberSwingMath.StepHang(new ClimberHangState { Blend = hang.Blend }, 0f, true, false, t.Hang,
                                                  dt);
                 return;
@@ -406,12 +453,24 @@ namespace ANDES.Player
             Vector3 gravityLocal = toRoot * (Vector3.down * Gravity);
 
             // La raíz mira a la pared: su normal es -forward. Un techo mira hacia abajo.
-            bool ceiling = Vector3.Dot(-transform.forward, Vector3.up) < t.ceilingDot;
-            bool shaking = t.freeHangWhileShaking && surface.IsUsable() && surface.Shake == SurfaceShake.Shaking;
+            // Con pose de techo no se cuelga solo por el ángulo: va pegado, con los pies puestos.
+            bool ceiling = t.roofPose <= 0f && Vector3.Dot(-transform.forward, Vector3.up) < t.ceilingDot;
+            SurfaceShake shake = SeenShake;
+            bool shaking = t.freeHangWhileShaking && shake == SurfaceShake.Shaking;
             float effective = smoothedAcceleration.magnitude + smoothedAngular.magnitude * t.pendulumLength;
+            if (shake == SurfaceShake.Lull)
+            {
+                // En el respiro los pies vuelven a la pared ya: es el momento de trepar.
+                effective = 0f;
+                hang.Hold = 0f;
+            }
             hang = ClimberSwingMath.StepHang(hang, effective, feetOnWall, ceiling || shaking, t.Hang, dt);
-            swing = ClimberSwingMath.Step(swing, gravityLocal, toRoot * smoothedAcceleration, toRoot * smoothedAngular,
-                                          hang.Blend, t.Swing, dt);
+            Vector3 felt = toRoot * smoothedAcceleration;
+            // Aguantando, un tirón de lado también despega el cuerpo de la pared: si no, se balancea pegado como un cartel.
+            felt.z += t.pullLift * holdWeight * new Vector2(felt.x, felt.y).magnitude;
+            swing = ClimberSwingMath.Step(swing, gravityLocal, felt, toRoot * smoothedAngular,
+                                          hang.Blend, swingSettings, dt);
+            StepStretch(t, felt, dt);
         }
 
         float Gravity => motor.Tuning != null ? motor.Tuning.gravity : -Physics.gravity.y;
@@ -464,6 +523,9 @@ namespace ANDES.Player
             hangPose = default;
             surgeWeight = 0f;
             bodyOffset = Vector3.zero;
+            backTurn = backYaw = 0f;
+            ResetGrip();
+            ResetRoof();
             ClearContacts();
             ResetGround();
             for (int limb = 0; limb < limbs.Length; limb++) limbs[limb] = default;
@@ -475,7 +537,12 @@ namespace ANDES.Player
         {
             if (hasFreeHangParameter && animator != null && animator.isActiveAndEnabled)
                 animator.SetFloat(FreeHangId, hangPose.Weight);
-            if (animator != null && animator.isActiveAndEnabled) ApplyClimbAnimator();
+            if (animator != null && animator.isActiveAndEnabled)
+            {
+                ApplyClimbAnimator();
+                ApplyGripAnimator();
+                ApplyRoofAnimator();
+            }
         }
 
         // -------------------------------------------------------------------------------------------------------------
@@ -517,8 +584,10 @@ namespace ANDES.Player
                     angular + (smoothedBodyAngular - angular) * keep, t.maxAngularAcceleration);
 
                 Quaternion toBody = Quaternion.Inverse(body);
+                ClimberSwingSettings legSettings = t.Legs;
+                legSettings.Wall = proneWeight > 0.5f; // tumbado, las piernas caen sobre lo que agarra, no dentro
                 legs = ClimberSwingMath.Step(legs, toBody * (Vector3.down * Gravity), toBody * smoothedHipAcceleration,
-                                             toBody * smoothedBodyAngular, 1f, t.Legs, dt);
+                                             toBody * smoothedBodyAngular, 1f, legSettings, dt);
             }
 
             // Solo en free hang: en braced los pies están en la pared (IK).
@@ -548,7 +617,9 @@ namespace ANDES.Player
                 if (contacts[limb].Set)
                 {
                     mode = LimbMode.Wall;
-                    wanted = (ContactPosition(t, contacts[limb]) - animated) *
+                    Vector3 hold = ContactPosition(t, contacts[limb]);
+                    if (hand) hold = SettleReach(t, limb, hold);
+                    wanted = (hold - animated) *
                              (hand ? t.handWeight : t.footWeight * (1f - LegsFree));
                 }
                 else if (!hand && standing)
@@ -574,7 +645,7 @@ namespace ANDES.Player
 
                 bool left = limb is ClimberLimbRig.LeftHand or ClimberLimbRig.LeftFoot;
                 Vector3 outward = left ? -visual.right : visual.right;
-                Vector3 bendHint = hand ? outward - visual.up
+                Vector3 bendHint = hand ? outward - visual.up - visual.forward * roofWeight // bajo un techo, el codo cae
                     : visual.forward + outward * (mode == LimbMode.Wall ? t.wallKneeOut : 0.2f);
                 rig.Solve(limb, animated + state.Correction, bendHint, t.softReach,
                           Quaternion.Slerp(Quaternion.identity, turn, blend));

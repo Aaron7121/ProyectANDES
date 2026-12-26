@@ -73,6 +73,59 @@ namespace ANDES.Tests
             AssertDirection(Vector3.forward, up);
         }
 
+        // Se agarre mirando a donde se agarre, en el techo la cabeza va hacia allí, y al soltarse sigue mirando igual.
+        [TestCase(0f, 0f)]
+        [TestCase(90f, 0f)]
+        [TestCase(180f, 0f)]
+        [TestCase(225f, 0f)]
+        [TestCase(0f, 30f)]
+        [TestCase(90f, 30f)]
+        [TestCase(180f, 30f)]
+        [TestCase(225f, 30f)]
+        public void BajoUnTecho_SigueLaDireccionDelPersonaje(float heading, float tilt)
+        {
+            float h = heading * Mathf.Deg2Rad, s = tilt * Mathf.Deg2Rad;
+            var facing = new Vector3(Mathf.Sin(h), 0f, Mathf.Cos(h));
+            var normal = new Vector3(0f, -Mathf.Cos(s), Mathf.Sin(s));
+            Vector3 up = ClimbFrame.BodyUp(normal, facing, facing, Limit);
+            Vector3 after = ClimbFrame.ReleaseForward(normal, up, Limit);
+            foreach (Vector3 seen in new[] { up, after })
+            {
+                Vector3 flat = new Vector3(seen.x, 0f, seen.z).normalized;
+                Assert.Greater(Vector3.Dot(flat, facing), 0.98f);
+            }
+        }
+
+        // Con la tecla que sea, mire a donde mire el cuerpo y esté como esté la cámara, el primer paso va a donde iba.
+        [Test]
+        public void BajoUnTecho_LaTeclaPulsadaSigueLlevandoAlMismoSitio()
+        {
+            var sticks = new[] { Vector2.up, Vector2.down, Vector2.left, Vector2.right, new Vector2(0.7f, -0.7f) };
+            foreach (Vector2 stick in sticks)
+            for (float going = 0f; going < 360f; going += 45f)
+            for (float facing = 0f; facing < 360f; facing += 45f)
+            for (float tilt = 0f; tilt <= 30f; tilt += 30f)
+            {
+                var normal = new Vector3(0f, -Mathf.Cos(tilt * Mathf.Deg2Rad), Mathf.Sin(tilt * Mathf.Deg2Rad));
+                Vector3 direction = Flat(going), up = ClimbFrame.BodyUp(normal, Flat(facing), Vector3.zero, Limit);
+                float twist = ClimbFrame.StickTwist(normal, up, stick, direction) * Mathf.Deg2Rad;
+                Vector3 moveUp = up * Mathf.Cos(twist) + Vector3.Cross(normal, up) * Mathf.Sin(twist);
+                Vector3 step = ClimbFrame.Right(normal, moveUp) * stick.x + moveUp * stick.y;
+                AssertDirection(ClimbFrame.OnPlane(direction, normal), step.normalized);
+            }
+
+            static Vector3 Flat(float degrees) =>
+                new(Mathf.Sin(degrees * Mathf.Deg2Rad), 0f, Mathf.Cos(degrees * Mathf.Deg2Rad));
+        }
+
+        [Test]
+        public void BajoUnTecho_SinTecla_LosControlesVanConElCuerpo() =>
+            Assert.AreEqual(0f, ClimbFrame.StickTwist(Vector3.down, Vector3.forward, Vector2.zero, Vector3.back));
+
+        [Test]
+        public void EnUnaPared_AlSoltarseSigueMirandoLaPared() =>
+            AssertDirection(Vector3.forward, ClimbFrame.ReleaseForward(Vector3.back, Vector3.up, Limit));
+
         // Traslado por el borde
 
         [Test]

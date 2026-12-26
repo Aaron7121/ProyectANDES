@@ -70,6 +70,30 @@ namespace ANDES.Player
         [Tooltip("Grados máximos de giro en free hang.")]
         [Range(0f, 120f)] public float freeHangMaxTwist = 60f;
 
+        [Header("Aguantar un tirón: el muelle de los brazos")]
+        [Tooltip("Metros máximos que un tirón aleja el cuerpo de las manos. Nunca más de lo que da el brazo. 0 = sin " +
+                 "muelle, pose de aguantar ni manos que se sueltan.")]
+        [Range(0f, 0.6f)] public float armStretch;
+
+        [Tooltip("Cuánto siente ese muelle el tirón (1 = físico). Más alto = sale despedido con menos.")]
+        [Range(0f, 3f)] public float armInertia = 0.8f;
+
+        [Tooltip("Veces por segundo que el muelle iría y vendría. Más alto = vuelve más seco; más bajo = más elástico.")]
+        [Range(0.5f, 6f)] public float armFrequency = 1.8f;
+
+        [Tooltip("Freno del muelle. 0,3 rebota; 1 vuelve sin rebotar.")]
+        [Range(0.05f, 2f)] public float armDamping = 0.45f;
+
+        [Tooltip("Parte del brazo que se estira al aguantar. 1 = codo recto del todo.")]
+        [Range(0.7f, 1f)] public float armReach = 0.96f;
+
+        [Tooltip("Cuánto despega el cuerpo de la pared un tirón de lado, al aguantar. 0 = se balancea pegado a ella; más alto = " +
+                 "vuela hacia fuera.")]
+        [Range(0f, 1.5f)] public float pullLift;
+
+        [Tooltip("Segundos en que pasa a colgar de los brazos cuando llega el tirón.")]
+        [Min(0.01f)] public float holdPoseSeconds = 0.12f;
+
         [Header("Piernas (segundo péndulo, en free hang)")]
         [Tooltip("Metros de la cadera al centro de masas de las piernas.")]
         [Min(0.1f)] public float legLength = 0.5f;
@@ -158,6 +182,41 @@ namespace ANDES.Player
         [Tooltip("Producto de la normal de la superficie con la vertical por debajo del cual es un techo y se cuelga en " +
                  "free hang (−0,3 en la clasificación del ADR-009, a validar).")]
         [Range(-1f, 0f)] public float ceilingDot = -0.3f;
+
+        [Header("Bajo un techo")]
+        [Tooltip("Cuánto cambia la pose al escalar por debajo: cuerpo pegado, brazos estirados y pies puestos. 0 = cuelga en " +
+                 "vertical en cuanto pasa de ceilingDot, como antes; con 1, ceilingDot no se usa.")]
+        [Range(0f, 1f)] public float roofPose;
+
+        [Tooltip("Grados por debajo de la vertical en que empieza y en que ya es del todo la pose de techo. 0 = pared, 90 = " +
+                 "techo plano.")]
+        [Range(0f, 90f)] public float roofFromDegrees = 15f;
+        [Range(0f, 90f)] public float roofToDegrees = 45f;
+
+        [Tooltip("Dónde quedan cómodas las manos y los pies bajo un techo: metros a cada lado y a lo largo del cuerpo.")]
+        [Min(0f)] public float roofHandSide = 0.215f;
+        [Min(0f)] public float roofHandHeight = 1.205f;
+        [Min(0f)] public float roofFootSide = 0.15f;
+        [Min(0f)] public float roofFootHeight = 0.29f;
+
+        [Tooltip("Largo de la brazada bajo un techo, respecto a strideLength.")]
+        [Range(0.3f, 1f)] public float roofStrideScale = 0.7f;
+
+        [Tooltip("Segundos que tarda el cuerpo en darse la vuelta al agarrarse a un techo o soltarse. Más bajo = más brusco.")]
+        [Range(0.1f, 1f)] public float roofTurnSeconds = 0.4f;
+
+        [Tooltip("m/s con que el cuerpo cede cuando los brazos cogen el peso, al agarrarse. 0 = nada.")]
+        [Range(0f, 2f)] public float roofCatchSag = 0.8f;
+
+        [Tooltip("Grados máximos de giro sobre sí mismo en un latigazo, bajo un techo.")]
+        [Range(0f, 90f)] public float roofMaxTwist = 30f;
+
+        [Tooltip("La cabeza y el pompón como dos esferas, para que nunca entren en el techo: metros sobre el hueso de la cabeza " +
+                 "y radio con su margen.")]
+        [Min(0f)] public float headHeight = 0.2f;
+        [Min(0f)] public float headRadius = 0.25f;
+        [Min(0f)] public float hatHeight = 0.46f;
+        [Min(0f)] public float hatRadius = 0.11f;
 
         [Header("IK de manos y pies")]
         [Tooltip("Metros por detrás del plano de la pared, a la altura de la mano o el pie, desde donde se busca apoyo.")]
@@ -253,6 +312,10 @@ namespace ANDES.Player
         [Tooltip("Metros que el cuerpo se encoge al cargar del todo un salto en la pared, hacia el lado contrario. Solo lo ve " +
                  "quien salta: la carga no se envía a los compañeros.")]
         [Min(0f)] public float jumpChargeDip;
+
+        [Tooltip("Tope de jumpChargeDip, en metros: por mucho que se encoja, el cuerpo no se va de donde empezó a cargar. " +
+                 "0 = sin tope. De espaldas a la pared no se suma nada: la pose ya va encogida.")]
+        [Min(0f)] public float jumpChargeMaxDip;
 
         [Tooltip("Cuánto se abren las rodillas hacia fuera al trepar. 0 = rectas hacia la pared.")]
         [Range(0f, 2f)] public float wallKneeOut = 0.2f;

@@ -28,6 +28,8 @@ namespace ANDES.Player
         static readonly int FallingId = Animator.StringToHash("Falling");
         static readonly int HardLandingId = Animator.StringToHash("HardLanding");
         static readonly int MantlingId = Animator.StringToHash("Mantling");
+        static readonly int MantlePhaseId = Animator.StringToHash("MantlePhase");
+        static readonly int MantleLyingId = Animator.StringToHash("MantleLying");
         static readonly int OnRopeId = Animator.StringToHash("OnRope");
         static readonly int StoppingId = Animator.StringToHash("Stopping");
         static readonly int MirrorStepId = Animator.StringToHash("MirrorStep");
@@ -36,6 +38,7 @@ namespace ANDES.Player
         static readonly int JumpXId = Animator.StringToHash("JumpX");
         static readonly int JumpYId = Animator.StringToHash("JumpY");
         static readonly int BackJumpId = Animator.StringToHash("BackJump");
+        static readonly int BackChargeId = Animator.StringToHash("BackCharge");
         static readonly int GrabId = Animator.StringToHash("Grab");
         static readonly int GrabHardId = Animator.StringToHash("GrabHard");
         static readonly int OneHandId = Animator.StringToHash("OneHand");
@@ -51,6 +54,7 @@ namespace ANDES.Player
 
         ClimberSync sync;
         ClimberMotor motor;
+        ClimberVisual body;
         ClimberLife life;
         AnimationTuning defaults;
         bool hasSettings;
@@ -140,6 +144,7 @@ namespace ANDES.Player
         {
             sync = GetComponent<ClimberSync>();
             motor = GetComponent<ClimberMotor>();
+            body = GetComponent<ClimberVisual>();
             life = GetComponent<ClimberLife>();
             if (animator == null) animator = GetComponentInChildren<Animator>();
             if (animator != null)
@@ -201,14 +206,16 @@ namespace ANDES.Player
                                                      ropeClimb: sync.RopeClimb,
                                                      bodyVelocity: dt > 0f
                                                          ? transform.InverseTransformDirection(delta) / dt
-                                                         : Vector3.zero);
+                                                         : Vector3.zero, lying: LiesOnGrip, vaultStart: sync.MantleStart,
+                                                     leapAim: sync.WallJumpAim, backCharge: sync.BackCharging);
             }
             else
             {
                 // Primer frame, teletransporte o base perdida: no hay de dónde medir.
                 if (hasPrevious && teleport != previousTeleport) signals = ClimberAnimationSignals.Idle;
                 signals = ClimberAnimationRules.Step(signals, state, Vector3.zero, dt, settings, measured: false,
-                                                     ropeClimb: sync.RopeClimb);
+                                                     ropeClimb: sync.RopeClimb, lying: LiesOnGrip, vaultStart: sync.MantleStart,
+                                                     leapAim: sync.WallJumpAim, backCharge: sync.BackCharging);
             }
             if (wasGrounded && !signals.Grounded) ChooseJumpLeg();
             if (signals.Climbing != wasClimbing) SignalGrab(hard: !wasGrounded);
@@ -224,6 +231,8 @@ namespace ANDES.Player
             previousTeleport = teleport;
         }
 
+        bool LiesOnGrip => motor.Tuning != null && ClimbFrame.LiesOn(-transform.forward, motor.Tuning.ControllerSlopeLimit);
+
         void EnsureSettings()
         {
             if (!hasSettings)
@@ -237,6 +246,11 @@ namespace ANDES.Player
                 settings = ClimberAnimationSettings.From(animation, motor.Tuning, motor.ClimbTuning,
                                                          life != null ? life.Tuning : null);
                 hasSettings = true;
+            }
+            if (motor.ClimbTuning != null) // en vivo, como el motor: el clip dura lo que el movimiento
+            {
+                settings.MantleSeconds = motor.ClimbTuning.mantleSeconds;
+                settings.StandUpSeconds = motor.ClimbTuning.standUpSeconds;
             }
             if (!hasLimits && motor.Tuning != null && motor.ClimbTuning != null)
             {
@@ -259,17 +273,30 @@ namespace ANDES.Player
             animator.SetBool(MantlingId, signals.Mantling);
             if (HasParameter(OnRopeId)) animator.SetBool(OnRopeId, signals.OnRope);
             if (HasParameter(StoppingId)) animator.SetBool(StoppingId, signals.Stopping);
+            if (HasParameter(MantlePhaseId))
+            {
+                // Al terminar se deja donde estaba: mientras se mezcla con andar no debe volver al principio.
+                if (signals.Mantling) animator.SetFloat(MantlePhaseId, signals.MantlePhase);
+                animator.SetFloat(MantleLyingId, signals.MantleLying ? 1f : 0f);
+            }
             if (!HasParameter(WallJumpingId)) return; // el controlador del cuy
             animator.SetBool(WallJumpingId, signals.WallJumping);
             animator.SetFloat(JumpXId, signals.WallJumpDirection.x);
             animator.SetFloat(JumpYId, signals.WallJumpDirection.y);
             animator.SetBool(BackJumpId, signals.BackJumping);
+            if (HasParameter(BackChargeId)) animator.SetBool(BackChargeId, signals.BackCharging);
         }
 
         // Se agarra ahora mismo. Desde el aire (hard) el cuerpo llega con impulso y se descuelga; desde el suelo, no.
         void SignalGrab(bool hard)
         {
             if (animator == null || !animator.isActiveAndEnabled || !HasParameter(GrabId)) return;
+            // En un techo no hay pared contra la que caer: el giro lo hace ClimberVisual y aquí basta con pasar a colgado.
+            if (hard && signals.Climbing && body != null && body.UnderRoof)
+            {
+                hard = false;
+                if (sync.IsOwner) motor.HoldClimb(body.RoofTurnSeconds);
+            }
             animator.SetBool(GrabHardId, hard);
             if (signals.Climbing) animator.SetTrigger(GrabId);
             else animator.ResetTrigger(GrabId);

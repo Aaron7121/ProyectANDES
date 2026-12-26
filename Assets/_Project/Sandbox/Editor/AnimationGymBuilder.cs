@@ -71,6 +71,63 @@ namespace ANDES.Sandbox
             Debug.Log($"[Animación] Escena creada en {ScenePath}. Dale a Play: arranca sola como anfitrión.");
         }
 
+        const string LashName = "Pared que da tirones";
+
+        /// <summary>Añade a la escena de pruebas abierta la pared que da tirones, con un lomo inclinado. Una sola vez.</summary>
+        [MenuItem("ANDES/Animación/Añadir pared que da tirones")]
+        static void AddLashWall()
+        {
+            var scene = EditorSceneManager.GetActiveScene();
+            if (scene.path != ScenePath)
+            {
+                Debug.LogError($"[Animación] Abre antes {ScenePath}.");
+                return;
+            }
+            if (scene.GetRootGameObjects().Any(o => o.name == LashName))
+            {
+                Debug.Log($"[Animación] «{LashName}» ya estaba en la escena.");
+                return;
+            }
+            climbable = LoadOrCreateMaterial("M_GymEscalable", new Color(0.72f, 0.5f, 0.3f));
+            Transform wall = Surface(LashName, new Vector3(-18f, 3.2f, -26f));
+            Block(wall, "Pared", Vector3.zero, new Vector3(5f, 6f, 1f));
+            // Más empinado que lo que se puede pisar: hay que agarrarse, tumbado.
+            Transform back = Block(wall, "Lomo", new Vector3(0f, 4.6f, -1.5f), new Vector3(5f, 5f, 1f));
+            back.localRotation = Quaternion.Euler(-40f, 0f, 0f);
+            wall.gameObject.AddComponent<PlatformLashSpike>();
+            EditorSceneManager.MarkSceneDirty(scene);
+            Selection.activeTransform = wall;
+            Debug.Log($"[Animación] «{LashName}» añadida detrás y a la izquierda. Guarda la escena (Ctrl+S) antes de darle a Play.");
+        }
+
+        const string RoofName = "Techos para escalar por debajo";
+
+        /// <summary>Añade a la escena de pruebas abierta tres caras por debajo, a 30°, 60° y 90° de la vertical. Una sola vez.</summary>
+        [MenuItem("ANDES/Animación/Añadir techos")]
+        static void AddRoofs()
+        {
+            var scene = EditorSceneManager.GetActiveScene();
+            if (scene.path != ScenePath)
+            {
+                Debug.LogError($"[Animación] Abre antes {ScenePath}.");
+                return;
+            }
+            if (scene.GetRootGameObjects().Any(o => o.name == RoofName))
+            {
+                Debug.Log($"[Animación] «{RoofName}» ya estaba en la escena.");
+                return;
+            }
+            climbable = LoadOrCreateMaterial("M_GymEscalable", new Color(0.72f, 0.5f, 0.3f));
+            Transform roofs = Surface(RoofName, new Vector3(-30f, 0f, -22f));
+            // Saltando desde el suelo se llega a las tres. En las inclinadas hay que ponerse debajo, por el lado alto.
+            Block(roofs, "30°", new Vector3(-6f, 4.2f, 2.6f), new Vector3(4f, 0.4f, 6f)).localRotation = Quaternion.Euler(-60f, 0f, 0f);
+            Block(roofs, "60°", new Vector3(0f, 3.8f, 2.4f), new Vector3(4f, 0.4f, 6f)).localRotation = Quaternion.Euler(-30f, 0f, 0f);
+            Block(roofs, "90°", new Vector3(6f, 2.95f, 2.4f), new Vector3(4f, 0.4f, 6f));
+            EditorSceneManager.MarkSceneDirty(scene);
+            Selection.activeTransform = roofs;
+            Debug.Log($"[Animación] «{RoofName}» añadidos al fondo a la izquierda, más allá de las caídas. Guarda la escena (Ctrl+S) antes de darle a Play.");
+        }
+
         static void Network(GameObject player, NetworkPrefabsList prefabs)
         {
             var root = new GameObject("NetworkManager");

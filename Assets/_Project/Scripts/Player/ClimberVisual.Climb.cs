@@ -50,14 +50,18 @@ namespace ANDES.Player
             if (climbing && t.jumpChargeDip > 0f && sync.IsOwner)
             {
                 float charge = motor.WallJumpCharge01(out Vector2 aim);
-                target += new Vector3(-aim.x, -Mathf.Abs(aim.y), 0f).normalized * (charge * t.jumpChargeDip);
+                float depth = t.jumpChargeMaxDip > 0f ? Mathf.Min(t.jumpChargeDip, t.jumpChargeMaxDip) : t.jumpChargeDip;
+                // De espaldas a la pared no: el clip ya va encogido y el cuerpo se iría de sus manos y pies clavados.
+                if (motor.ChargingBack) depth = 0f;
+                target += new Vector3(-aim.x, -Mathf.Abs(aim.y), 0f).normalized * (charge * depth * (1f - backTurn));
             }
             bodyOffset = target + (bodyOffset - target) * Mathf.Exp(-dt / OffsetSeconds);
         }
 
-        // De lado las brazadas son más cortas: el brazo no llega tan lejos.
+        // De lado y bajo un techo las brazadas son más cortas: el brazo no llega tan lejos.
         float Stride(ClimberVisualTuning t) =>
-            t.strideLength * Mathf.Lerp(1f, t.sideStrideScale, climbDirection.x * climbDirection.x);
+            t.strideLength * Mathf.Lerp(1f, t.sideStrideScale, climbDirection.x * climbDirection.x) *
+            Mathf.Lerp(1f, t.roofStrideScale, roofWeight);
 
         // Mezclas cortas para que ni la dirección ni el impulso den saltos.
         const float DirectionSeconds = 0.1f, SurgeBlendSeconds = 0.15f, OffsetSeconds = 0.03f;
@@ -77,7 +81,8 @@ namespace ANDES.Player
             float rate = LimbGait.RhythmRate(gait.Rest);
             float keep = Mathf.Exp(-dt / Mathf.Max(0.001f, t.gaitDirectionSeconds));
             gaitVelocity = approachVelocity + (gaitVelocity - approachVelocity) * keep;
-            bool moving = speed > t.hangMoveSpeed;
+            bool losing = LosingHand;
+            bool moving = speed > t.hangMoveSpeed && !losing;
             // Al arrancar, la siguiente extremidad sale ya: la respuesta al stick se ve en el mismo instante.
             if (moving && !gaitMoving) gaitPhase = LimbGait.BeforeNextHand(gaitPhase, gait.Rest);
             gaitMoving = moving;
@@ -93,6 +98,8 @@ namespace ANDES.Player
             Vector3 lag = gaitVelocity.normalized * (surgeWeight * gaitLag * gait.StrideLength);
             bool caught = climberAnimator != null && climberAnimator.Catching;
             bool slipping = Slipping;
+            bool lying = proneWeight > 0.5f && !moving && climberAnimator != null && rig != null;
+            float maxDrift = lying ? ProneDrift : t.holdMaxDrift;
             bool anyFoot = false;
 
             for (int limb = 0; limb < ClimberLimbRig.Count; limb++)
@@ -102,11 +109,19 @@ namespace ANDES.Player
                 Vector3 neutral = Neutral(t, limb);
                 if (!hand && Probe(neutral, inward, t, out _)) anyFoot = true;
                 neutral += lag;
+                if (lying)
+                {
+                    // Tumbado y quieto, el sitio cómodo es el del clip.
+                    Vector3 clip = climberAnimator.ClipPoint(rig.Tip(limb));
+                    neutral = transform.position + transform.rotation *
+                              new Vector3(clip.x, clip.y, motor.ClimbTuning != null ? motor.ClimbTuning.surfaceOffset : 0.45f);
+                }
 
-                bool free = !hand && LegsFree > 0.5f; // piernas colgando: las lleva su péndulo
+                // Piernas colgando: las lleva su péndulo. Al agarrarse a un techo, los pies llegan al final.
+                bool free = !hand && (LegsFree > 0.5f || (settling && settle > SettleFeet));
                 if (free || (c.Set && (!Usable(c.Frame) || (c.Swinging && !Usable(c.FromFrame))))) c = default;
                 if (free) continue;
-                if ((caught || (slipping && !hand)) && ClipLeads(t, limb, frame, caught, ref c)) continue;
+                if ((caught || losing || (slipping && !hand)) && ClipLeads(t, limb, frame, caught || losing, ref c)) continue;
 
                 if (!c.Set)
                 {
@@ -119,7 +134,7 @@ namespace ANDES.Player
                 {
                     bool lift = c.Queued ||
                                 (moving && LimbGait.Crossed(previousPhase, seenPhase, LimbGait.LiftPhase(limb, gait.FootDelay))) ||
-                                (c.Hold - neutral).sqrMagnitude > t.holdMaxDrift * t.holdMaxDrift;
+                                (c.Hold - neutral).sqrMagnitude > maxDrift * maxDrift;
                     if (!lift) continue;
                     // Siempre queda una mano agarrada: si la otra va por el aire, espera su turno.
                     if (hand && contacts[ClimberLimbRig.RightHand - limb].Swinging)
@@ -186,7 +201,8 @@ namespace ANDES.Player
         void UpdateSlip(ClimberVisualTuning t, bool climbing, float dt)
         {
             if (!hasSlipParameters || animator == null || !animator.isActiveAndEnabled) return;
-            bool still = climbing && t.slipMaxSeconds > 0f && !gaitMoving && !Slipping && !climberAnimator.Catching &&
+            bool still = climbing && backTurn <= 0f && t.slipMaxSeconds > 0f && !gaitMoving && !Slipping && !climberAnimator.Catching &&
+                         !LosingHand && braceWeight < 0.2f && roofWeight < 0.3f &&
                          LegsFree <= 0.01f && Planted(ClimberLimbRig.LeftFoot) && Planted(ClimberLimbRig.RightFoot) &&
                          !(surface.IsUsable() && surface.Shake != SurfaceShake.None) &&
                          !(sync.IsOwner && motor.WallJumpCharge01(out _) > 0f);
@@ -212,11 +228,13 @@ namespace ANDES.Player
         Vector3 Neutral(ClimberVisualTuning t, int limb)
         {
             bool hand = ClimberLimbRig.IsHand(limb);
-            float side = hand ? t.handSide : t.footSide;
+            float side = hand ? Mathf.Lerp(t.handSide, t.roofHandSide, roofWeight) : Mathf.Lerp(t.footSide, t.roofFootSide, roofWeight);
+            float height = hand ? Mathf.Lerp(t.handHeight, t.roofHandHeight, roofWeight)
+                                : Mathf.Lerp(t.footHeight, t.roofFootHeight, roofWeight);
             if (limb is ClimberLimbRig.LeftHand or ClimberLimbRig.LeftFoot) side = -side;
             float depth = motor.ClimbTuning != null ? motor.ClimbTuning.surfaceOffset : 0.45f;
             return transform.position +
-                   transform.rotation * new Vector3(side, hand ? t.handHeight : t.footHeight, depth);
+                   transform.rotation * new Vector3(side, height, depth);
         }
 
         bool TryFindHold(ClimberVisualTuning t, int limb, Transform frame, Vector3 near, ref WallContact c)

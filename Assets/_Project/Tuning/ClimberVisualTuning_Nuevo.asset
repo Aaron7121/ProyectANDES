@@ -13,13 +13,13 @@ MonoBehaviour:
   m_Name: ClimberVisualTuning_Nuevo
   m_EditorClassIdentifier: ANDES.Player::ANDES.Player.ClimberVisualTuning
   pendulumLength: 0.9
-  inertiaScale: 1.5
-  catchInertia: 0.55
-  turnInertiaScale: 1.8
+  inertiaScale: 1.1
+  catchInertia: 1
+  turnInertiaScale: 1.2
   bracedStiffness: 120
   freeHangStiffness: 4
   bracedDamping: 14
-  freeHangDamping: 1.8
+  freeHangDamping: 2.4
   bracedMaxPitch: 18
   bracedMaxRoll: 15
   freeHangMaxPitch: 100
@@ -30,6 +30,13 @@ MonoBehaviour:
   freeHangTwistDamping: 2.5
   bracedMaxTwist: 15
   freeHangMaxTwist: 60
+  armStretch: 0.3
+  armInertia: 0.8
+  armFrequency: 1.8
+  armDamping: 0.45
+  armReach: 0.96
+  pullLift: 0.4
+  holdPoseSeconds: 0.12
   legLength: 0.5
   legStiffness: 15
   legDamping: 3
@@ -56,6 +63,21 @@ MonoBehaviour:
   freeHangBlendSeconds: 0.25
   freeHangWhileShaking: 1
   ceilingDot: -0.3
+  roofPose: 1
+  roofFromDegrees: 15
+  roofToDegrees: 45
+  roofHandSide: 0.215
+  roofHandHeight: 1.205
+  roofFootSide: 0.15
+  roofFootHeight: 0.29
+  roofStrideScale: 0.7
+  roofTurnSeconds: 0.4
+  roofCatchSag: 0.8
+  roofMaxTwist: 30
+  headHeight: 0.2
+  headRadius: 0.25
+  hatHeight: 0.46
+  hatRadius: 0.11
   probeBack: 0.3
   probeReach: 0.5
   handSurfaceOffset: 0.055
@@ -69,8 +91,8 @@ MonoBehaviour:
   handHeight: 1.13
   footSide: 0.165
   footHeight: 0.32
-  strideLength: 0.75
-  swingFraction: 0.32
+  strideLength: 0.8
+  swingFraction: 0.49
   minSwingSeconds: 0.12
   maxSwingSeconds: 0.4
   swingHeight: 0.09
@@ -78,14 +100,15 @@ MonoBehaviour:
   gaitDirectionSeconds: 0.08
   climbSurge: 0.796
   climbSurgePeak: 0.3
-  climbRest: 0.26
+  climbRest: 0.049
   footDelay: 0.1
   sideStrideScale: 0.72
   holdVariation: 0.03
-  slipMinSeconds: 3.5
-  slipMaxSeconds: 8
+  slipMinSeconds: 0.97
+  slipMaxSeconds: 1.88
   clipReleaseDistance: 0.045
-  jumpChargeDip: 2.17
+  jumpChargeDip: 1.65
+  jumpChargeMaxDip: 0.18
   wallKneeOut: 0.45
   groundWeight: 1
   footReachUp: 0.4

@@ -52,8 +52,8 @@ MonoBehaviour:
   climbOffsetSeconds: 0.15
   catchHoldSeconds: 0.5
   oneHandHoldSeconds: 1.1
-  oneHandMinSpeed: 4
-  oneHandEvery: 2
+  oneHandMinSpeed: 7.72
+  oneHandEvery: 1
   mantleMinRise: 0.5
   mantleSignalSeconds: 0.2
   ropeClimbClipSpeed: 0.207

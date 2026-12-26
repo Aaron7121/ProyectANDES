@@ -86,12 +86,17 @@ namespace ANDES.Sandbox
             return false;
         }
 
-        /// <summary>La punta del pie queda por delante del tobillo (+Z). Si no, el personaje andaría de espaldas.</summary>
+        /// <summary>
+        /// La punta del pie queda por delante del tobillo (+Z) o, si el pie está apoyado en una pared de detrás, la pierna
+        /// izquierda a la izquierda (−X). Si no, el personaje andaría de espaldas.
+        /// </summary>
         public static bool FacesForward(string path)
         {
             Transform[] bones = AssetDatabase.LoadAssetAtPath<GameObject>(path).GetComponentsInChildren<Transform>(true);
             Transform foot = bones.FirstOrDefault(t => t.name == "Foot.L"), toes = bones.FirstOrDefault(t => t.name == "Toes.L");
             if (foot != null && toes != null && toes.position.z > foot.position.z) return true;
+            Transform left = bones.FirstOrDefault(t => t.name == "UpperLeg.L"), right = bones.FirstOrDefault(t => t.name == "UpperLeg.R");
+            if (left != null && right != null && left.position.x < right.position.x) return true;
             Debug.LogError($"[Animación] {path} mira hacia atrás: reexpórtalo sin girar el esqueleto.");
             return false;
         }

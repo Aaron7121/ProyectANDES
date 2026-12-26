@@ -55,6 +55,18 @@ namespace ANDES.Player
         /// <summary>Acaba de coronar (dejó de escalar subiendo de golpe): final de la subida a la cornisa.</summary>
         public bool Mantling;
 
+        /// <summary>
+        /// Por dónde va el clip de coronar con duración (0 a 1): avanza con el estado hasta <see cref="MantlePath.StateEnd"/> y
+        /// sigue, ya de pie, hasta que termina o echa a andar.
+        /// </summary>
+        public float MantlePhase;
+
+        /// <summary>En el estado Coronar.</summary>
+        public bool Vaulting;
+
+        /// <summary>Se levanta desde tumbado en vez de pasar por un borde.</summary>
+        public bool MantleLying;
+
         /// <summary>Segundos que quedan de la señal de frenada.</summary>
         public float StopTime;
 
@@ -78,6 +90,12 @@ namespace ANDES.Player
 
         /// <summary>Hacia dónde va ese salto: x = derecha, y = arriba del cuerpo.</summary>
         public Vector2 WallJumpDirection;
+
+        /// <summary>De espaldas a la pared, preparando un salto hacia atrás.</summary>
+        public bool BackCharging;
+
+        /// <summary>Dejó la pared desde ahí: el cuerpo ya mira adonde salta.</summary>
+        public bool LeftTurned;
 
         /// <summary>Segundos que quedan para reconocer un salto hacia atrás tras dejar la pared.</summary>
         public float LeaveWallTime;
@@ -110,6 +128,9 @@ namespace ANDES.Player
         public float ModelOffsetSeconds;
         public float MantleMinRise;
         public float MantleSignalSeconds;
+
+        /// <summary>Lo que dura el estado Coronar en un borde y al levantarse de tumbado.</summary>
+        public float MantleSeconds, StandUpSeconds;
 
         /// <summary>m/s que tiene que llevar para que pararse cuente como frenada.</summary>
         public float StopMinSpeed;
@@ -156,6 +177,8 @@ namespace ANDES.Player
             ModelOffsetSeconds = animation.climbOffsetSeconds,
             MantleMinRise = animation.mantleMinRise,
             MantleSignalSeconds = animation.mantleSignalSeconds,
+            MantleSeconds = climb != null ? climb.mantleSeconds : 0f,
+            StandUpSeconds = climb != null ? climb.standUpSeconds : 0f,
             StopMinSpeed = animation.stopMinSpeed,
             StopMinRunSeconds = animation.stopMinRunSeconds,
             StopConfirmSeconds = animation.stopConfirmSeconds,
@@ -185,6 +208,12 @@ namespace ANDES.Player
         /// compañeros la velocidad les llega suavizada.
         /// </summary>
         const float LeaveWallSeconds = 0.15f, BackJumpSignalSeconds = 0.15f;
+
+        /// <summary>
+        /// Al terminar de coronar, m/s a partir de los cuales ya anda y el resto del clip sobra. Sale con algo de velocidad, así que la
+        /// lenta solo cuenta pasado un momento.
+        /// </summary>
+        const float WalkOffSpeed = 2f, WalkOffPhase = 0.12f;
 
         /// <summary>
         /// Si esta llegada desde el aire es con una sola mano: una de cada <paramref name="every"/> de las que vienen a
@@ -220,12 +249,18 @@ namespace ANDES.Player
         /// no cambia, pero el salto sí cuenta para coronar. Con <paramref name="deltaTime"/> 0 devuelve lo anterior.
         /// <paramref name="ropeClimb"/>: colgado de la cuerda, +1 si sube por ella, −1 si baja y 0 si no (lo replica el
         /// dueño, porque la posición sola no distingue subir del vaivén).
+        /// <paramref name="lying"/>: va tumbado sobre lo que agarra; se mira al empezar a coronar.
+        /// <paramref name="backCharge"/>: está de espaldas a la pared, preparando un salto hacia atrás.
+        /// <paramref name="leapAim"/>: hacia dónde va el salto en la pared, si se sabe; si no, se mide.
+        /// <paramref name="vaultStart"/>: por dónde empieza a coronar (<see cref="MantlePath.StartFor"/>).
         /// <paramref name="bodyVelocity"/>: la velocidad en ejes del cuerpo (x = derecha, y = arriba, z = hacia la pared).
         /// </summary>
         public static ClimberAnimationSignals Step(ClimberAnimationSignals previous, ClimberState state, Vector3 delta,
                                                    float deltaTime, in ClimberAnimationSettings settings,
                                                    bool measured = true, int ropeClimb = 0,
-                                                   Vector3 bodyVelocity = default)
+                                                   Vector3 bodyVelocity = default, bool lying = false,
+                                                   float vaultStart = 0f, Vector2 leapAim = default,
+                                                   bool backCharge = false)
         {
             if (deltaTime <= 0f) return previous;
 
@@ -234,7 +269,7 @@ namespace ANDES.Player
             bool onRope = state == ClimberState.Hang;
             bool grounded = IsGrounded(state);
             bool airborne = IsAirborne(state);
-            bool wasAirborne = !previous.Grounded && !previous.Climbing && !previous.OnRope;
+            bool wasAirborne = !previous.Grounded && !previous.Climbing && !previous.OnRope && !previous.Vaulting;
             Vector3 velocity = delta / deltaTime;
 
             if (measured)
@@ -259,6 +294,7 @@ namespace ANDES.Player
                 if (!previous.WallJumping) next.WallJumpDirection = Vector2.up;
                 var along = new Vector2(bodyVelocity.x, bodyVelocity.y);
                 if (measured && along.magnitude > StillSpeed) next.WallJumpDirection = along.normalized;
+                if (leapAim.sqrMagnitude > 0.25f) next.WallJumpDirection = leapAim.normalized;
             }
 
             // Salto hacia atrás: deja la pared separándose más rápido que al soltarse.
@@ -266,18 +302,37 @@ namespace ANDES.Player
                 : previous.Climbing ? LeaveWallSeconds
                 : Mathf.Max(0f, previous.LeaveWallTime - deltaTime);
             next.BackJumpTime = state != ClimberState.Fall ? 0f : Mathf.Max(0f, previous.BackJumpTime - deltaTime);
-            if (measured && next.LeaveWallTime > 0f && -bodyVelocity.z >= settings.BackJumpMinSpeed)
+            next.BackCharging = backCharge && climbing;
+            if (previous.Climbing) next.LeftTurned = previous.BackCharging && !climbing;
+            // Si ya estaba de espaldas no hace falta medirlo.
+            bool turnedLeap = previous.BackCharging && state == ClimberState.Fall;
+            if (turnedLeap || (measured && next.LeaveWallTime > 0f && -bodyVelocity.z >= settings.BackJumpMinSpeed))
             {
                 next.BackJumpTime = BackJumpSignalSeconds;
                 next.LeaveWallTime = 0f;
             }
             next.BackJumping = next.BackJumpTime > 0f;
 
-            // Coronar: deja de escalar y queda de pie más arriba, de golpe.
-            next.MantleTime = previous.Climbing && grounded && delta.y >= settings.MantleMinRise
+            // Coronar sin duración: deja de escalar y queda de pie más arriba, de golpe.
+            next.MantleTime = settings.MantleSeconds <= 0f && previous.Climbing && grounded && delta.y >= settings.MantleMinRise
                 ? settings.MantleSignalSeconds
                 : Mathf.Max(0f, previous.MantleTime - deltaTime);
-            next.Mantling = next.MantleTime > 0f;
+            next.Vaulting = state == ClimberState.Mantle;
+            if (next.Vaulting && !previous.Vaulting)
+            {
+                next.MantlePhase = MantlePath.StateEnd * vaultStart;
+                next.MantleLying = lying;
+            }
+            float phaseRate = MantlePath.StateEnd / Mathf.Max(0.05f, next.MantleLying ? settings.StandUpSeconds : settings.MantleSeconds);
+            if (next.Vaulting) next.MantlePhase = Mathf.Min(MantlePath.StateEnd, next.MantlePhase + phaseRate * deltaTime);
+            else if (next.MantlePhase > 0f)
+            {
+                float walking = measured ? new Vector2(velocity.x, velocity.z).magnitude : 0f;
+                bool walksOff = walking > (next.MantlePhase > MantlePath.StateEnd + WalkOffPhase ? StillSpeed : WalkOffSpeed);
+                next.MantlePhase += phaseRate * deltaTime;
+                if (!grounded || walksOff || next.MantlePhase >= 1f) next.MantlePhase = 0f;
+            }
+            next.Mantling = next.MantleTime > 0f || next.MantlePhase > 0f;
 
             // Frenada: esprintó un rato, lo dejó hace un instante y ya lleva quieto lo justo para no ser un cambio de
             // sentido. Al darla se olvida la carrera: no se repite hasta volver a esprintar.
@@ -321,7 +376,9 @@ namespace ANDES.Player
             // En el salto en la pared el cuerpo sigue pegado a ella.
             float forward = climbing || next.WallJumping ? settings.ClimbModelForward : 0f;
             float keepForward = Mathf.Exp(-deltaTime / Mathf.Max(0.001f, settings.ModelOffsetSeconds));
-            next.ModelForward = forward + (previous.ModelForward - forward) * keepForward;
+            // Al saltar de espaldas a la pared el cuerpo ya está girado: lo que se acercaba a ella ahora es hacia atrás.
+            float shown = previous.Climbing && next.LeftTurned ? -previous.ModelForward : previous.ModelForward;
+            next.ModelForward = forward + (shown - forward) * keepForward;
             return next;
         }
     }

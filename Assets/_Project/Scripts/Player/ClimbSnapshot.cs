@@ -38,7 +38,10 @@ namespace ANDES.Player
 
         /// <summary>
         /// Colgado de la cuerda de un ancla (S4 · B5): +1 si sube por ella, −1 si baja, 0 si no. Solo para que los demás
-        /// animen la subida: con la posición no se distingue de un vaivén.
+        /// animen la subida: con la posición no se distingue de un vaivén. Escalando, la mano que se le está soltando
+        /// (<see cref="ClimberMotor.GripSlip"/>): estos estados nunca coinciden, así que no hace falta otro dato.
+        /// También escalando, <see cref="BackCharge"/>. Coronando, por dónde empezó el movimiento, en centésimas (<see cref="ClimberMotor.MantleStart"/>). En
+        /// el salto en la pared, hacia dónde va (<see cref="PackAim"/>).
         /// </summary>
         public sbyte RopeClimb;
 
@@ -47,6 +50,18 @@ namespace ANDES.Player
         /// para interpolar. Continua y no por tick, para que dos envíos seguidos nunca compartan marca.
         /// </summary>
         public double Time;
+
+        /// <summary>En <see cref="RopeClimb"/>, escalando: prepara un salto hacia atrás, de espaldas a la pared.</summary>
+        public const sbyte BackCharge = 2;
+
+        /// <summary>Dirección en el plano del cuerpo como un byte: el ángulo desde «arriba», a la derecha positivo.</summary>
+        public static sbyte PackAim(Vector2 aim) => (sbyte)Mathf.RoundToInt(Mathf.Atan2(aim.x, aim.y) / Mathf.PI * 127f);
+
+        public static Vector2 UnpackAim(sbyte packed)
+        {
+            float angle = packed / 127f * Mathf.PI;
+            return new Vector2(Mathf.Sin(angle), Mathf.Cos(angle));
+        }
 
         /// <summary>El dueño ya escribió al menos una vez.</summary>
         public bool IsSet => TeleportCount != 0;

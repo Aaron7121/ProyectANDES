@@ -39,6 +39,13 @@ namespace ANDES.Player
         /// viaja por la red.
         /// </summary>
         Hang,
+
+        /// <summary>
+        /// Coronar: pasa por encima de un borde, o se levanta de algo pisable a lo que iba agarrado. Dura
+        /// <see cref="ClimbTuning.mantleSeconds"/> (o <see cref="ClimbTuning.standUpSeconds"/>) y la pose va en el espacio local
+        /// de lo que agarraba. Ni gasta ni recupera aliento. Va al final porque el valor viaja por la red.
+        /// </summary>
+        Mantle,
     }
 
     /// <summary>
@@ -94,6 +101,15 @@ namespace ANDES.Player
         /// </summary>
         public bool CanStandUp;
 
+        /// <summary>Ponerse de pie, arriba o al soltar, dura un momento: va por Coronar en vez de directo a Caminar.</summary>
+        public bool StandTakesTime;
+
+        /// <summary>Caminando o en el aire, va hacia un borde al que puede subir sin agarrarse.</summary>
+        public bool LedgeAhead;
+
+        /// <summary>En Coronar, el movimiento termina en este frame.</summary>
+        public bool MantleEnded;
+
         /// <summary>
         /// En Escalar, se soltó la carga de un salto con dirección y el aliento alcanza para pagarlo (B9, issue #44).
         /// </summary>
@@ -127,10 +143,12 @@ namespace ANDES.Player
     /// condiciones se evalúan en este orden y gana la primera:
     /// <code>
     /// Caminar   → Caer       salta
+    ///           → Coronar    va hacia un borde al alcance de las manos
     ///           → Escalar    agarre y Climbable al alcance
     ///           → Caer       pierde el apoyo pisable
     ///           → Descansar  quieto sobre suelo pisable
     /// Caer      → Caer       salta en el tiempo coyote (el motor aplica el salto)
+    ///           → Coronar    va hacia un borde al alcance de las manos
     ///           → Escalar    agarre y Climbable al alcance
     ///           → Caminar    toca suelo pisable y no sube
     /// Escalar   → Caer       la superficie desaparece, o salta sin dirección (soltarse; no aferrándose)
@@ -146,7 +164,11 @@ namespace ANDES.Player
     /// Salto     → Caer       la superficie desaparece
     ///           → Escalar    termina el vuelo agarrado
     ///           → Caer       termina el vuelo sin agarrarse (sin agarre, agotado o sin superficie al alcance)
+    /// Coronar   → Caer       la superficie desaparece
+    ///           → Caminar    termina el movimiento
     /// </code>
+    /// Si ponerse de pie dura (<see cref="ClimberSignals.StandTakesTime"/>), Escalar pasa a Coronar donde pone «Caminar» al
+    /// coronar o al soltar el agarre; bajar a un suelo es siempre directo.
     /// «Salto» es el salto en la pared (<see cref="ClimberState.WallJump"/>). «Aferrándose» es estar agarrado a algo en
     /// plena Sacudida (<see cref="ClimberSignals.Bracing"/>; S3 · B4, issue #70): ahí saltar no hace nada.
     /// </summary>
@@ -159,12 +181,14 @@ namespace ANDES.Player
                 case ClimberState.Walk:
                 case ClimberState.Rest:
                     if (s.Jump) return ClimberState.Fall;
+                    if (s.LedgeAhead) return ClimberState.Mantle;
                     if (s.GripReachable) return ClimberState.Climb;
                     if (!s.Grounded || !s.OnWalkableGround) return ClimberState.Fall;
                     return s.HasMoveInput ? ClimberState.Walk : ClimberState.Rest;
 
                 case ClimberState.Fall:
                     if (s.Jump) return ClimberState.Fall;
+                    if (s.LedgeAhead) return ClimberState.Mantle;
                     if (s.GripReachable) return ClimberState.Climb;
                     if (s.Grounded && s.OnWalkableGround && !s.Rising) return ClimberState.Walk;
                     return ClimberState.Fall;
@@ -172,8 +196,10 @@ namespace ANDES.Player
                 case ClimberState.Climb:
                     bool canJump = !s.Bracing; // aferrándose durante la Sacudida, saltar no hace nada
                     if (!s.AnchorValid || (s.Jump && canJump)) return ClimberState.Fall;
-                    if (s.ReachedTop || s.ReachedGround) return ClimberState.Walk;
-                    if (!s.GripHeld || s.OutOfBreath) return s.CanStandUp ? ClimberState.Walk : ClimberState.Fall;
+                    ClimberState upright = s.StandTakesTime ? ClimberState.Mantle : ClimberState.Walk;
+                    if (s.ReachedTop) return upright;
+                    if (s.ReachedGround) return ClimberState.Walk;
+                    if (!s.GripHeld || s.OutOfBreath) return s.CanStandUp ? upright : ClimberState.Fall;
                     if (s.WallJump && canJump) return ClimberState.WallJump;
                     if (s.BackJump && canJump) return ClimberState.Fall;
                     return ClimberState.Climb;
@@ -182,6 +208,10 @@ namespace ANDES.Player
                     if (!s.AnchorValid) return ClimberState.Fall;
                     if (s.WallJumpEnded) return s.WallJumpLanded ? ClimberState.Climb : ClimberState.Fall;
                     return ClimberState.WallJump;
+
+                case ClimberState.Mantle:
+                    if (!s.AnchorValid) return ClimberState.Fall;
+                    return s.MantleEnded ? ClimberState.Walk : ClimberState.Mantle;
 
                 default:
                     return current;
@@ -196,12 +226,19 @@ namespace ANDES.Player
         public static bool IsAttached(ClimberState state) => state is ClimberState.Climb or ClimberState.WallJump;
 
         /// <summary>
+        /// True si la pose va en el espacio local de una superficie y sin CharacterController: sujeto a ella
+        /// (<see cref="IsAttached"/>) o coronando. Coronar ya no es estar sujeto: la cámara y el agarre lo tratan como haber
+        /// llegado arriba.
+        /// </summary>
+        public static bool RidesSurface(ClimberState state) => IsAttached(state) || state == ClimberState.Mantle;
+
+        /// <summary>
         /// Agarre perdido sin que el jugador lo pida (S2-2, issue #55; criterio del hito del S2): sujeto a una superficie,
         /// pasa a Caer porque el agarre dejó de valer (la superficie desapareció o dejó de ser agarrable), no por soltar,
         /// agotarse ni saltar.
         /// </summary>
         public static bool IsGripLoss(ClimberState current, ClimberState next, in ClimberSignals s) =>
-            IsAttached(current) && next == ClimberState.Fall && !s.AnchorValid;
+            RidesSurface(current) && next == ClimberState.Fall && !s.AnchorValid;
 
         /// <summary>
         /// True si corre este frame (B10, issue #45; GDD 4.1): camina con entrada de movimiento sobre suelo pisable,

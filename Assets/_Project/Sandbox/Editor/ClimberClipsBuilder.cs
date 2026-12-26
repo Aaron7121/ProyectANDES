@@ -10,7 +10,7 @@ namespace ANDES.Sandbox
     /// <summary>
     /// Menú ANDES › Animación › Conectar clips: importa los <c>Escalador@*.fbx</c> hechos en Blender con el Avatar del
     /// escalador nuevo, crea <c>Escalador.controller</c> a partir del del cuy cambiando suelo, salto, aterrizaje y escalada,
-    /// y se lo pone a <c>ClimberNuevo.prefab</c>. Coronar, cuerda y golpes siguen con los clips de Mixamo. El cuy no cambia.
+    /// y se lo pone a <c>ClimberNuevo.prefab</c>. Cuerda y golpes siguen con los clips de Mixamo. El cuy no cambia.
     /// <para>Se puede repetir al reexportar el modelo o un clip: el controlador y los ajustes ya creados se conservan. Para rehacer el
     /// controlador desde cero, bórralo antes.</para>
     /// </summary>
@@ -39,14 +39,39 @@ namespace ANDES.Sandbox
         static readonly string[] Loops = { "Idle", "Walk", "Run", "Sprint", "Apex", "Descend", "Fall" };
         static readonly string[] OneShots = { "Stop", "JumpIdle", "JumpRun", "LandSoft", "LandRun", "LandHard" };
 
-        static readonly string[] ClimbLoops = { "ClimbUp", "ClimbDown", "ClimbLeft", "ClimbRight", "ClimbIdle", "HangIdle" };
+        static readonly string[] ClimbLoops = { "ClimbUp", "ClimbDown", "ClimbLeft", "ClimbRight", "ClimbIdle", "HangIdle", "BraceIdle", "ProneIdle",
+            "RoofUp", "RoofDown", "RoofLeft", "RoofRight", "RoofIdle", "WallBackCharge" };
         static readonly string[] ClimbOneShots =
-            { "GrabCatch", "GrabOneHand", "ClimbSlip", "WallJumpUp", "WallJumpLeft", "WallJumpRight", "WallJumpBack" };
+            { "GrabCatch", "GrabOneHand", "ClimbSlip", "GripSlip", "WallJumpUp", "WallJumpLeft", "WallJumpRight", "WallJumpBack", "WallBackTurn",
+              "Mantle", "StandUp" };
 
         [MenuItem("ANDES/Animación/Conectar clips")]
         static void Build()
         {
+            if (EditorApplication.isPlaying)
+            {
+                Debug.LogError("[Animación] Sal de Play y repite «Conectar clips».");
+                return;
+            }
+            // Con código nuevo sin compilar se conectaría con el de antes: espera a Unity y sigue solo.
+            AssetDatabase.Refresh();
+            if (EditorApplication.isCompiling)
+            {
+                SessionState.SetBool(PendingKey, true);
+                Debug.Log("[Animación] Unity está compilando: los clips se conectan solos al terminar.");
+                return;
+            }
             if (ClimberModelBuilder.ReimportModel()) ImportAndConnect();
+        }
+
+        const string PendingKey = "ANDES.ConectarClips";
+
+        [InitializeOnLoadMethod]
+        static void ResumeBuild()
+        {
+            if (!SessionState.GetBool(PendingKey, false)) return;
+            SessionState.EraseBool(PendingKey);
+            EditorApplication.delayCall += Build;
         }
 
         static void ImportAndConnect()
@@ -73,7 +98,10 @@ namespace ANDES.Sandbox
                 if (controller == null) return;
             }
             Retime(controller);
-            if (!AddClimbing(controller, clips) || !AddCatches(controller, clips)) return;
+            if (!AddClimbing(controller, clips) || !AddCatches(controller, clips) ||
+                !AddGrip(controller, clips) || !AddRoof(controller, clips) ||
+                !AddMantle(controller, clips) || !AddBackCharge(controller, clips)) return;
+            AddLedges(controller);
             Connect(controller, LoadOrCreateTuning(), LoadOrCreateMovement(), LoadOrCreateClimb(), LoadOrCreateShapedCape());
             Debug.Log($"[Animación] {clips.Count} clips conectados en {ClimberModelBuilder.VariantPath}.");
         }
@@ -472,10 +500,189 @@ namespace ANDES.Sandbox
             return tree;
         }
 
+        /// <summary>
+        /// Aguantar un tirón: encogido y pegado (Brace), tumbado sobre el lomo (Prone) y la mano que se suelta. Se añade una
+        /// vez, sobre un controlador que ya tiene la escalada.
+        /// </summary>
+        static bool AddGrip(AnimatorController controller, IReadOnlyDictionary<string, AnimationClip> clips)
+        {
+            AnimatorStateMachine machine = controller.layers[0].stateMachine;
+            AnimatorState[] states = machine.states.Select(s => s.state).ToArray();
+            if (states.Any(s => s.name == "GripSlip")) return true;
+            AnimatorState At(string name) => states.FirstOrDefault(s => s.name == name);
+            AnimatorState climb = At("Climb"), move = At("ClimbMove"), leap = At("WallJump"), back = At("WallJumpBack"),
+                air = At("Air"), locomotion = At("Locomotion");
+            if (climb == null || move == null || leap == null || back == null || air == null || locomotion == null)
+            {
+                Debug.LogError($"[Animación] A {ControllerPath} le faltan estados de escalar. Bórralo y repite el menú.");
+                return false;
+            }
+            void Parameter(string name, AnimatorControllerParameterType type)
+            {
+                if (controller.parameters.All(p => p.name != name)) controller.AddParameter(name, type);
+            }
+            Parameter("Brace", AnimatorControllerParameterType.Float);
+            Parameter("Prone", AnimatorControllerParameterType.Float);
+            Parameter("GripSlipMirror", AnimatorControllerParameterType.Bool);
+            Parameter("GripSlip", AnimatorControllerParameterType.Trigger);
+
+            // Quieto en la pared, aguantando o colgado; y todo eso, o tumbado si lo agarrado mira hacia arriba.
+            BlendTree brace = Tree(controller, "Brace", "Brace", (clips["ClimbIdle"], 0f), (clips["BraceIdle"], 1f));
+            BlendTree hang = Tree(controller, "ClimbOrHang", "FreeHang");
+            hang.AddChild(brace, 0f);
+            hang.AddChild(clips["HangIdle"], 1f);
+            BlendTree prone = Tree(controller, "Prone", "Prone");
+            prone.AddChild(hang, 0f);
+            prone.AddChild(clips["ProneIdle"], 1f);
+            SetMotion(climb, prone);
+
+            AnimatorState slip = State(machine, "GripSlip", new Vector3(1100f, 200f), climb, clips["GripSlip"]);
+            slip.iKOnFeet = false;
+            slip.mirrorParameterActive = true;
+            slip.mirrorParameter = "GripSlipMirror";
+            Add(slip, leap, 0.04f, If("WallJumping", true));
+            Add(slip, back, 0.05f, If("BackJump", true));
+            Add(slip, At("Mantle") ?? locomotion, 0.1f, If("Mantling", true), If("Grounded", true));
+            Add(slip, locomotion, 0.2f, If("Climbing", false), If("Grounded", true), If("Mantling", false));
+            Add(slip, air, 0.1f, If("Climbing", false), If("Grounded", false), If("WallJumping", false));
+            Add(slip, move, 0.15f, 0.7f).AddCondition(AnimatorConditionMode.If, 0f, "ClimbMoving");
+            Add(slip, climb, 0.2f, 0.85f);
+            Any(machine, slip, 0.05f, Trigger("GripSlip"), If("Climbing", true), If("WallJumping", false));
+
+            EditorUtility.SetDirty(machine);
+            EditorUtility.SetDirty(controller);
+            AssetDatabase.SaveAssetIfDirty(controller);
+            return true;
+        }
+
+        /// <summary>
+        /// Escalar por debajo: quieto (RoofStill) y en las cuatro direcciones (Roof), mezclado con lo que ya hay según el ángulo.
+        /// Se añade una vez.
+        /// </summary>
+        static bool AddRoof(AnimatorController controller, IReadOnlyDictionary<string, AnimationClip> clips)
+        {
+            if (controller.parameters.Any(p => p.name == "Roof")) return true;
+            AnimatorState[] states = controller.layers[0].stateMachine.states.Select(s => s.state).ToArray();
+            AnimatorState climb = states.FirstOrDefault(s => s.name == "Climb"), move = states.FirstOrDefault(s => s.name == "ClimbMove");
+            if (climb == null || move == null || climb.motion == null || move.motion == null)
+            {
+                Debug.LogError($"[Animación] A {ControllerPath} le faltan estados de escalar. Bórralo y repite el menú.");
+                return false;
+            }
+            controller.AddParameter("Roof", AnimatorControllerParameterType.Float);
+            controller.AddParameter("RoofStill", AnimatorControllerParameterType.Float);
+
+            BlendTree still = Tree(controller, "RoofStill", "RoofStill");
+            still.AddChild(climb.motion, 0f);
+            still.AddChild(clips["RoofIdle"], 1f);
+            climb.motion = still;
+            BlendTree roof = Tree(controller, "Roof", "Roof");
+            roof.AddChild(move.motion, 0f);
+            roof.AddChild(Directions(controller, "RoofMove", "ClimbX", "ClimbY", (clips["RoofUp"], Vector2.up),
+                                     (clips["RoofDown"], Vector2.down), (clips["RoofLeft"], Vector2.left),
+                                     (clips["RoofRight"], Vector2.right)), 1f);
+            move.motion = roof;
+
+            EditorUtility.SetDirty(climb);
+            EditorUtility.SetDirty(move);
+            EditorUtility.SetDirty(controller);
+            AssetDatabase.SaveAssetIfDirty(controller);
+            return true;
+        }
+
+        /// <summary>
+        /// Coronar con su propio clip, o levantarse de tumbado: el punto del clip lo da el movimiento (MantlePhase), no el tiempo.
+        /// Se entra en cuanto empieza, aún sin suelo bajo los pies. Se añade una vez.
+        /// </summary>
+        static bool AddMantle(AnimatorController controller, IReadOnlyDictionary<string, AnimationClip> clips)
+        {
+            if (controller.parameters.Any(p => p.name == "MantlePhase")) return true;
+            AnimatorState[] states = controller.layers[0].stateMachine.states.Select(s => s.state).ToArray();
+            AnimatorState At(string name) => states.FirstOrDefault(s => s.name == name);
+            AnimatorState mantle = At("Mantle"), climb = At("Climb"), air = At("Air"), locomotion = At("Locomotion"), jump = At("Jump");
+            if (mantle == null || climb == null || air == null || locomotion == null || jump == null)
+            {
+                Debug.LogError($"[Animación] A {ControllerPath} le faltan estados. Bórralo y repite el menú.");
+                return false;
+            }
+            controller.AddParameter("MantlePhase", AnimatorControllerParameterType.Float);
+            controller.AddParameter("MantleLying", AnimatorControllerParameterType.Float);
+            SetMotion(mantle, Tree(controller, "Mantle", "MantleLying", (clips["Mantle"], 0f), (clips["StandUp"], 1f)));
+            mantle.speed = 1f;
+            mantle.iKOnFeet = false;
+            mantle.timeParameterActive = true;
+            mantle.timeParameter = "MantlePhase";
+
+            foreach (AnimatorState from in states)
+                foreach (AnimatorStateTransition t in from.transitions)
+                    if (from == mantle || t.destinationState == mantle) from.RemoveTransition(t);
+            foreach (string name in new[] { "Climb", "ClimbMove", "GrabCatch", "GrabOneHand", "ClimbSlip", "GripSlip", "WallJump" })
+            {
+                AnimatorState from = At(name);
+                if (from == null) continue;
+                AnimatorStateTransition enter = Add(from, mantle, 0.08f, If("Mantling", true));
+                // La primera: si no, al dejar de escalar sin suelo se iría antes a la caída.
+                from.transitions = new[] { enter }.Concat(from.transitions.Where(t => t != enter)).ToArray();
+            }
+            Add(mantle, climb, 0.12f, If("Climbing", true));
+            Add(mantle, jump, 0.08f, If("Mantling", false), If("Grounded", false), Above("VerticalSpeed", 0.1f));
+            Add(mantle, air, 0.12f, If("Mantling", false), If("Grounded", false));
+            Add(mantle, locomotion, 0.2f, If("Mantling", false), If("Grounded", true));
+
+            EditorUtility.SetDirty(controller);
+            AssetDatabase.SaveAssetIfDirty(controller);
+            return true;
+        }
+
+        /// <summary>
+        /// Salto hacia atrás: se da la vuelta (WallBackTurn) y espera de espaldas a la pared (WallBackCharge). Entra desde
+        /// cualquier estado de escalar. Se añade una vez.
+        /// </summary>
+        static bool AddBackCharge(AnimatorController controller, IReadOnlyDictionary<string, AnimationClip> clips)
+        {
+            if (controller.parameters.Any(p => p.name == "BackCharge")) return true;
+            AnimatorStateMachine machine = controller.layers[0].stateMachine;
+            AnimatorState[] states = machine.states.Select(s => s.state).ToArray();
+            AnimatorState At(string name) => states.FirstOrDefault(s => s.name == name);
+            AnimatorState climb = At("Climb"), back = At("WallJumpBack"), air = At("Air"), locomotion = At("Locomotion");
+            if (climb == null || back == null || air == null || locomotion == null)
+            {
+                Debug.LogError($"[Animación] A {ControllerPath} le faltan estados de escalar. Bórralo y repite el menú.");
+                return false;
+            }
+            controller.AddParameter("BackCharge", AnimatorControllerParameterType.Bool);
+            AnimatorState turn = State(machine, "WallBackTurn", new Vector3(1100f, 280f), climb, clips["WallBackTurn"]);
+            AnimatorState wait = State(machine, "WallBackCharge", new Vector3(1100f, 360f), climb, clips["WallBackCharge"]);
+            foreach (AnimatorState state in new[] { turn, wait })
+            {
+                state.iKOnFeet = false;
+                Add(state, back, 0.05f, If("BackJump", true));
+                Add(state, climb, 0.2f, If("BackCharge", false), If("Climbing", true)); // cambió de idea: vuelve a mirar a la pared
+                Add(state, locomotion, 0.2f, If("Climbing", false), If("Grounded", true));
+                Add(state, air, 0.15f, If("Climbing", false), If("Grounded", false));
+            }
+            Add(turn, wait, 0.15f, 0.85f);
+            foreach (string name in new[] { "Climb", "ClimbMove", "GrabCatch", "GrabOneHand", "ClimbSlip", "GripSlip" })
+            {
+                AnimatorState from = At(name);
+                if (from == null) continue;
+                AnimatorStateTransition enter = Add(from, turn, 0.1f, If("BackCharge", true));
+                from.transitions = new[] { enter }.Concat(from.transitions.Where(t => t != enter)).ToArray();
+            }
+
+            EditorUtility.SetDirty(machine);
+            EditorUtility.SetDirty(controller);
+            AssetDatabase.SaveAssetIfDirty(controller);
+            return true;
+        }
+
         static AnimationTuning LoadOrCreateTuning()
         {
             FitClimbing();
             FitRhythm();
+            FitGrip();
+            FitRoof();
+            FitCharge();
             var tuning = AssetDatabase.LoadAssetAtPath<AnimationTuning>(TuningPath);
             if (tuning != null)
             {
@@ -552,6 +759,114 @@ namespace ANDES.Sandbox
             AssetDatabase.SaveAssetIfDirty(visual);
         }
 
+        // El muelle de los brazos y un péndulo con más peso: antes, media Sacudida se pasaba en el tope de 55°. Solo la
+        // primera vez, y el péndulo solo si nadie lo había tocado.
+        static void FitGrip()
+        {
+            var visual = AssetDatabase.LoadAssetAtPath<ClimberVisualTuning>(VisualTuningPath);
+            if (visual == null || visual.armStretch > 0f) return;
+            visual.armStretch = 0.3f;
+            visual.pullLift = 0.4f;
+            if (Mathf.Approximately(visual.inertiaScale, 1.5f) && Mathf.Approximately(visual.turnInertiaScale, 1.8f) &&
+                Mathf.Approximately(visual.freeHangDamping, 1.8f))
+            {
+                visual.inertiaScale = 1.1f;
+                visual.turnInertiaScale = 1.2f;
+                visual.freeHangDamping = 2.4f;
+            }
+            EditorUtility.SetDirty(visual);
+            AssetDatabase.SaveAssetIfDirty(visual);
+        }
+
+        // Al cargar un salto el cuerpo se encoge sin irse de donde está. Solo la primera vez; jumpChargeDip no se toca.
+        static void FitCharge()
+        {
+            var visual = AssetDatabase.LoadAssetAtPath<ClimberVisualTuning>(VisualTuningPath);
+            if (visual == null || visual.jumpChargeMaxDip > 0f) return;
+            visual.jumpChargeMaxDip = 0.18f;
+            EditorUtility.SetDirty(visual);
+            AssetDatabase.SaveAssetIfDirty(visual);
+        }
+
+        // Bajo un techo, pegado y con los brazos estirados. Solo la primera vez.
+        static void FitRoof()
+        {
+            var visual = AssetDatabase.LoadAssetAtPath<ClimberVisualTuning>(VisualTuningPath);
+            if (visual == null || visual.roofPose > 0f) return;
+            visual.roofPose = 1f;
+            EditorUtility.SetDirty(visual);
+            AssetDatabase.SaveAssetIfDirty(visual);
+        }
+
+        // Lo que se mueve frena y obliga a aguantar, el respiro de la Sacudida se aprovecha y un tirón puede soltar una mano.
+        static void FitPull(ClimbTuning climb)
+        {
+            if (climb.pullMinSpeed < 1f || climb.gripSlipDistance > 0f) return;
+            climb.pullMinSpeed = 0.45f;
+            climb.lullClimbFactor = 1.6f;
+            climb.gripSlipDistance = 0.25f;
+            EditorUtility.SetDirty(climb);
+            AssetDatabase.SaveAssetIfDirty(climb);
+        }
+
+        // Coronar y levantarse duran un momento. Solo mientras los dos sigan a cero.
+        // Coronar también desde el suelo y desde el aire, sin agarrarse (LedgeProbe). Se puede repetir.
+        static void AddLedges(AnimatorController controller)
+        {
+            AnimatorState[] states = controller.layers[0].stateMachine.states.Select(s => s.state).ToArray();
+            AnimatorState mantle = states.FirstOrDefault(s => s.name == "Mantle");
+            if (mantle == null) return;
+            foreach (string name in new[] { "Locomotion", "Stop", "Jump", "Air", "Land", "LandRun", "HardLand", "WallJumpBack" })
+            {
+                AnimatorState from = states.FirstOrDefault(s => s.name == name);
+                if (from == null || from.transitions.Any(t => t.destinationState == mantle)) continue;
+                AnimatorStateTransition enter = Add(from, mantle, 0.1f, If("Mantling", true));
+                // La primera: coronando no hay suelo, y si no se iría a la caída.
+                from.transitions = new[] { enter }.Concat(from.transitions.Where(t => t != enter)).ToArray();
+            }
+            EditorUtility.SetDirty(controller);
+            AssetDatabase.SaveAssetIfDirty(controller);
+        }
+
+        // Saltos en la pared con curva y salto hacia atrás sin moverse antes (25 dic 2026). Una vez: después mandan tus valores.
+        static void FitLeap(ClimbTuning climb)
+        {
+            bool curved = climb.wallJumpArc > 0f || climb.wallJumpBulge > 0f || climb.backJumpStays;
+            if (curved && climb.wallJumpMaxRise > 0f) return;
+            if (!curved)
+            {
+                climb.wallJumpArc = 0.22f;
+                climb.wallJumpBulge = 0.1f;
+                climb.backJumpStays = true;
+            }
+            if (climb.wallJumpMaxRise <= 0f)
+            {
+                climb.wallJumpMaxRise = 2.5f;
+                climb.chargeStays = true;
+            }
+            EditorUtility.SetDirty(climb);
+            AssetDatabase.SaveAssetIfDirty(climb);
+        }
+
+        static void FitMantle(ClimbTuning climb)
+        {
+            bool fitted = climb.mantleSeconds > 0f || climb.standUpSeconds > 0f;
+            bool ledges = climb.ledgeMaxHeight > 0f || climb.ledgeMaxSlope > 0f;
+            if (fitted && ledges) return;
+            if (!fitted)
+            {
+                climb.mantleSeconds = 0.7f;
+                climb.standUpSeconds = 0.55f;
+            }
+            if (!ledges)
+            {
+                climb.ledgeMaxHeight = 1.5f;
+                climb.ledgeMaxSlope = 15f;
+            }
+            EditorUtility.SetDirty(climb);
+            AssetDatabase.SaveAssetIfDirty(climb);
+        }
+
         // El rebote al agarrarse desde el aire, y una de cada dos llegadas rápidas con una sola mano.
         static void FitCatch(AnimationTuning tuning)
         {
@@ -586,11 +901,20 @@ namespace ANDES.Sandbox
         static ClimbTuning LoadOrCreateClimb()
         {
             var climb = AssetDatabase.LoadAssetAtPath<ClimbTuning>(ClimbPath);
-            if (climb != null) return climb;
+            if (climb != null)
+            {
+                FitPull(climb);
+                FitMantle(climb);
+                FitLeap(climb);
+                return climb;
+            }
             AssetDatabase.CopyAsset(BaseClimbPath, ClimbPath);
             climb = AssetDatabase.LoadAssetAtPath<ClimbTuning>(ClimbPath);
             climb.climbCostPerSecond *= ClimbSpeed / climb.climbSpeed;
             climb.climbSpeed = ClimbSpeed;
+            FitPull(climb);
+            FitMantle(climb);
+            FitLeap(climb);
             EditorUtility.SetDirty(climb);
             AssetDatabase.SaveAssetIfDirty(climb);
             return climb;
