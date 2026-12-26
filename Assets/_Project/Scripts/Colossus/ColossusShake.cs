@@ -37,6 +37,13 @@ namespace ANDES.Colossus
         /// <summary>Segundos del aviso, de la Sacudida y de levantarse.</summary>
         public float TelegraphSeconds, ShakeSeconds, RecoverySeconds;
 
+        /// <summary>Segundos de cada respiro: el cuerpo se frena en dos extremos del vaivén y la Sacudida queda en tres
+        /// latigazos (Joel, 25 dic 2026). Se suman a <see cref="ShakeSeconds"/>. 0: un vaivén seguido.</summary>
+        public float LullSeconds;
+
+        /// <summary>En qué punto del vaivén (0 a 1) cae cada respiro: donde el movimiento ya casi se para solo.</summary>
+        public float LullFirst, LullSecond;
+
         /// <summary>Metros que baja la cadera al agacharse. <see cref="ColossusShake.Limit"/> puede bajarlo.</summary>
         public float Crouch;
 
@@ -63,7 +70,10 @@ namespace ANDES.Colossus
         public float Roll;
 
         /// <summary>Segundos de una Sacudida entera: aviso, Sacudida y levantarse.</summary>
-        public double TotalSeconds => (double)TelegraphSeconds + ShakeSeconds + RecoverySeconds;
+        public double TotalSeconds => TelegraphSeconds + SpanSeconds + RecoverySeconds;
+
+        /// <summary>Segundos de la Sacudida con sus respiros.</summary>
+        public double SpanSeconds => ShakeSeconds + 2.0 * LullSeconds;
 
         /// <summary>Vaivenes enteros que caben en la Sacudida.</summary>
         public int SwayCycles =>
@@ -74,6 +84,9 @@ namespace ANDES.Colossus
     public struct ColossusShakeSample
     {
         public ColossusShakeStage Stage;
+
+        /// <summary>En plena Sacudida, entre dos latigazos: se puede avanzar.</summary>
+        public bool Lull;
 
         /// <summary>Hora del servidor en que empieza el aviso de esta Sacudida (sin Sacudida, NaN).</summary>
         public double Start;
@@ -144,6 +157,8 @@ namespace ANDES.Colossus
                 if (time < start + total)
                 {
                     result.Stage = StageAt(p, time - start);
+                    if (result.Stage == ColossusShakeStage.Shake)
+                        Played(p, time - start - p.TelegraphSeconds, out result.Lull, out _);
                     result.Start = start;
                     result.Next = next < cutoff ? next : double.PositiveInfinity;
                     return result;
@@ -158,8 +173,53 @@ namespace ANDES.Colossus
         {
             if (tau < 0.0) return ColossusShakeStage.None;
             if (tau < p.TelegraphSeconds) return ColossusShakeStage.Telegraph;
-            if (tau < (double)p.TelegraphSeconds + p.ShakeSeconds) return ColossusShakeStage.Shake;
+            if (tau < p.TelegraphSeconds + p.SpanSeconds) return ColossusShakeStage.Shake;
             return tau < p.TotalSeconds ? ColossusShakeStage.Recovery : ColossusShakeStage.None;
+        }
+
+        // Un respiro no congela al coloso: sigue a esta parte de su velocidad, y frena y arranca en LullRamp segundos.
+        const double LullDrift = 0.15, LullRamp = 0.2;
+
+        // Segundos del vaivén que se recorren a cada lado del centro del respiro. Salen de repartir su duración.
+        static double LullHalf(double lull) => 0.5 * LullRamp + 0.5 * lull * (1.0 / (1.0 - LullDrift) - 1.0);
+
+        /// <summary>
+        /// Por qué segundo del vaivén va (de 0 a <see cref="ColossusShakeParams.ShakeSeconds"/>) a los
+        /// <paramref name="t"/> segundos de empezar la Sacudida: igual que el reloj en los latigazos y casi parado en los
+        /// respiros. <paramref name="lull"/>: es un respiro; <paramref name="left"/>: segundos que le quedan. Lo usan la
+        /// capa y el clip del coloso, así que lo que se ve y la regla nunca se separan.
+        /// </summary>
+        public static double Played(in ColossusShakeParams p, double t, out bool lull, out double left)
+        {
+            lull = false;
+            left = 0.0;
+            t = Math.Max(0.0, Math.Min(p.SpanSeconds, t));
+            double pause = p.LullSeconds;
+            if (pause <= 0.0) return t;
+            double half = LullHalf(pause), window = pause + 2.0 * half, played = t;
+            for (int i = 0; i < 2; i++)
+            {
+                double into = t - (i == 0 ? p.LullFirst : p.LullSecond) * (double)p.ShakeSeconds - i * pause + half;
+                if (into <= 0.0) break;
+                if (into >= window)
+                {
+                    played -= pause;
+                    continue;
+                }
+                played += LullProgress(into, half, window) - into;
+                left = half + pause - into;
+                lull = into >= half && left > 0.0;
+                break;
+            }
+            return played;
+        }
+
+        // Integral de la velocidad dentro del respiro: de 1 a LullDrift con un smoothstep, constante y al revés.
+        static double LullProgress(double into, double half, double window)
+        {
+            if (into > 0.5 * window) return 2.0 * half - LullProgress(window - into, half, window);
+            double v = Math.Min(1.0, into / LullRamp);
+            return into - (1.0 - LullDrift) * (LullRamp * v * v * v * (1.0 - 0.5 * v) + Math.Max(0.0, into - LullRamp));
         }
 
         // ---- Pose ----
@@ -170,7 +230,7 @@ namespace ANDES.Colossus
         /// </summary>
         public static float Envelope(in ColossusShakeParams p, double tau)
         {
-            double t = p.TelegraphSeconds, d = p.ShakeSeconds, r = p.RecoverySeconds;
+            double t = p.TelegraphSeconds, d = p.SpanSeconds, r = p.RecoverySeconds;
             if (tau <= 0.0 || tau >= t + d + r) return 0f;
             if (tau < t) return ColossusWalk.SmoothStep(tau / t);
             if (tau < t + d) return 1f;
@@ -187,7 +247,7 @@ namespace ANDES.Colossus
             crouch = Envelope(p, tau);
             bounce = crouch > 0f ? p.Tremble * crouch * (float)Math.Sin(TwoPi * p.TrembleFrequency * tau) : 0f;
             roll = 0f;
-            double u = (tau - p.TelegraphSeconds) / p.ShakeSeconds;
+            double u = Played(p, tau - p.TelegraphSeconds, out _, out _) / p.ShakeSeconds;
             if (u > 0.0 && u < 1.0) roll = p.Roll * (float)Sway(u, p.SwayCycles);
         }
 
@@ -248,6 +308,10 @@ namespace ANDES.Colossus
             p.TelegraphSeconds = Mathf.Max(MinTelegraphSeconds, p.TelegraphSeconds);
             p.ShakeSeconds = Mathf.Max(0.5f, p.ShakeSeconds);
             p.RecoverySeconds = Mathf.Max(0.5f, p.RecoverySeconds);
+            // Los dos respiros tienen que caber en el vaivén sin pisarse; si no, la Sacudida va seguida.
+            float room = p.ShakeSeconds * Mathf.Min(0.5f * (p.LullSecond - p.LullFirst),
+                                                    Mathf.Min(p.LullFirst, 1f - p.LullSecond));
+            if (p.LullSeconds < LullRamp || LullHalf(p.LullSeconds) > room) p.LullSeconds = 0f;
             p.IntervalMin = Mathf.Max(p.IntervalMin, (float)p.TotalSeconds);
             p.IntervalMax = Mathf.Max(p.IntervalMax, p.IntervalMin);
             p.Crouch = Mathf.Max(0f, p.Crouch);

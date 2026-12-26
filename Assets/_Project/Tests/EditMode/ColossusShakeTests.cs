@@ -52,6 +52,43 @@ namespace ANDES.Tests
             return c;
         }
 
+        // ---- Respiros entre latigazos (Joel, 25 dic 2026) ----
+
+        static ColossusShakeParams WithLulls()
+        {
+            ColossusShakeParams p = Shake();
+            (p.LullSeconds, p.LullFirst, p.LullSecond) = (0.8f, 0.344f, 0.644f);
+            return p;
+        }
+
+        [Test]
+        public void Respiros_AlarganLaSacudidaYNoLosLatigazos()
+        {
+            ColossusShakeParams p = WithLulls();
+            Assert.AreEqual(4.6f, p.SpanSeconds, 1e-4f);
+            double lull = 0.0, previous = 0.0;
+            const double dt = 0.001;
+            for (double t = 0.0; t <= p.SpanSeconds; t += dt)
+            {
+                double played = ColossusShake.Played(p, t, out bool resting, out double _);
+                Assert.GreaterOrEqual(played, previous, "el clip nunca va hacia atrás");
+                Assert.LessOrEqual(played - previous, 1.02 * dt, "ni más deprisa de lo normal");
+                previous = played;
+                if (resting) lull += dt;
+            }
+            Assert.AreEqual(1.6, lull, 0.02);
+            Assert.AreEqual(p.ShakeSeconds, ColossusShake.Played(p, p.SpanSeconds, out _, out _), 1e-3);
+        }
+
+        [Test]
+        public void SinRespiros_LaSacudidaEsLaDeSiempre()
+        {
+            ColossusShakeParams p = Shake();
+            Assert.AreEqual(p.ShakeSeconds, p.SpanSeconds);
+            Assert.AreEqual(1.3, ColossusShake.Played(p, 1.3, out bool lull, out _), 1e-9);
+            Assert.IsFalse(lull);
+        }
+
         // ---- Horario ----
 
         [Test]
