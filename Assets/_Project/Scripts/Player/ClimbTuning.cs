@@ -80,6 +80,36 @@ namespace ANDES.Player
                  "en metros. También es lo que puede bajar por debajo de las manos.")]
         [Min(0f)] public float mantleProbeHeight = 1f;
 
+        [Tooltip("Segundos que tarda en pasar por encima de un borde. El clip se ajusta solo. 0 = sube de golpe, como antes.")]
+        [Min(0f)] public float mantleSeconds;
+
+        [Tooltip("Segundos que tarda en levantarse al soltarse tumbado sobre algo pisable, como el lomo. 0 = de golpe.")]
+        [Min(0f)] public float standUpSeconds;
+
+        [Tooltip("m/s con que termina de pasar por encima del borde, para salir andando sin pararse.")]
+        [Min(0f)] public float mantleExitSpeed = 1.5f;
+
+        [Header("Coronar solo (Joel, 25 dic 2026)")]
+        [Tooltip("Corriendo o en el aire, sube solo a un borde que esté como mucho a estos metros sobre los pies, sea o no " +
+                 "escalable. 0 = nunca. Necesita mantleSeconds mayor que 0.")]
+        [Min(0f)] public float ledgeMaxHeight;
+
+        [Tooltip("Por debajo de estos metros no usa las manos. Debe superar el Step Offset del CharacterController.")]
+        [Min(0f)] public float ledgeMinHeight = 0.45f;
+
+        [Tooltip("Inclinación máxima de la repisa, en grados. También escalando: si la cima es escalable y así de plana, se " +
+                 "pone de pie; más inclinada, pasa por el borde agarrado. 0 = pasa siempre agarrado.")]
+        [Range(0f, 45f)] public float ledgeMaxSlope;
+
+        [Tooltip("Segundos de antelación con que ve el borde al correr. Más, empieza a subir más lejos de la cara.")]
+        [Min(0f)] public float ledgeLead = 0.09f;
+
+        [Tooltip("En un salto, no se apoya en el borde mientras suba más rápido que esto, en m/s: espera a perder impulso.")]
+        [Min(0f)] public float ledgeMaxRiseSpeed = 2f;
+
+        [Tooltip("Cayendo más rápido que esto, en m/s, ya no alcanza a sujetarse al borde.")]
+        [Min(0f)] public float ledgeMaxFallSpeed = 7f;
+
         [Tooltip("Al bajar trepando, distancia de los pies al suelo a la que el escalador se suelta y camina (si ese " +
                  "suelo no es escalable) o se queda apoyado (si lo es), en metros. Al soltar el agarre, se pone de pie " +
                  "si bajo el pecho hay suelo a no más de gripHeight más esta distancia.")]
@@ -110,7 +140,30 @@ namespace ANDES.Player
                  "Propuesto: 4 veces la de trepar (GDD 4.1: por metro cuesta más que trepar pero avanza más rápido).")]
         [Min(0.1f)] public float wallJumpSpeed = 6f;
 
+        [Tooltip("Cuánto se curva el salto, en partes de su distancia: con 0,22, uno de 2 m hacia un lado sube 44 cm y cae. " +
+                 "0 = en línea recta y, sin pared al final, cae desde parado, como antes. No cambia dónde termina.")]
+        [Range(0f, 0.6f)] public float wallJumpArc;
+
+        [Tooltip("Cuánto se separa de la pared a mitad del salto, en partes de su distancia.")]
+        [Range(0f, 0.4f)] public float wallJumpBulge;
+
+        [Tooltip("Al cargar un salto se queda quieto donde empezó, apunte adonde apunte: el stick solo elige la dirección (Joel, " +
+                 "25 dic 2026). Desactivado, sigue trepando mientras carga, como antes.")]
+        public bool chargeStays;
+
+        [Tooltip("Metros que puede subir como mucho un salto en la pared, por más que se cargue (Joel, 25 dic 2026). Hacia un " +
+                 "lado o hacia abajo no recorta nada. Lo recortado no se paga. Tampoco sube más si la pared se acaba. 0 = sin tope.")]
+        [Min(0f)] public float wallJumpMaxRise;
+
         [Header("Salto hacia atrás (GDD 4.1; B9, issue #44)")]
+        [Tooltip("Al prepararlo se queda quieto en vez de bajar, se da la vuelta y se cuelga de espaldas a la pared, mirando " +
+                 "adonde va a saltar (Joel, 25 dic 2026). Desactivado, como antes.")]
+        public bool backJumpStays;
+
+        [Tooltip("Segundos que tarda en darse la vuelta. Es lo mínimo que espera antes de saltar: con un toque, salta en cuanto " +
+                 "termina el giro. El clip está hecho para 0,35.")]
+        [Range(0.1f, 1f)] public float backJumpTurnSeconds = 0.35f;
+
         [Tooltip("En una pared o un voladizo, saltar con el stick a no más de estos grados de «abajo» sale hacia atrás, " +
                  "separándose de la superficie, en vez de bajar por ella (decidido por Joel el 12 nov 2026). Con 30, las " +
                  "diagonales hacia abajo (45°) siguen saltando por la pared. Se carga y cuesta como el salto en la pared.")]
@@ -132,6 +185,51 @@ namespace ANDES.Player
                  "cuesta 36, más que trepar. Antes 25 (75 por Sacudida, casi toda la barra); Joel pidió el 28 nov 2026 " +
                  "que gastara mucho menos (playtest de B1, issue #82). Sin aliento, se suelta.")]
         [Min(0f)] public float shakeGripCostPerSecond = 12f;
+
+        [Tooltip("En el respiro entre dos latigazos, por cuánto se multiplica la velocidad de trepar: la brazada que se " +
+                 "aprovecha. 1 = la normal.")]
+        [Range(0.2f, 3f)] public float lullClimbFactor = 1f;
+
+        [Header("Tirón: agarrarse a algo que se mueve")]
+        [Tooltip("Parte de la velocidad de trepar que queda cuando lo agarrado se mueve justo por debajo de lo que obliga a " +
+                 "aguantar. Más bajo = cuesta más. 1 = el movimiento no frena ni obliga a aguantar.")]
+        [Range(0.1f, 1f)] public float pullMinSpeed = 1f;
+
+        [Tooltip("Aceleración del punto agarrado hasta la que se trepa normal (m/s²). El gólem andando da unos 3 en la " +
+                 "cadera, 5 en el pecho y 6 en las patas.")]
+        [Min(0f)] public float pullCalm = 2.5f;
+
+        [Tooltip("Aceleración a partir de la que no se puede trepar, solo aguantar (m/s²). El gólem andando llega a ratos a " +
+                 "11 en el pecho y a 17 en las patas; en la Sacudida, a más de 30.")]
+        [Min(0.1f)] public float pullHold = 9f;
+
+        [Tooltip("Segundos en que se pasa el esfuerzo después de un tirón. Más alto = cuesta más volver a avanzar.")]
+        [Min(0.01f)] public float pullFadeSeconds = 0.3f;
+
+        [Tooltip("Segundos seguidos que un movimiento que no para puede tenerte aguantando. Después siempre puedes avanzar " +
+                 "durante pullRespiteSeconds. No cuenta en la Sacudida, que tiene sus propios respiros.")]
+        [Min(0.1f)] public float pullMaxHoldSeconds = 0.9f;
+        [Min(0f)] public float pullRespiteSeconds = 0.7f;
+
+        [Header("Tirón: se suelta una mano")]
+        [Tooltip("Metros que baja al soltársele una mano en un tirón fuerte. Se vuelve a agarrar solo: no puede caerse por " +
+                 "esto. 0 = nunca.")]
+        [Range(0f, 0.6f)] public float gripSlipDistance;
+
+        [Tooltip("Segundos en que baja esos metros.")]
+        [Min(0.1f)] public float gripSlipSeconds = 0.4f;
+
+        [Tooltip("Aceleración del punto agarrado que puede soltar una mano (m/s²).")]
+        [Min(0.1f)] public float gripSlipPull = 14f;
+
+        [Tooltip("Probabilidad de que un tirón así la suelte.")]
+        [Range(0f, 1f)] public float gripSlipChance = 0.5f;
+
+        [Tooltip("Segundos mínimos entre una vez y la siguiente.")]
+        [Min(0f)] public float gripSlipCooldown = 5f;
+
+        [Tooltip("Segundos sin poder trepar desde que se suelta: lo que tarda en volver a agarrarse.")]
+        [Min(0f)] public float gripSlipHoldSeconds = 0.8f;
 
         [Header("Equilibrio de pie durante la Sacudida")]
         [Tooltip("Intervalo mínimo entre muestras del apoyo (s). Evita amplificar ruido a FPS altos.")]
@@ -225,6 +323,23 @@ namespace ANDES.Player
 
         /// <summary>Cómo se enrolla la cuerda, para <see cref="RopeWrap"/>.</summary>
         public RopeWrapSettings RopeWrap => new(ropeLayers, ropeWrapOffset, ropeUnwrapRadius);
+
+        /// <summary>Los números del tirón como los usa <see cref="GripPull"/>.</summary>
+        public GripPullSettings Pull => new()
+        {
+            MinSpeed = pullMinSpeed,
+            Calm = pullCalm,
+            Hold = Mathf.Max(pullCalm + 0.1f, pullHold),
+            Max = 1.5f * Mathf.Max(pullHold, gripSlipPull),
+            FadeSeconds = pullFadeSeconds,
+            MaxHoldSeconds = pullMaxHoldSeconds,
+            RespiteSeconds = pullRespiteSeconds,
+        };
+
+        /// <summary>Lo más rápido que se mueve agarrado, en m/s: trepando, en un respiro o bajando con una mano suelta (un
+        /// smoothstep llega a 1,5 veces su media).</summary>
+        public float FastestClimb => Mathf.Max(climbSpeed * Mathf.Max(1f, lullClimbFactor),
+                                               1.5f * gripSlipDistance / Mathf.Max(0.05f, gripSlipSeconds));
 
         /// <summary>Los números del aliento como los usa <see cref="Breath"/>.</summary>
         public BreathRates BreathRates =>

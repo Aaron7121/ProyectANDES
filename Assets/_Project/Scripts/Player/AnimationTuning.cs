@@ -56,6 +56,21 @@ namespace ANDES.Player
         [Tooltip("Tope del multiplicador de ritmo (esprintar a 7 m/s da 2; trepar a 1,5 m/s, 2,9).")]
         [Min(1f)] public float maxPlayRate = 3f;
 
+        [Header("Frenada")]
+        [Tooltip("m/s a los que tiene que ir para que pararse cuente como frenada. Entre caminar y esprintar: así solo " +
+                 "frena tras esprintar, y al soltar el stick caminando se queda quieto sin más.")]
+        [Min(0.5f)] public float stopMinSpeed = 5f;
+
+        [Tooltip("Segundos seguidos que tiene que haber ido a esa velocidad. Evita frenadas tras un toque corto.")]
+        [Min(0f)] public float stopMinRunSeconds = 0.5f;
+
+        [Tooltip("Segundos quieto antes de mostrarla. Al cambiar de sentido la velocidad pasa un instante por cero: con " +
+                 "esto no cuenta como frenada.")]
+        [Min(0f)] public float stopConfirmSeconds = 0.07f;
+
+        [Tooltip("Segundos que dura la señal de frenada si no vuelve a moverse. Necesita un controlador con «Stopping».")]
+        [Min(0f)] public float stopSignalSeconds = 0.75f;
+
         [Header("Caída")]
         [Tooltip("Metros de caída libre a partir de los cuales se pasa a la pose de caída (Falling Idle). Un salto " +
                  "normal (jumpHeight 1,2 m) no llega. El aterrizaje duro empieza en LifeTuning.safeFallHeight.")]
@@ -99,6 +114,21 @@ namespace ANDES.Player
         [Tooltip("Segundos en que el modelo se acerca a la pared al agarrarse y vuelve al soltarse.")]
         [Min(0.01f)] public float climbOffsetSeconds = 0.15f;
 
+        [Header("Agarrarse viniendo del aire")]
+        [Tooltip("Segundos que el stick espera al agarrarse desde el aire, para que se vea el rebote. Saltar y soltarse " +
+                 "responden siempre. 0 = trepa al instante.")]
+        [Min(0f)] public float catchHoldSeconds;
+
+        [Tooltip("Lo mismo cuando llega con una sola mano: el balanceo y el resbalón duran más.")]
+        [Min(0f)] public float oneHandHoldSeconds;
+
+        [Tooltip("m/s con los que tiene que llegar para poder agarrarse con una sola mano.")]
+        [Min(0f)] public float oneHandMinSpeed = 4f;
+
+        [Tooltip("De cada cuántas llegadas rápidas, una es con una sola mano. 1 = todas, 2 = se alternan, 0 = nunca.")]
+        [Min(0)] public int oneHandEvery;
+
+        [Header("Coronar")]
         [Tooltip("Metros que tiene que subir la raíz al pasar de Escalar a de pie para mostrar el final de la subida " +
                  "a la cornisa. Ponerse de pie abajo o bajar al suelo no sube.")]
         [Min(0.05f)] public float mantleMinRise = 0.5f;

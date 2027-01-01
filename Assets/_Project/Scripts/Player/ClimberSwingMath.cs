@@ -209,6 +209,25 @@ namespace ANDES.Player
             }
         }
 
+        /// <summary>
+        /// Avanza un muelle con masa: <paramref name="force"/> en m/s², <paramref name="frequency"/> en vueltas por segundo
+        /// y <paramref name="damping"/> 1 si vuelve sin rebotar.
+        /// </summary>
+        public static Vector3 StepSpring(Vector3 position, ref Vector3 speed, Vector3 force, float frequency, float damping,
+                                         float maxStep, float deltaTime)
+        {
+            if (deltaTime <= 0f) return position;
+            float w = 2f * Mathf.PI * frequency;
+            int steps = Mathf.Clamp(Mathf.CeilToInt(deltaTime / Mathf.Max(0.001f, maxStep)), 1, 64);
+            float h = deltaTime / steps;
+            for (int i = 0; i < steps; i++)
+            {
+                speed += (force - w * w * position - 2f * damping * w * speed) * h;
+                position += speed * h;
+            }
+            return position;
+        }
+
         /// <summary>Sin escalar: el balanceo vuelve a cero en unos <paramref name="seconds"/>, sin salto.</summary>
         public static ClimberSwingState Relax(ClimberSwingState state, float seconds, float deltaTime)
         {

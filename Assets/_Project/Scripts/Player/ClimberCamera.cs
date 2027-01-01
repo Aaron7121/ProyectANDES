@@ -29,7 +29,12 @@ namespace ANDES.Player
         CinemachineCamera rig;
         CinemachineOrbitalFollow orbit;
         CinemachineRotationComposer composer;
+        CinemachineDeoccluder obstacles;
         CameraFraming framing;
+        CameraFollow follow;
+        Transform pivot; // lo que sigue la cámara con el seguimiento suave
+        SpeedLimits limits;
+        ClimberState previousState;
         byte teleportCount;
         ClimberMotor motor;
         CinemachineImpulseListener listener;
@@ -89,6 +94,11 @@ namespace ANDES.Player
             motor = GetComponent<ClimberMotor>();
             teleportCount = motor != null ? motor.TeleportCount : (byte)0;
             framing = new CameraFraming(orbit.HorizontalAxis.Value, orbit.VerticalAxis.Value);
+            if (motor != null && motor.ClimbTuning != null) limits = SpeedLimits.From(tuning, motor.ClimbTuning);
+            previousState = motor != null ? motor.State : ClimberState.Rest;
+            pivot = new GameObject("Punto de cámara (local)").transform;
+            pivot.position = cameraTarget.position;
+            follow = default;
             ConfigureObstacles();
             // La distancia al jugador ya atenúa las dos salidas. No atenuar de nuevo por la posición de la cámara.
             impulse = new CinemachineImpulseDefinition
@@ -111,7 +121,7 @@ namespace ANDES.Player
 
         void ConfigureObstacles()
         {
-            if (!rig.TryGetComponent(out CinemachineDeoccluder obstacles))
+            if (!rig.TryGetComponent(out obstacles))
                 obstacles = rig.gameObject.AddComponent<CinemachineDeoccluder>();
             obstacles.CollideAgainst = tuning.cameraObstacles;
             obstacles.IgnoreTag = "Player";
@@ -121,6 +131,11 @@ namespace ANDES.Player
             obstacles.AvoidObstacles.UseFollowTarget.Enabled = true;
             obstacles.AvoidObstacles.MinimumOcclusionTime = tuning.cameraOcclusionDelay;
             obstacles.AvoidObstacles.CameraRadius = tuning.cameraRadius;
+            ApplyObstacleDamping();
+        }
+
+        void ApplyObstacleDamping()
+        {
             obstacles.AvoidObstacles.Damping = tuning.cameraRecovery;
             obstacles.AvoidObstacles.DampingWhenOccluded = tuning.cameraPullIn;
         }
@@ -130,8 +145,10 @@ namespace ANDES.Player
             EventBus.Unsubscribe<GroundImpact>(OnImpact);
             StopVibration();
             if (rig != null) Destroy(rig.gameObject);
+            if (pivot != null) Destroy(pivot.gameObject);
             rig = null;
             orbit = null;
+            pivot = null;
 
             if (IsOwner)
             {
@@ -150,6 +167,7 @@ namespace ANDES.Player
             {
                 teleportCount = motor.TeleportCount;
                 framing = new CameraFraming(transform.eulerAngles.y, tuning.cameraPitch.x);
+                follow = default; // corte: al reaparecer no se cruza el escenario
                 rig.PreviousStateIsValid = false;
             }
 
@@ -167,8 +185,30 @@ namespace ANDES.Player
 
             // Orbital Follow usa ejes de mundo y Rotation Composer los del objetivo. Desplazar ambos
             // por igual permite mirar por delante sin cambiar el rumbo de los controles.
+            Transform followed = FollowTarget(Time.deltaTime);
+            ApplyObstacleDamping();
             orbit.TargetOffset = framing.Lead;
-            composer.TargetOffset = cameraTarget.InverseTransformDirection(framing.Lead);
+            composer.TargetOffset = followed.InverseTransformDirection(framing.Lead);
+        }
+
+        // Con el seguimiento suave la cámara va detrás de un punto propio y no del personaje. Se decide en cada frame para
+        // poder comparar en Play. El retardo ya está en el punto: el de Cinemachine se sumaría.
+        Transform FollowTarget(float dt)
+        {
+            bool smooth = tuning.SmoothFollow;
+            ClimberState state = motor != null ? motor.State : ClimberState.Rest;
+            // El doble de lo que puede moverse, como en ClimberVisual: más es un cambio de postura.
+            follow = smooth ? follow : default;
+            if (smooth)
+            {
+                follow.Advance(tuning, cameraTarget.position, 2f * limits.For(previousState, state) * dt, framing.Yaw, dt);
+                pivot.position = follow.Point;
+            }
+            previousState = state;
+            Transform followed = smooth ? pivot : cameraTarget;
+            if (rig.Target.TrackingTarget != followed) rig.Target.TrackingTarget = followed;
+            orbit.TrackerSettings.PositionDamping = smooth ? Vector3.zero : tuning.cameraPositionDamping;
+            return followed;
         }
 
         void OnImpact(GroundImpact hit)

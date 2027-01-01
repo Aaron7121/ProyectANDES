@@ -110,6 +110,14 @@ namespace ANDES.Player
             new(stiffness: 15f, gravity: 9.81f, drag: 2f, radius: 0.04f),
         };
 
+        [Header("Poncho de una sola tela (escalador nuevo)")]
+        [Tooltip("El poncho se simula como una sola tela que descansa en los brazos y conserva su volumen. Apagado = cadenas " +
+                 "sueltas (el cuy). Con esto encendido no se usan «Joints» (salvo el radio), «Tela» ni «Límites».")]
+        public bool wholeCloth;
+
+        [Tooltip("Cómo se comporta esa tela. Se puede ajustar durante el Play.")]
+        public CapeClothSettings cloth = CapeClothSettings.Default;
+
         [Header("Inercia: el viento del movimiento")]
         [Tooltip("Cuánto del desplazamiento del pecho siente la capa como inercia (0 a 1). 1 = se queda atrás al " +
                  "correr o caer como si el aire estuviera quieto; 0 = lo sigue rígida.")]

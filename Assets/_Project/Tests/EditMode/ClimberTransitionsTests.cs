@@ -419,6 +419,73 @@ namespace ANDES.Tests
             Assert.IsFalse(ClimberTransitions.IsAttached(Fall));
         }
 
+        // Coronar con duración
+
+        [Test]
+        public void Coronar_SiDura_PasaPorCoronarAntesDeCaminar()
+        {
+            ClimberSignals s = Calm;
+            s.ReachedTop = true;
+            Assert.AreEqual(Walk, Next(Climb, s), "Sin duración, de golpe como antes.");
+            s.StandTakesTime = true;
+            Assert.AreEqual(ClimberState.Mantle, Next(Climb, s));
+        }
+
+        [Test]
+        public void Coronar_SoltarseTumbadoSobreAlgoPisable_SeLevanta()
+        {
+            ClimberSignals s = Calm;
+            s.GripHeld = false;
+            s.CanStandUp = s.StandTakesTime = true;
+            Assert.AreEqual(ClimberState.Mantle, Next(Climb, s));
+        }
+
+        [Test]
+        public void Coronar_BajarAUnSuelo_NuncaTarda()
+        {
+            ClimberSignals s = Calm;
+            s.ReachedGround = s.StandTakesTime = true;
+            Assert.AreEqual(Walk, Next(Climb, s));
+        }
+
+        [Test]
+        public void Coronar_SigueHastaTerminar_AunqueSuelteElAgarreOSalte()
+        {
+            ClimberSignals s = Calm;
+            s.GripHeld = false;
+            s.Jump = s.OutOfBreath = s.GripReachable = true;
+            s.Grounded = s.OnWalkableGround = false;
+            Assert.AreEqual(ClimberState.Mantle, Next(ClimberState.Mantle, s));
+            s.MantleEnded = true;
+            Assert.AreEqual(Walk, Next(ClimberState.Mantle, s));
+        }
+
+        [Test]
+        public void Coronar_LaSuperficieDesaparece_CaeYCuentaComoAgarrePerdido()
+        {
+            ClimberSignals s = Calm;
+            s.AnchorValid = false;
+            s.MantleEnded = true;
+            Assert.AreEqual(Fall, Next(ClimberState.Mantle, s));
+            Assert.IsTrue(ClimberTransitions.IsGripLoss(ClimberState.Mantle, Fall, s));
+        }
+
+        [Test]
+        public void Coronar_VaConLaSuperficiePeroYaNoEstaSujeto()
+        {
+            Assert.IsFalse(ClimberTransitions.IsAttached(ClimberState.Mantle));
+            Assert.IsTrue(ClimberTransitions.RidesSurface(ClimberState.Mantle));
+            Assert.IsTrue(ClimberTransitions.RidesSurface(Climb));
+            Assert.IsFalse(ClimberTransitions.RidesSurface(Walk));
+        }
+
+        [Test]
+        public void Coronar_VaElUltimo_PorqueSuValorViajaPorLaRed()
+        {
+            Assert.AreEqual((int)ClimberState.Hang + 1, (int)ClimberState.Mantle);
+            Assert.AreEqual((int)ClimberState.Mantle + 1, System.Enum.GetValues(typeof(ClimberState)).Length);
+        }
+
         // Correr (B10, issue #45)
 
         static bool Sprinting(ClimberState state = Walk, bool wanted = true, bool moving = true, bool walkable = true,
@@ -512,6 +579,29 @@ namespace ANDES.Tests
             s.Bracing = true;
             s.AnchorValid = false;
             Assert.AreEqual(Fall, Next(Climb, s));
+        }
+
+        // Coronar sin agarrarse, al correr o saltar hacia un borde (Joel, 25 dic 2026).
+        [TestCase(ClimberState.Walk)]
+        [TestCase(ClimberState.Fall)]
+        public void BordeDelante_CoronaSolo(ClimberState from)
+        {
+            ClimberSignals s = Calm;
+            s.HasMoveInput = true;
+            s.LedgeAhead = true;
+            Assert.AreEqual(ClimberState.Mantle, Next(from, s));
+            s.GripReachable = s.GripHeld = true;
+            Assert.AreEqual(ClimberState.Mantle, Next(from, s), "El motor ya descarta el borde si prefiere agarrarse.");
+            s.Jump = true;
+            Assert.AreEqual(Fall, Next(from, s), "Saltar manda.");
+        }
+
+        [Test]
+        public void Escalando_ElBordeDeDelanteNoCuenta()
+        {
+            ClimberSignals s = Calm;
+            s.GripHeld = s.AnchorValid = s.LedgeAhead = true;
+            Assert.AreEqual(Climb, Next(Climb, s));
         }
     }
 }

@@ -53,7 +53,27 @@ namespace ANDES.Player
         public ClimberState State => IsOwner ? motor.State : shownState;
 
         /// <summary>Colgado de la cuerda: +1 sube, −1 baja, 0 no (S4 · B5). En las copias, lo último recibido.</summary>
-        public int RopeClimb => IsOwner ? motor.RopeClimb : applied.RopeClimb;
+        public int RopeClimb => IsOwner ? motor.RopeClimb : applied.State == ClimberState.Hang ? applied.RopeClimb : 0;
+
+        /// <summary>Escalando, la mano que se le está soltando: +1 la derecha, −1 la izquierda, 0 ninguna. En las copias, lo
+        /// último recibido.</summary>
+        public int GripSlip => IsOwner ? motor.GripSlip : applied.State == ClimberState.Climb && Mathf.Abs(applied.RopeClimb) <= 1 ? applied.RopeClimb : 0;
+
+        /// <summary>De espaldas a la pared, preparando un salto hacia atrás. En las copias dura hasta que se ve el salto, que
+        /// llega un poco después que el aviso.</summary>
+        public bool BackCharging => IsOwner ? motor.ChargingBack : shownState == ClimberState.Climb && chargedBack;
+        bool chargedBack; // en el último mensaje en que escalaba
+
+        /// <summary>Hacia dónde va el salto en la pared (x = derecha, y = arriba del cuerpo). Cero si no está saltando. En las
+        /// copias, lo último recibido: con la curva, la velocidad no lo dice.</summary>
+        public Vector2 WallJumpAim =>
+            IsOwner ? (motor.State == ClimberState.WallJump ? motor.WallJumpAim : Vector2.zero)
+            : applied.State == ClimberState.WallJump ? ClimbSnapshot.UnpackAim(applied.RopeClimb) : Vector2.zero;
+
+        /// <summary>Coronando, por dónde empezó el movimiento, de 0 a 1: un borde bajo se pasa sin colgarse primero. En las
+        /// copias, lo último recibido.</summary>
+        public float MantleStart =>
+            IsOwner ? motor.MantleStart : applied.State == ClimberState.Mantle ? applied.RopeClimb / 100f : 0f;
 
         /// <summary>
         /// Solo en las copias: este frame se muestra el paso de una base a otra (el tramo entre la última pose en la base
@@ -173,7 +193,9 @@ namespace ANDES.Player
                 Rotation = rotation,
                 State = motor.State,
                 TeleportCount = motor.TeleportCount,
-                RopeClimb = (sbyte)motor.RopeClimb,
+                RopeClimb = (sbyte)(motor.State == ClimberState.Climb ? (motor.ChargingBack ? ClimbSnapshot.BackCharge : motor.GripSlip)
+                    : motor.State == ClimberState.Mantle ? Mathf.RoundToInt(100f * motor.MantleStart)
+                    : motor.State == ClimberState.WallJump ? ClimbSnapshot.PackAim(motor.WallJumpAim) : motor.RopeClimb),
                 Time = NetworkManager.ServerTime.Time,
             };
             if (!next.SamePose(pose.Value)) pose.Value = next;
@@ -181,7 +203,7 @@ namespace ANDES.Player
             breath.Value = BreathSnapshot.From(motor.Breath.Normalized, motor.Breath.Exhausted);
         }
 
-        // Base del dueño, si se puede nombrar en red: escalando o en un salto en la pared (B9, issue #44), la superficie
+        // Base del dueño, si se puede nombrar en red: escalando, coronando o en un salto en la pared (B9, issue #44), la superficie
         // agarrada (gripped = true, la pose sale del agarre); de pie, lo escalable que pisa (S2-3, issue #50; ADR-008).
         // Null = mundo (cayendo, o de pie en un suelo sin Climbable).
         NetworkBehaviour OwnerBase(out bool gripped)
@@ -191,7 +213,7 @@ namespace ANDES.Player
             // con ella como lo ve el dueño.
             if (motor.State == ClimberState.Hang)
                 return motor.TetherSurface is NetworkBehaviour rope && rope.IsSpawned ? rope : null;
-            if (ClimberTransitions.IsAttached(motor.State))
+            if (ClimberTransitions.RidesSurface(motor.State))
             {
                 ClimbAnchor anchor = motor.Anchor;
                 if (!anchor.IsValid || anchor.Surface is not NetworkBehaviour held) return null;
@@ -218,6 +240,7 @@ namespace ANDES.Player
             {
                 // La superficie aún no está spawneada aquí (o ya no): se espera y se salta a ella cuando aparezca.
                 applied = next;
+                if (next.State == ClimberState.Climb) chargedBack = next.RopeClimb == ClimbSnapshot.BackCharge;
                 waitingForBase = true;
                 buffer.Clear();
                 clock.Stop();
@@ -237,6 +260,7 @@ namespace ANDES.Player
             AddSample(next, frame, onWorld);
 
             applied = next;
+            if (next.State == ClimberState.Climb) chargedBack = next.RopeClimb == ClimbSnapshot.BackCharge;
             appliedFrame = frame;
             appliedOnWorld = onWorld;
             if (change == SnapshotChange.Teleport) Show(buffer[buffer.Count - 1]);
@@ -326,8 +350,8 @@ namespace ANDES.Player
             shownFrame = Frame(sample);
             shownOnWorld = sample.OnWorld;
             shownState = state;
-            // Como el dueño: escalando o en un salto en la pared no lleva CharacterController.
-            body.enabled = !ClimberTransitions.IsAttached(state);
+            // Como el dueño: escalando, en un salto en la pared o coronando no lleva CharacterController.
+            body.enabled = !ClimberTransitions.RidesSurface(state);
         }
 
         // Pose local de la base que se muestra → mundo.

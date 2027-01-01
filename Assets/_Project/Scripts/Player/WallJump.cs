@@ -57,6 +57,18 @@ namespace ANDES.Player
         public float DistanceFor(float charge) =>
             Distance + (ChargedDistance - Distance) * Math.Clamp(charge, 0f, 1f);
 
+        /// <summary>
+        /// La mayor carga, no mayor que <paramref name="charge"/>, con la que el salto no pasa de
+        /// <paramref name="maxDistance"/> metros: lo que no va a saltar no se paga.
+        /// </summary>
+        public float ChargeWithin(float charge, float maxDistance)
+        {
+            charge = Math.Clamp(charge, 0f, 1f);
+            float span = ChargedDistance - Distance;
+            if (span <= 0f || DistanceFor(charge) <= maxDistance) return charge;
+            return Math.Clamp((maxDistance - Distance) / span, 0f, charge);
+        }
+
         /// <summary>Aliento que cuesta el salto con esa carga, para un aliento máximo de <paramref name="maxBreath"/>.</summary>
         public float CostFor(float charge, float maxBreath) =>
             (Cost + (ChargedCost - Cost) * Math.Clamp(charge, 0f, 1f)) * Math.Max(maxBreath, 0f);
@@ -193,6 +205,9 @@ namespace ANDES.Player
 
         /// <summary>Metros recorridos.</summary>
         public float Travelled { get; private set; }
+
+        /// <summary>Parte del tiempo del salto que ha pasado, de 0 a 1.</summary>
+        public float Progress => Duration > 0f ? Math.Min(Elapsed / Duration, 1f) : 1f;
 
         /// <summary>True cuando ya recorrió toda la distancia (o nunca empezó).</summary>
         public bool Finished => Elapsed >= Duration;

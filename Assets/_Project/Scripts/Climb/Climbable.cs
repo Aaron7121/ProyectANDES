@@ -49,12 +49,17 @@ namespace ANDES.Climb
             }
         }
 
-        public SurfaceShake Shake => Body != null ? ToSurface(Body.CurrentShake.Stage) : SurfaceShake.None;
+        public SurfaceShake Shake =>
+            Body == null ? SurfaceShake.None
+            : Body.CurrentShake.Lull ? SurfaceShake.Lull
+            : ToSurface(Body.CurrentShake.Stage);
         public double BalanceStart
         {
             get
             {
-                if (Body != null) return Shake == SurfaceShake.Shaking ? Body.CurrentShake.Start : double.NaN;
+                // También en los respiros: es la misma Sacudida y quien está de pie solo resbala una vez.
+                if (Body != null)
+                    return Body.CurrentShake.Stage == ColossusShakeStage.Shake ? Body.CurrentShake.Start : double.NaN;
                 // El banco móvil prueba el equilibrio de pie sin alterar el agarre ni consumir aliento.
                 if (balanceSource is Behaviour { isActiveAndEnabled: true }) return balanceSource.BalanceStart;
                 if (platform == null || !platform.IsMoving || platform.Tuning == null ||

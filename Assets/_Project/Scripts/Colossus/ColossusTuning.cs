@@ -82,6 +82,16 @@ namespace ANDES.Colossus
                  "trepar ni saltar y gasta aliento (el costo está en ClimbTuning). Propuesto: 3 s.")]
         [Min(0.5f)] public float shakeSeconds = 3f;
 
+        [Tooltip("Segundos de cada uno de los dos respiros que parten la Sacudida en tres latigazos. En el respiro el " +
+                 "coloso casi se para y quien se aferra avanza una brazada (Joel, 25 dic 2026). Se suman a shakeSeconds. " +
+                 "0 = una Sacudida seguida; por debajo de 0,2 no cuenta.")]
+        [Range(0f, 2f)] public float shakeLullSeconds;
+
+        [Tooltip("En qué punto de la Sacudida (0 a 1) cae cada respiro. Donde el clip ya casi se para: en Golem@Sacudida, " +
+                 "los fotogramas 121 y 148.")]
+        [Range(0.05f, 0.95f)] public float shakeLullFirst = 0.344f;
+        [Range(0.05f, 0.95f)] public float shakeLullSecond = 0.644f;
+
         [Tooltip("Segundos para enderezarse y dejar de temblar después de la Sacudida. Ya no hay regla. Si es más corto " +
                  "que el aviso, también limita cuánto se agacha. Propuesto: 3 s.")]
         [Min(0.5f)] public float shakeRecoverySeconds = 3f;
@@ -283,6 +293,9 @@ namespace ANDES.Colossus
             IntervalMax = shakeIntervalMax,
             TelegraphSeconds = shakeTelegraphSeconds,
             ShakeSeconds = shakeSeconds,
+            LullSeconds = shakeLullSeconds,
+            LullFirst = shakeLullFirst,
+            LullSecond = shakeLullSecond,
             RecoverySeconds = shakeRecoverySeconds,
             Crouch = shakeCrouch * Size,
             Tremble = shakeTremble,

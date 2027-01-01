@@ -61,6 +61,33 @@ namespace ANDES.Player
             return any != Vector3.zero ? any : OnPlane(Vector3.right, normal);
         }
 
+        /// <summary>
+        /// Hacia dónde mira al soltarse: a la pared, o hacia donde apuntaba la cabeza si estaba bajo un techo, que es hacia donde
+        /// miraba al agarrarse.
+        /// </summary>
+        public static Vector3 ReleaseForward(Vector3 normal, Vector3 bodyUp, float walkableSlopeLimit) =>
+            IsRoof(normal, walkableSlopeLimit) ? bodyUp : -normal;
+
+        /// <summary>True si la cara es un techo: mira hacia abajo y está demasiado tumbada para colgar cabeza arriba.</summary>
+        public static bool IsRoof(Vector3 normal, float walkableSlopeLimit) =>
+            normal.y < 0f && !IsSteep(normal, walkableSlopeLimit);
+
+        /// <summary>True si, agarrado a esa cara, va tumbado encima: se puede pisar.</summary>
+        public static bool LiesOn(Vector3 normal, float walkableSlopeLimit) =>
+            normal.y > 0f && !IsSteep(normal, walkableSlopeLimit);
+
+        /// <summary>
+        /// Grados que hay que girar el «arriba» del stick, alrededor de la normal, para que <paramref name="stick"/> (x =
+        /// derecha, y = arriba) lleve por la cara hacia <paramref name="direction"/>. Cero si no hay stick o dirección.
+        /// </summary>
+        public static float StickTwist(Vector3 normal, Vector3 bodyUp, Vector2 stick, Vector3 direction)
+        {
+            Vector3 along = OnPlane(direction, normal);
+            if (along == Vector3.zero || stick.sqrMagnitude < 1e-6f) return 0f;
+            float pushed = Mathf.Atan2(stick.x, stick.y) * Mathf.Rad2Deg;
+            return Mathf.DeltaAngle(pushed, Vector3.SignedAngle(bodyUp, along, normal));
+        }
+
         /// <summary>Derecha sobre la cara para un «arriba» dado, mirando hacia la cara.</summary>
         public static Vector3 Right(Vector3 normal, Vector3 up) => Vector3.Cross(normal, up).normalized;
 

@@ -45,6 +45,12 @@ namespace ANDES.Player
         /// aliento más rápido (<see cref="ClimbTuning.shakeGripCostPerSecond"/>).
         /// </summary>
         Shaking,
+
+        /// <summary>
+        /// Respiro entre dos latigazos de la misma Sacudida: quien se aferra puede avanzar una brazada, con el gasto
+        /// normal. Los puntos débiles siguen sin poder cargarse.
+        /// </summary>
+        Lull,
     }
 
     public static class ClimbSurfaceExtensions

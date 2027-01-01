@@ -23,7 +23,7 @@ Con el bloqueo activado, durante esos 1,48 s se bloquean movimiento, salto, agar
 
 ## Sacudida · revisión de la regla de juego de ADR-020
 
-El aviso dura al menos 1,5 s. El riesgo de perder el equilibrio empieza en la fase activa. Quien se agarra conserva la regla de resistir consumiendo aliento. Con las casillas de bloqueo de caída y levantamiento desactivadas, quien está de pie puede contrarrestar el desplazamiento, saltar o agarrarse incluso durante la reacción. Las ondas de los pies siguen afectando a quienes están en tierra.
+El aviso dura al menos 1,5 s. El riesgo de perder el equilibrio empieza en la fase activa. Quien se agarra conserva la regla de resistir consumiendo aliento, y desde el 25 de diciembre de 2026 puede trepar en los dos respiros entre latigazos (ADR-036). Para el equilibrio, los tres latigazos son una sola Sacudida. Con las casillas de bloqueo de caída y levantamiento desactivadas, quien está de pie puede contrarrestar el desplazamiento, saltar o agarrarse incluso durante la reacción. Las ondas de los pies siguen afectando a quienes están en tierra.
 
 `GroundBalance` mide la aceleración del mismo punto local en tres poses del apoyo. Combina la aceleración opuesta proyectada en el plano con el cambio de la componente de gravedad cuesta abajo. Así, los pasos propios y una inclinación constante no acumulan impulso. Se limita y suaviza la señal y se descartan las muestras al cambiar de apoyo, saltar, reaparecer o perder continuidad temporal.
 

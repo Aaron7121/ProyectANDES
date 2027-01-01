@@ -112,8 +112,33 @@ namespace ANDES.Player
         [Min(0f)] public float cameraTargetHeight = 1.5f;
 
         [Tooltip("Retardo con que la cámara alcanza al personaje en cada eje (x lateral, y vertical, z profundidad), " +
-                 "en segundos. 0 = rígida.")]
+                 "en segundos. 0 = rígida. No se usa con el seguimiento suave.")]
         public Vector3 cameraPositionDamping = new(0.3f, 0.48f, 0f);
+
+        [Header("Seguimiento suave de la cámara")]
+        [Tooltip("Retardo del muelle con que la cámara sigue al personaje, en segundos: x en horizontal, y al subir y caer. " +
+                 "Más = más suave y más atrás. Con los dos a 0 y Camera Pose Time a 0 se usa Camera Position Damping.")]
+        public Vector2 cameraFollowTime;
+
+        [Tooltip("Segundos de suavizado cuando el personaje cambia de sitio de golpe: al agarrarse, girar al techo o soltarse.")]
+        [Min(0f)] public float cameraPoseTime;
+
+        [Tooltip("Metros que la cámara puede quedarse atrás al correr o caer. No es un corte: al acercarse a esa distancia tira cada vez más. 0 = sin tope.")]
+        [Min(0f)] public float cameraMaxLag = 1f;
+
+        [Tooltip("Parte del retardo que se nota al acercarse o alejarse de la cámara. 0 = la distancia no cambia; 1 = entero.")]
+        [Range(0f, 1f)] public float cameraDepthLag = 0.5f;
+
+        [Tooltip("Segundos de arranque y frenado de la anticipación al correr, que así también se mantiene en el aire. " +
+                 "0 = como antes, con Camera Half Life.")]
+        [Min(0f)] public float cameraLeadTime;
+
+        [Tooltip("Segundos de arranque y frenado cuando la cámara recupera sola el encuadre. No cambia hacia dónde va. " +
+                 "0 = como antes, con Camera Half Life.")]
+        [Min(0f)] public float cameraReturnTime;
+
+        /// <summary>True si la cámara sigue al personaje con <see cref="CameraFollow"/>.</summary>
+        public bool SmoothFollow => cameraFollowTime.x > 0f || cameraFollowTime.y > 0f || cameraPoseTime > 0f;
 
         [Tooltip("Campo de visión vertical, en grados (GDD 8: FOV ajustable).")]
         [Range(40f, 100f)] public float fieldOfView = 60f;

@@ -113,7 +113,7 @@ namespace ANDES.Rope
             if (climber == null || climber.IsIncapacitated) return false;
             if (climber.TryGetGrip(out _, out _)) return true;
             ClimberState? state = StateOf(holder);
-            if (state is ClimberState.Walk or ClimberState.Rest) return true;
+            if (state is ClimberState.Walk or ClimberState.Rest or ClimberState.Mantle) return true; // coronando no lo suelta
             if (state != ClimberState.Hang || depth >= MaxRopeDepth || partners == null) return false;
             for (int k = 0; k < partners.Count; k++)
             {
